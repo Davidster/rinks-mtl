@@ -432,6 +432,13 @@ export function homePage(lang: Language = "fr"): string {
     .rink.closed {
       border-left-color: #e74c3c;
     }
+    .rink.locatable {
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+    .rink.locatable:hover {
+      background-color: #eef5fa;
+    }
     .rink.hidden {
       display: none;
     }

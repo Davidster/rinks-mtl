@@ -2,6 +2,7 @@ import Fuse from "fuse.js";
 import type { FuseResultMatch, FuseResult } from "fuse.js";
 import { MarkerClusterer, GridAlgorithm } from "@googlemaps/markerclusterer";
 import { getClientTranslations, getCurrentLanguage } from "./translations.js";
+import { flyTo } from "./flyTo.js";
 
 // Client-side type definitions (can't import from server-side types)
 interface Rink {
@@ -30,9 +31,21 @@ interface MarkerWithData extends google.maps.Marker {
   locationKey: string;
 }
 
+// Vector maps can't be styled in code. The "rinks-light" style linked to this map ID in the Google
+// Cloud console hides points of interest other than parks. The ID is public, and has to belong to
+// the same Google Cloud project as the API key.
+const MAP_ID = "3556b6f13e3d1e54d86ffe4c";
+
+// Zoom level used when focusing a rink from the list. Must be at least the clusterer's
+// maxZoom so that the rink's own marker is shown instead of a cluster.
+const RINK_FOCUS_ZOOM = 16;
+
 let markers: MarkerWithData[] = [];
 let infoWindows: google.maps.InfoWindow[] = [];
 let map: google.maps.Map | null = null;
+let cancelFlight: (() => void) | null = null;
+// Location of the last opened info window, or null while flying to a rink
+let shownLocationKey: string | null = null;
 // MarkerClusterer is imported from CDN, types may not be fully available
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let clusterer: any = null;
@@ -62,29 +75,25 @@ function initMap(): void {
       center: montreal,
       mapTypeControl: false,
       streetViewControl: false,
-      styles: [
-        {
-          featureType: "poi",
-          stylers: [{ visibility: "off" }],
-        },
-        {
-          featureType: "poi.business",
-          stylers: [{ visibility: "off" }],
-        },
-        {
-          featureType: "poi.park",
-          stylers: [{ visibility: "on" }],
-        },
-        {
-          featureType: "transit",
-          stylers: [{ visibility: "simplified" }],
-        },
-      ],
+      // Vector maps load while the zoom is changing, which the "fly to" animation relies on.
+      // Google falls back to a raster map on devices that don't support them.
+      renderingType: "VECTOR",
+      mapId: MAP_ID,
     });
   }
 
   // Render everything (filters rinks and creates markers)
   render();
+}
+
+/**
+ * Gets the key identifying a rink's location, or null if the rink has no coordinates.
+ */
+function getLocationKey(rink: Rink): string | null {
+  if (rink.lat === undefined || rink.lng === undefined) {
+    return null;
+  }
+  return `${rink.lat.toFixed(6)},${rink.lng.toFixed(6)}`;
 }
 
 /**
@@ -115,8 +124,9 @@ function formatRink(
   }
 
   const t = getT();
+  const locatableClass = getLocationKey(rink) !== null ? "locatable" : "";
   return `
-    <div class="rink ${statusClass}" data-rink-index="${index}" data-is-open="${rink.isOpen}">
+    <div class="rink ${statusClass} ${locatableClass}" data-rink-index="${index}" data-is-open="${rink.isOpen}">
       <h3><a href="${rink.hyperlink}" target="_blank">${nameHtml}</a></h3>
       <p><strong>${t.type}</strong> ${rink.type}</p>
       <p><strong>${t.status}</strong> ${rink.iceStatus}</p>
@@ -322,6 +332,90 @@ function createHockeyPuckIcon(
 }
 
 /**
+ * Opens the info window for a marker, closing any that are already open.
+ */
+function openInfoWindow(marker: MarkerWithData): void {
+  infoWindows.forEach((iw) => iw.close());
+
+  const content = createInfoWindowContent(marker.filteredRinkData);
+  const infoWindow = new google.maps.InfoWindow({ content });
+  infoWindow.open(map, marker);
+
+  // Store reference to close later
+  infoWindows = [infoWindow];
+  shownLocationKey = marker.locationKey;
+}
+
+/**
+ * Flies the map to a rink and opens its info window.
+ */
+function focusRink(rink: Rink): void {
+  const locationKey = getLocationKey(rink);
+  if (!map || locationKey === null || rink.lat === undefined || rink.lng === undefined) {
+    return;
+  }
+
+  const position = { lat: rink.lat, lng: rink.lng };
+  const currentZoom = map.getZoom() ?? 0;
+  const openRinkInfoWindow = (): void => {
+    // Look the marker up now, since filtering recreates all markers
+    const marker = markers.find((m) => m.locationKey === locationKey);
+    if (marker) {
+      openInfoWindow(marker);
+    }
+  };
+
+  // Don't move if we're already there (e.g. another rink at the same location). The map is
+  // slightly off-center to fit the info window, so flying would move it back and forth.
+  if (
+    shownLocationKey === locationKey &&
+    currentZoom >= RINK_FOCUS_ZOOM &&
+    map.getBounds()?.contains(position)
+  ) {
+    if (!infoWindows.some((iw) => iw.isOpen)) {
+      openRinkInfoWindow();
+    }
+    return;
+  }
+
+  cancelFlight?.();
+  infoWindows.forEach((iw) => iw.close());
+  shownLocationKey = null;
+
+  // The marker may be hidden inside a cluster until the map arrives, and an info window
+  // can't stay open on a hidden marker, so only open it at the end.
+  cancelFlight = flyTo(map, position, Math.max(currentZoom, RINK_FOCUS_ZOOM), {
+    // The clusterer only updates by itself once the map stops moving
+    onViewChange: () => clusterer?.render(),
+    onArrive: () => {
+      clusterer?.render();
+      openRinkInfoWindow();
+    },
+  });
+}
+
+/**
+ * Handles clicks in the rinks list by focusing the clicked rink on the map.
+ */
+function handleRinksListClick(event: Event): void {
+  const target = event.target as HTMLElement;
+
+  // Let links to the rink's page behave normally
+  if (target.closest("a")) {
+    return;
+  }
+
+  const rinkElement = target.closest<HTMLElement>(".rink.locatable");
+  const rink = rinkElement ? rinks[Number(rinkElement.dataset.rinkIndex)] : undefined;
+  if (!rink) {
+    return;
+  }
+
+  closeModal(); // On mobile, the list covers the map
+  focusRink(rink);
+}
+
+/**
  * Renders markers from filtered rinks, grouping by location.
  */
 function renderMarkers(filteredRinks: readonly FilteredRink[]): void {
@@ -401,18 +495,7 @@ function renderMarkers(filteredRinks: readonly FilteredRink[]): void {
     marker.locationKey = locationKey;
 
     // Create info window lazily on click
-    marker.addListener("click", () => {
-      // Close all existing info windows
-      infoWindows.forEach((iw) => iw.close());
-
-      // Create info window content only when needed
-      const content = createInfoWindowContent(rinksAtLocation);
-      const infoWindow = new google.maps.InfoWindow({ content });
-      infoWindow.open(map, marker);
-
-      // Store reference to close later
-      infoWindows.push(infoWindow);
-    });
+    marker.addListener("click", () => openInfoWindow(marker));
 
     markers.push(marker);
   }
@@ -425,6 +508,7 @@ function renderMarkers(filteredRinks: readonly FilteredRink[]): void {
       algorithm: new GridAlgorithm({
         gridSize: 100, // Larger grid cells for more aggressive clustering
         maxZoom: 14, // Keep markers clustered until zoom level 14 or higher
+        viewportPadding: 300, // Include markers that are about to come into view
       }),
       renderer: {
         render: (cluster, _stats, _map) => {
@@ -1196,6 +1280,11 @@ async function init(): Promise<void> {
       clearButton.addEventListener("click", clearSearch);
       updateClearButton();
     }
+
+    // Zoom to a rink when it is clicked in the desktop or modal list
+    document.querySelectorAll(".rinks-list").forEach((list) => {
+      list.addEventListener("click", handleRinksListClick);
+    });
 
     // Set up modal handlers
     const floatingFilterBtn = document.getElementById("floating-filter-btn");
