@@ -1,12 +1,11 @@
 import * as cheerio from "cheerio";
 import type { Rink } from "../types/rink.js";
 
-const MONTREAL_RINKS_URL_EN =
-  "https://montreal.ca/en/outdoor-skating-rinks-conditions?shownResults=1000";
-const MONTREAL_RINKS_URL_FR =
-  "https://montreal.ca/conditions-des-patinoires-exterieures?shownResults=1000";
+const MONTREAL_RINKS_URL_EN = "https://montreal.ca/en/outdoor-skating-rinks-conditions";
+const MONTREAL_RINKS_URL_FR = "https://montreal.ca/conditions-des-patinoires-exterieures";
 
 const CACHE_DURATION_MS = 5 * 60 * 1000; // 5 minutes
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 interface CacheEntry {
   readonly rinksEn: readonly Rink[];
@@ -55,7 +54,7 @@ const MONTH_NAMES_FR: ReadonlyMap<string, number> = new Map([
 /**
  * Parses the last updated timestamp string into a Date object.
  * Handles formats like "January 4 - 10:10 am" (English) or "4 janvier à 13 h 05" (French)
- * Year logic: if month is after September, use previous year; otherwise use current year.
+ * Year logic: use the current year, unless that would put the date in the future.
  * Times are interpreted as Montreal time (America/Montreal, Eastern Time).
  */
 function parseLastUpdated(timestampText: string, isFrench: boolean): Date | null {
@@ -64,7 +63,6 @@ function parseLastUpdated(timestampText: string, isFrench: boolean): Date | null
     return null; // Return null if empty
   }
 
-  let year: number;
   let monthNum: number;
   let day: number;
   let hour: number;
@@ -113,16 +111,18 @@ function parseLastUpdated(timestampText: string, isFrench: boolean): Date | null
     }
   }
 
-  // Determine year: if month is after September (October, November, December), use previous year
-  const currentYear = new Date().getFullYear();
-  year = monthNum > 8 ? currentYear - 1 : currentYear;
-
-  // Create date string in ISO format with Montreal timezone (EST, UTC-5)
+  // Create date from an ISO string with explicit Montreal timezone offset (EST, UTC-5)
   // Skating rinks are only relevant in winter, so we always use EST offset
-  const dateStr = `${year}-${String(monthNum + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00-05:00`;
+  const buildDate = (year: number): Date =>
+    new Date(
+      `${year}-${String(monthNum + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00-05:00`
+    );
 
-  // Create date with explicit timezone offset (EST, UTC-5)
-  return new Date(dateStr);
+  // The page omits the year. An update can't be in the future, so if the current year gives a
+  // future date it must be from last year. The one-day margin allows for clock/timezone differences.
+  const now = new Date();
+  const date = buildDate(now.getFullYear());
+  return date.getTime() > now.getTime() + ONE_DAY_MS ? buildDate(now.getFullYear() - 1) : date;
 }
 
 /**
@@ -242,6 +242,49 @@ function parseRinksPage(html: string, isFrench: boolean, baseUrl: string): Rink[
 }
 
 /**
+ * Fetches the HTML of a single page of results (1-based).
+ */
+async function fetchRinksPage(baseUrl: string, page: number): Promise<string> {
+  const url = `${baseUrl}?page=${page}`;
+  const response = await fetch(url);
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch ${url}: ${response.status} ${response.statusText}`);
+  }
+
+  return response.text();
+}
+
+/**
+ * Determines the number of result pages from the first page's heading:
+ * "1 to 20 of 227 results" (English) or "1 à 20 sur 227 résultats" (French).
+ * Throws if the heading is missing, so a site change doesn't silently truncate the results.
+ */
+function parsePageCount(firstPageHtml: string, baseUrl: string): number {
+  const text = cheerio.load(firstPageHtml)("h2").text();
+  const match = text.match(/1 (?:to|à) (\d+) (?:of|sur) (\d+) (?:result|résultat)/i);
+  if (!match) {
+    throw new Error(`Could not find the total number of results on ${baseUrl}`);
+  }
+
+  const pageSize = Number.parseInt(match[1], 10);
+  const total = Number.parseInt(match[2], 10);
+  return Math.ceil(total / pageSize);
+}
+
+/**
+ * Fetches and parses every page of the rinks listing in one language.
+ */
+async function fetchAllRinks(baseUrl: string, isFrench: boolean): Promise<Rink[]> {
+  const firstPage = await fetchRinksPage(baseUrl, 1);
+  const pageCount = parsePageCount(firstPage, baseUrl);
+  const otherPages = await Promise.all(
+    Array.from({ length: pageCount - 1 }, (_, index) => fetchRinksPage(baseUrl, index + 2))
+  );
+  return [firstPage, ...otherPages].flatMap((html) => parseRinksPage(html, isFrench, baseUrl));
+}
+
+/**
  * Fetches and parses the Montreal skating rinks pages (both English and French).
  * Uses an in-memory cache to avoid scraping more than once every 5 minutes.
  * @returns Object with separate arrays for English and French rinks
@@ -263,27 +306,10 @@ export async function parseMontrealRinks(): Promise<{
   console.info(`[FETCH] Re-fetching Montreal rinks site (EN): ${MONTREAL_RINKS_URL_EN}`);
   console.info(`[FETCH] Re-fetching Montreal rinks site (FR): ${MONTREAL_RINKS_URL_FR}`);
 
-  const [responseEn, responseFr] = await Promise.all([
-    fetch(MONTREAL_RINKS_URL_EN),
-    fetch(MONTREAL_RINKS_URL_FR),
+  const [rinksEn, rinksFr] = await Promise.all([
+    fetchAllRinks(MONTREAL_RINKS_URL_EN, false),
+    fetchAllRinks(MONTREAL_RINKS_URL_FR, true),
   ]);
-
-  if (!responseEn.ok) {
-    throw new Error(
-      `Failed to fetch English rinks page: ${responseEn.status} ${responseEn.statusText}`
-    );
-  }
-
-  if (!responseFr.ok) {
-    throw new Error(
-      `Failed to fetch French rinks page: ${responseFr.status} ${responseFr.statusText}`
-    );
-  }
-
-  const [htmlEn, htmlFr] = await Promise.all([responseEn.text(), responseFr.text()]);
-
-  const rinksEn = parseRinksPage(htmlEn, false, MONTREAL_RINKS_URL_EN);
-  const rinksFr = parseRinksPage(htmlFr, true, MONTREAL_RINKS_URL_FR);
 
   // Update cache with fresh data
   cache = {

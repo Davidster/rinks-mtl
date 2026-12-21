@@ -159,6 +159,11 @@
     "lat": 45.5292887,
     "lng": -73.7159753
   },
+  "12110, rue Grenet": {
+    "address": "12110, rue Grenet",
+    "lat": 45.5293079,
+    "lng": -73.7160317
+  },
   "12120 Rue Grenet": {
     "address": "12120 Rue Grenet",
     "lat": 45.5296975,
@@ -298,6 +303,11 @@
     "address": "1602, rue de Bellechasse",
     "lat": 45.53951190000001,
     "lng": -73.59437080000001
+  },
+  "1650 Rue Crawford": {
+    "address": "1650 Rue Crawford",
+    "lat": 45.4384905,
+    "lng": -73.59299399999999
   },
   "1651 Rue Nicolet": {
     "address": "1651 Rue Nicolet",
@@ -509,6 +519,16 @@
     "lat": 45.56052409999999,
     "lng": -73.5440063
   },
+  "257 54e Avenue": {
+    "address": "257 54e Avenue",
+    "lat": 45.4422254,
+    "lng": -73.7178405
+  },
+  "257, 54e Avenue": {
+    "address": "257, 54e Avenue",
+    "lat": 45.4422254,
+    "lng": -73.7178405
+  },
   "2590 Rue Masson": {
     "address": "2590 Rue Masson",
     "lat": 45.5446956,
@@ -598,6 +618,11 @@
     "address": "3170, boulevard Pierre-Bernard",
     "lat": 45.6061609,
     "lng": -73.5261937
+  },
+  "3215 Boulevard LaSalle": {
+    "address": "3215 Boulevard LaSalle",
+    "lat": 45.47115549999999,
+    "lng": -73.5689277
   },
   "3453 Avenue de Kent": {
     "address": "3453 Avenue de Kent",
@@ -808,6 +833,11 @@
     "address": "5252, avenue Decelles",
     "lat": 45.4972562,
     "lng": -73.6198469
+  },
+  "530 avenue Querbes": {
+    "address": "530 avenue Querbes",
+    "lat": 45.52104629999999,
+    "lng": -73.6062626
   },
   "530, avenue Querbes": {
     "address": "530, avenue Querbes",
@@ -1144,10 +1174,20 @@
     "lat": 45.5029526,
     "lng": -73.6894349
   },
+  "800 Rue Willibrord": {
+    "address": "800 Rue Willibrord",
+    "lat": 45.459157,
+    "lng": -73.574488
+  },
   "800, rue Dorais": {
     "address": "800, rue Dorais",
     "lat": 45.5029526,
     "lng": -73.6894349
+  },
+  "800, rue Willibrord": {
+    "address": "800, rue Willibrord",
+    "lat": 45.459157,
+    "lng": -73.574488
   },
   "8151 Avenue de Talcy": {
     "address": "8151 Avenue de Talcy",
@@ -1313,6 +1353,11 @@
     "address": "Angle de la rue Centrale et de l'avenue Lacharité",
     "lat": 45.4761201,
     "lng": -73.6643748
+  },
+  "Avenue De Gaspé": {
+    "address": "Avenue De Gaspé",
+    "lat": 45.5351959,
+    "lng": -73.614141
   },
   "avenue de Mount Vernon": {
     "address": "avenue de Mount Vernon",

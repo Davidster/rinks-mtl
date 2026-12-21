@@ -17,24 +17,24 @@
     "count-visitors": "tsx scripts/countUniqueVisitors.ts"
   },
   "dependencies": {
-    "cheerio": "^1.1.2",
-    "dotenv": "^17.2.3",
-    "fuse.js": "^7.1.0"
+    "cheerio": "^1.2.0",
+    "dotenv": "^18.0.10",
+    "fuse.js": "^7.5.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@googlemaps/markerclusterer": "^2.6.2",
-    "@types/cheerio": "^0.22.35",
-    "@types/google.maps": "^3.58.1",
-    "@types/node": "^24.10.1",
-    "@typescript-eslint/eslint-plugin": "^8.48.1",
-    "@typescript-eslint/parser": "^8.48.1",
-    "concurrently": "^9.2.1",
-    "eslint": "^9.39.1",
-    "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-prettier": "^5.5.4",
-    "open": "^11.0.0",
-    "prettier": "^3.7.3",
-    "tsx": "^4.21.0",
+    "@types/google.maps": "^3.67.1",
+    "@types/node": "^24.19.5",
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
+    "@typescript-eslint/parser": "^8.77.0",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-prettier": "^5.5.7",
+    "open": "^11.0.4",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3"
   }
 }
