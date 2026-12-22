@@ -1586,6 +1586,8 @@ async function init(): Promise<void> {
     if (typeof google !== "undefined" && google.maps) {
       startMap();
     } else {
+      // Google Maps may never load, for example if it is blocked, so apply the URL's filters already
+      render();
       window.addEventListener("load", () => {
         if (typeof google !== "undefined" && google.maps) {
           startMap();

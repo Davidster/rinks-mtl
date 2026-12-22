@@ -4,6 +4,9 @@ import type { GeocodingCache, GeocodingData } from "../types/geocoding.js";
 
 const GEOCODING_CACHE_FILE = "rinks_geocoding.json";
 
+// Visitors wait for new addresses before they see any rink, so all of them together get this long
+const TIME_LIMIT_MS = 3000;
+
 /**
  * Loads the geocoding cache from the JSON file.
  */
@@ -43,10 +46,13 @@ function saveCache(cache: GeocodingCache): void {
 
 /**
  * Geocodes an address using Google Geocoding API.
+ * @param signal - Stops waiting for Google
+ * @returns Geocoding data or null if geocoding failed
  */
-async function geocodeAddress(address: string): Promise<GeocodingData | null> {
+async function geocodeAddress(address: string, signal: AbortSignal): Promise<GeocodingData | null> {
   if (!env.GOOGLE_MAPS_BACKEND_API_KEY) {
-    throw new Error("GOOGLE_MAPS_BACKEND_API_KEY is not set");
+    console.error("GOOGLE_MAPS_BACKEND_API_KEY is not set");
+    return null;
   }
 
   // Add "Montreal, QC, Canada" to help with geocoding accuracy
@@ -55,7 +61,7 @@ async function geocodeAddress(address: string): Promise<GeocodingData | null> {
   const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodedAddress}&key=${env.GOOGLE_MAPS_BACKEND_API_KEY}`;
 
   try {
-    const response = await fetch(url);
+    const response = await fetch(url, { signal });
     if (!response.ok) {
       throw new Error(`Geocoding API error: ${response.status} ${response.statusText}`);
     }
@@ -108,7 +114,7 @@ export async function getGeocodingData(address: string): Promise<GeocodingData |
   }
 
   // Geocode the address
-  const geocodingData = await geocodeAddress(address);
+  const geocodingData = await geocodeAddress(address, AbortSignal.timeout(TIME_LIMIT_MS));
   if (!geocodingData) {
     return null;
   }
@@ -121,7 +127,8 @@ export async function getGeocodingData(address: string): Promise<GeocodingData |
 }
 
 /**
- * Geocodes multiple addresses, using cache when available.
+ * Geocodes multiple addresses, using cache when available. Addresses that fail or that there is no
+ * time for are left out, and tried again the next time.
  * @param addresses - Array of addresses to geocode
  * @returns Map of address to geocoding data
  */
@@ -143,9 +150,14 @@ export async function geocodeAddresses(
   }
 
   // Geocode addresses not in cache (with a small delay to respect rate limits)
+  const signal = AbortSignal.timeout(TIME_LIMIT_MS);
   for (const address of addressesToGeocode) {
+    if (signal.aborted) {
+      console.warn("[GEOCODE] Out of time, so leaving the other new addresses for next time");
+      break;
+    }
     console.info(`[GEOCODE] Geocoding new address: ${address}`);
-    const geocodingData = await geocodeAddress(address);
+    const geocodingData = await geocodeAddress(address, signal);
     if (geocodingData) {
       result.set(address, geocodingData);
       updatedCache[address] = geocodingData;
