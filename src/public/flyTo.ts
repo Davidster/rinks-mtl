@@ -18,10 +18,8 @@ interface FlightPath {
 }
 
 interface FlightCallbacks {
-  /** Called every time the view has changed significantly during the flight. */
-  readonly onViewChange: () => void;
   /** Called once the map is at the destination (not if cancelled). */
-  readonly onArrive: () => void;
+  readonly onArrive?: () => void;
 }
 
 function easeInOut(t: number): number {
@@ -77,7 +75,7 @@ export function flyTo(
   map: google.maps.Map,
   center: google.maps.LatLngLiteral,
   zoom: number,
-  { onViewChange, onArrive }: FlightCallbacks
+  { onArrive }: FlightCallbacks = {}
 ): () => void {
   const flight = new AbortController();
   const { signal } = flight;
@@ -85,7 +83,7 @@ export function flyTo(
   const arrive = (): void => {
     flight.abort();
     map.moveCamera({ center, zoom });
-    onArrive();
+    onArrive?.();
   };
 
   const viewport = map.getDiv();
@@ -115,7 +113,6 @@ export function flyTo(
     Math.max(MIN_DURATION_MS, path.length * MS_PER_PATH_UNIT)
   );
   let startTime: number | null = null;
-  let lastView = { travelled: 0, zoom: startZoom };
 
   const step = (now: number): void => {
     if (signal.aborted) {
@@ -129,18 +126,14 @@ export function flyTo(
     }
 
     const { travelled, zoomDelta } = path.at(easeInOut(t) * path.length);
-    const view = { travelled, zoom: startZoom + zoomDelta };
     const point = new google.maps.Point(
       start.x + (end.x - start.x) * travelled,
       start.y + (end.y - start.y) * travelled
     );
-    map.moveCamera({ center: projection.fromPointToLatLng(point) ?? center, zoom: view.zoom });
-
-    const pannedPixels = (travelled - lastView.travelled) * distance * 2 ** view.zoom;
-    if (Math.abs(view.zoom - lastView.zoom) >= 1 || pannedPixels >= viewportSize / 2) {
-      lastView = view;
-      onViewChange();
-    }
+    map.moveCamera({
+      center: projection.fromPointToLatLng(point) ?? center,
+      zoom: startZoom + zoomDelta,
+    });
     window.requestAnimationFrame(step);
   };
   window.requestAnimationFrame(step);

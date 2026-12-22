@@ -2,6 +2,8 @@
  * Home page initialization and event handlers.
  */
 
+import { makeSheetDraggable } from "./sheetDrag.js";
+
 /**
  * Initializes the language picker links.
  */
@@ -22,17 +24,138 @@ function initLanguagePicker(): void {
 }
 
 /**
- * Initializes the intro dismiss functionality (mobile only).
+ * Initializes the about sheet, opened by the info button next to the language picker: a centred
+ * card on desktop, a bottom sheet on mobile.
  */
-function initIntroDismiss(): void {
-  const introClose = document.getElementById("intro-close");
-  const introText = document.getElementById("intro-text");
-  if (!introClose || !introText) {
+function initAboutSheet(): void {
+  const overlay = document.getElementById("about-overlay");
+  const sheet = document.getElementById("about-sheet");
+  const closeButton = document.getElementById("about-close");
+  const infoButton = document.getElementById("info-button");
+  if (!overlay || !sheet || !closeButton || !infoButton) {
     return;
   }
 
-  introClose.addEventListener("click", () => {
-    introText.classList.add("dismissed");
+  const isOpen = (): boolean => overlay.classList.contains("open");
+
+  const open = (): void => {
+    overlay.classList.add("open");
+    sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-modal", "true");
+    // Focus the sheet rather than its close button, so that no focus ring shows
+    sheet.focus({ preventScroll: true });
+  };
+
+  const close = (): void => {
+    overlay.classList.remove("open");
+    sheet.removeAttribute("role");
+    sheet.removeAttribute("aria-modal");
+    infoButton.focus({ preventScroll: true });
+  };
+
+  closeButton.addEventListener("click", close);
+  infoButton.addEventListener("click", open);
+  makeSheetDraggable({
+    sheet,
+    isOpen,
+    setOpen: (willBeOpen) => (willBeOpen ? open() : close()),
+    getPeekHeight: () => 0,
+    backdrop: overlay,
+  });
+  overlay.addEventListener("click", (e) => {
+    // Tapping the dimmed map above the sheet closes it
+    if (e.target === overlay) {
+      close();
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && isOpen()) {
+      close();
+    }
+  });
+}
+
+/**
+ * Closes an open filter chip menu (the rink type list) when clicking outside it or pressing
+ * Escape, as people expect of a dropdown. A native details element stays open otherwise.
+ */
+function initChipMenus(): void {
+  const openMenus = (): HTMLDetailsElement[] =>
+    Array.from(document.querySelectorAll<HTMLDetailsElement>("details.chip-menu[open]"));
+
+  document.addEventListener("click", (e) => {
+    const target = e.target instanceof Node ? e.target : null;
+    openMenus().forEach((menu) => {
+      if (target && !menu.contains(target)) {
+        menu.open = false;
+      }
+    });
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") {
+      return;
+    }
+    openMenus().forEach((menu) => {
+      menu.open = false;
+      menu.querySelector("summary")?.focus();
+    });
+  });
+
+  // A chip's clear button turns its filter off, without opening or closing the menu
+  document.addEventListener("click", (e) => {
+    const button = e.target instanceof Element ? e.target.closest(".chip-clear") : null;
+    const menu = button?.closest<HTMLDetailsElement>("details.chip-menu");
+    if (!menu) {
+      return;
+    }
+    e.preventDefault(); // The button is inside the summary, which would toggle the menu
+    menu.open = false;
+
+    const select = menu.querySelector("select");
+    if (select) {
+      select.value = "all";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return;
+    }
+    // The type checkboxes each call the filter code on change, which reads them all
+    const checked = Array.from(
+      menu.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked')
+    );
+    checked.forEach((checkbox) => (checkbox.checked = false));
+    checked[0]?.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
+  // The maintenance menu's radios drive its hidden select, which the filter code listens to
+  document.addEventListener("change", (e) => {
+    const radio = e.target;
+    if (!(radio instanceof HTMLInputElement) || radio.type !== "radio") {
+      return;
+    }
+    const menu = radio.closest<HTMLDetailsElement>("details.maintenance-menu");
+    const select = menu?.querySelector("select");
+    if (!menu || !select) {
+      return;
+    }
+    select.value = radio.value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    menu.open = false;
+  });
+}
+
+/**
+ * Tapping when a rink was updated swaps its short form ("yesterday 3:41 p.m.") for the full date and
+ * time, and back. A mouse also shows the full form on hover, which touch screens don't have.
+ */
+function initUpdatedTimes(): void {
+  document.addEventListener("click", (e) => {
+    const time = e.target instanceof Element ? e.target.closest(".updated-time") : null;
+    if (!(time instanceof HTMLElement)) {
+      return;
+    }
+    const { short, full } = time.dataset;
+    if (short !== undefined && full !== undefined) {
+      time.textContent = time.textContent === full ? short : full;
+    }
   });
 }
 
@@ -41,7 +164,9 @@ function initIntroDismiss(): void {
  */
 function init(): void {
   initLanguagePicker();
-  initIntroDismiss();
+  initAboutSheet();
+  initChipMenus();
+  initUpdatedTimes();
 }
 
 // Initialize when DOM is ready

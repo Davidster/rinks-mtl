@@ -1,8 +1,16 @@
 import Fuse from "fuse.js";
-import type { FuseResultMatch, FuseResult } from "fuse.js";
-import { MarkerClusterer, GridAlgorithm } from "@googlemaps/markerclusterer";
 import { getClientTranslations, getCurrentLanguage } from "./translations.js";
 import { flyTo } from "./flyTo.js";
+import { shiftByPixels } from "./mapGeometry.js";
+import { makeSheetDraggable } from "./sheetDrag.js";
+import {
+  canRequestUserLocation,
+  distanceKm,
+  getViewAroundUser,
+  requestUserLocation,
+  showUserLocation,
+  type LocationFailure,
+} from "./userLocation.js";
 
 // Client-side type definitions (can't import from server-side types)
 interface Rink {
@@ -29,6 +37,7 @@ interface MarkerWithData extends google.maps.Marker {
   rinkData: Rink[];
   filteredRinkData: Rink[]; // Rinks that match current filters
   locationKey: string;
+  isOpen: boolean; // Whether any of the location's rinks is open
 }
 
 // Vector maps can't be styled in code. The "rinks-light" style linked to this map ID in the Google
@@ -36,23 +45,39 @@ interface MarkerWithData extends google.maps.Marker {
 // the same Google Cloud project as the API key.
 const MAP_ID = "3556b6f13e3d1e54d86ffe4c";
 
-// Zoom level used when focusing a rink from the list. Must be at least the clusterer's
-// maxZoom so that the rink's own marker is shown instead of a cluster.
-const RINK_FOCUS_ZOOM = 16;
+// When the page uses its mobile layout. The same width is in the styles in pages/home.ts.
+const MOBILE_QUERY = window.matchMedia("(max-width: 768px)");
+
+// Zoom level used when focusing a rink, from the list or the map
+const RINK_FOCUS_ZOOM = 15;
+
+// Visitors farther than this from every rink aren't in Montreal, so they see the whole city
+const MAX_RINK_DISTANCE_KM = 3;
+// When the page opens, the map shows the visitor with this many of the closest places to skate, as
+// long as that needs a zoom level in this range
+const NEARBY_LOCATION_COUNT = 3;
+const MIN_NEARBY_ZOOM = 12;
+const MAX_NEARBY_ZOOM = 15;
 
 let markers: MarkerWithData[] = [];
 let infoWindows: google.maps.InfoWindow[] = [];
 let map: google.maps.Map | null = null;
 let cancelFlight: (() => void) | null = null;
+// Whether the visitor has moved the map or picked a rink, so it shouldn't move by itself anymore
+let isMapInUse = false;
+// Where the visitor is shown on the map
+let userLocation: google.maps.LatLngLiteral | null = null;
+let mapMessageTimeout: ReturnType<typeof setTimeout> | null = null;
 // Location of the last opened info window, or null while flying to a rink
 let shownLocationKey: string | null = null;
-// MarkerClusterer is imported from CDN, types may not be fully available
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let clusterer: any = null;
+// Location whose rinks are outlined in the lists: the open popup's, or the one being flown to
+let selectedLocationKey: string | null = null;
 let rinks: readonly Rink[] = [];
 let searchTimeout: ReturnType<typeof setTimeout> | null = null;
 let fuse: Fuse<Rink> | null = null;
 let allTypes: readonly string[] = [];
+// Total rinks per type label in the current language; fixed, not affected by other filters
+let typeCounts: ReadonlyMap<string, number> = new Map();
 // Map for fast rink lookup: key is "name|address|type"
 const rinkIndexMap = new Map<string, number>();
 
@@ -61,6 +86,22 @@ const rinkIndexMap = new Map<string, number>();
  */
 function getT() {
   return getClientTranslations(getCurrentLanguage());
+}
+
+/**
+ * Gets which of Google's buttons to show. On mobile they would be under our own controls, and
+ * pinching does the same.
+ */
+function getMapControls(): google.maps.MapOptions {
+  return { fullscreenControl: !MOBILE_QUERY.matches, cameraControl: !MOBILE_QUERY.matches };
+}
+
+/**
+ * Gets the height that the search bar and chips cover at the top of the map: 0 on desktop, where
+ * they are in the sidebar.
+ */
+function getTopInset(): number {
+  return document.getElementById("mobile-chips")?.getBoundingClientRect().bottom ?? 0;
 }
 
 /**
@@ -75,15 +116,116 @@ function initMap(): void {
       center: montreal,
       mapTypeControl: false,
       streetViewControl: false,
+      ...getMapControls(),
       // Vector maps load while the zoom is changing, which the "fly to" animation relies on.
       // Google falls back to a raster map on devices that don't support them.
       renderingType: "VECTOR",
       mapId: MAP_ID,
     });
+    map.addListener("zoom_changed", updateMarkerIcons);
+    for (const eventName of ["pointerdown", "wheel", "keydown"]) {
+      map.getDiv().addEventListener(eventName, () => (isMapInUse = true), {
+        capture: true,
+        once: true,
+        passive: true,
+      });
+    }
   }
 
   // Render everything (filters rinks and creates markers)
   render();
+}
+
+/**
+ * Shows a visitor who is in Montreal on the map, and moves it to them and the rinks around them. It
+ * doesn't move if they started using it while the browser was asking for their permission.
+ */
+function showNeighborhood(location: google.maps.LatLngLiteral | LocationFailure): void {
+  if (!map || typeof location === "string") {
+    return;
+  }
+  const isInMontreal = rinks.some(
+    ({ lat, lng }) =>
+      lat !== undefined &&
+      lng !== undefined &&
+      distanceKm(location, { lat, lng }) <= MAX_RINK_DISTANCE_KM
+  );
+  if (!isInMontreal) {
+    return;
+  }
+  userLocation = location;
+  showUserLocation(map, location);
+  if (!isMapInUse) {
+    flyToNeighborhood(location);
+  }
+}
+
+/**
+ * Flies the map to the visitor, zoomed to show the rinks around them.
+ */
+function flyToNeighborhood(position: google.maps.LatLngLiteral): void {
+  if (!map) {
+    return;
+  }
+  // Only count the rinks that match the filters, which can come from the URL
+  const closest = markers
+    .flatMap((marker) => marker.getPosition()?.toJSON() ?? [])
+    .sort((a, b) => distanceKm(position, a) - distanceKm(position, b))
+    .slice(0, NEARBY_LOCATION_COUNT);
+  const { center, zoom } = getViewAroundUser(map, position, closest, {
+    minZoom: MIN_NEARBY_ZOOM,
+    maxZoom: MAX_NEARBY_ZOOM,
+    topInset: getTopInset(),
+  });
+  cancelFlight?.();
+  cancelFlight = flyTo(map, center, zoom);
+}
+
+/**
+ * Handles clicks on the location button: flies back to the visitor, wherever they are, or explains
+ * why it can't. A location that is already known is used right away and updated afterwards.
+ */
+async function handleLocateClick(button: HTMLElement): Promise<void> {
+  if (!map || button.classList.contains("locating")) {
+    return;
+  }
+  isMapInUse = true;
+  const wasKnown = userLocation !== null;
+  if (userLocation) {
+    flyToNeighborhood(userLocation);
+  }
+
+  button.classList.add("locating");
+  const location = await requestUserLocation();
+  button.classList.remove("locating");
+
+  if (typeof location === "string") {
+    if (!wasKnown) {
+      const t = getT();
+      showMapMessage(location === "denied" ? t.locationDenied : t.locationUnavailable);
+    }
+    return;
+  }
+  userLocation = location;
+  showUserLocation(map, location);
+  if (!wasKnown) {
+    flyToNeighborhood(location);
+  }
+}
+
+/**
+ * Shows a message over the map for a few seconds.
+ */
+function showMapMessage(text: string): void {
+  const element = document.getElementById("map-message");
+  if (!element) {
+    return;
+  }
+  if (mapMessageTimeout) {
+    clearTimeout(mapMessageTimeout);
+  }
+  element.textContent = text;
+  mapMessageTimeout = setTimeout(() => (element.textContent = ""), 6000);
 }
 
 /**
@@ -97,119 +239,240 @@ function getLocationKey(rink: Rink): string | null {
 }
 
 /**
- * Formats a single rink for the sidebar list.
+ * Removes the differences that shouldn't matter in a search: "Parc François-Perrault" becomes "parc
+ * francois perrault". Every character stays in its place, so matches can be highlighted.
  */
-function formatRink(
-  rink: Rink,
-  index: number,
-  searchTerm: string,
-  searchResult?: FuseResult<Rink>
-): string {
-  const statusClass = rink.isOpen ? "open" : "closed";
+function simplifyForSearch(text: string): string {
+  return text
+    .normalize()
+    .replace(/[^ -~]/g, (character) => character.normalize("NFD").charAt(0)) // Drops accents
+    .replace(/’/g, "'") // Phones type curly apostrophes
+    .replace(/[-–]/g, " ")
+    .toLowerCase();
+}
 
-  // Get highlighted name and address if there's a search term
-  let nameHtml = rink.name;
-  let addressHtml = rink.address;
+/**
+ * Escapes text from the city's data for use in HTML.
+ */
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
-  if (searchTerm && searchResult) {
-    const nameMatch = searchResult.matches?.find((m: FuseResultMatch) => m.key === "name");
-    const addressMatch = searchResult.matches?.find((m: FuseResultMatch) => m.key === "address");
+// The city's times are Montreal times, so "today" means today in Montreal
+const MONTREAL_TIME_ZONE = "America/Toronto";
 
-    if (nameMatch) {
-      nameHtml = highlightText(rink.name, nameMatch);
-    }
-    if (addressMatch) {
-      addressHtml = highlightText(rink.address, addressMatch);
-    }
+/**
+ * Formats when a rink was last updated: "today 10:06 a.m.", "yesterday 4:12 p.m." or "Apr 14",
+ * with the year added when it isn't this year. Falls back to the city's own text.
+ */
+function formatUpdated(rink: Rink): string {
+  if (!rink.lastUpdated) {
+    return rink.lastUpdatedRaw;
+  }
+  const date = new Date(rink.lastUpdated);
+  if (Number.isNaN(date.getTime())) {
+    return rink.lastUpdatedRaw;
   }
 
   const t = getT();
-  const locatableClass = getLocationKey(rink) !== null ? "locatable" : "";
+  const dayKey = (d: Date): string =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: MONTREAL_TIME_ZONE }).format(d);
+  const now = new Date();
+  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const time = new Intl.DateTimeFormat(t.locale, {
+    timeZone: MONTREAL_TIME_ZONE,
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+
+  if (dayKey(date) === dayKey(now)) {
+    return `${t.today} ${time}`;
+  }
+  if (dayKey(date) === dayKey(yesterday)) {
+    return `${t.yesterday} ${time}`;
+  }
+  const sameYear = dayKey(date).slice(0, 4) === dayKey(now).slice(0, 4);
+  return new Intl.DateTimeFormat(t.locale, {
+    timeZone: MONTREAL_TIME_ZONE,
+    month: "short",
+    day: "numeric",
+    year: sameYear ? undefined : "numeric",
+  }).format(date);
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * Formats when a rink was last updated as a time element showing formatUpdated's short form. A
+ * mouse shows the full date and time on hover, and a tap swaps it in (see home.ts).
+ */
+function updatedTimeHtml(rink: Rink, capitalizeFirst: boolean): string {
+  const short = capitalizeFirst ? capitalize(formatUpdated(rink)) : formatUpdated(rink);
+  const date = rink.lastUpdated ? new Date(rink.lastUpdated) : null;
+  if (!date || Number.isNaN(date.getTime())) {
+    return escapeHtml(short);
+  }
+  const full = new Intl.DateTimeFormat(getT().locale, {
+    timeZone: MONTREAL_TIME_ZONE,
+    dateStyle: "long",
+    timeStyle: "short",
+  }).format(date);
+  return `<time class="updated-time" datetime="${date.toISOString()}" title="${escapeHtml(full)}" data-short="${escapeHtml(short)}" data-full="${escapeHtml(full)}">${escapeHtml(short)}</time>`;
+}
+
+function statusPill(rink: Rink): string {
+  const t = getT();
+  return rink.isOpen
+    ? `<span class="status-pill open">${t.statusOpen}</span>`
+    : `<span class="status-pill closed">${t.statusClosed}</span>`;
+}
+
+/**
+ * Formats a single rink for the sidebar list. A rink on the map is one button (its name, stretched
+ * over the card) that flies to it; one that isn't links to the city's page instead.
+ */
+function formatRink(rink: Rink, index: number, searchTerm: string): string {
+  const nameHtml = highlightText(rink.name, searchTerm);
+  const locationKey = getLocationKey(rink);
+  const classes = [
+    "rink",
+    rink.isOpen ? "open" : "closed",
+    locationKey !== null ? "locatable" : "",
+    locationKey !== null && locationKey === selectedLocationKey ? "selected" : "",
+  ].join(" ");
+  const name =
+    locationKey !== null
+      ? `<button type="button">${nameHtml}</button>`
+      : `<a href="${escapeHtml(rink.hyperlink)}" target="_blank" rel="noopener noreferrer">${nameHtml}</a>`;
+
   return `
-    <div class="rink ${statusClass} ${locatableClass}" data-rink-index="${index}" data-is-open="${rink.isOpen}">
-      <h3><a href="${rink.hyperlink}" target="_blank">${nameHtml}</a></h3>
-      <p><strong>${t.type}</strong> ${rink.type}</p>
-      <p><strong>${t.status}</strong> ${rink.iceStatus}</p>
-      <p><strong>${t.lastUpdated}</strong> ${rink.lastUpdatedRaw}</p>
-      <p><strong>${t.address}</strong> ${addressHtml}</p>
+    <div class="${classes}" data-rink-index="${index}" data-is-open="${rink.isOpen}" data-location-key="${locationKey ?? ""}">
+      <div class="rink-head">
+        <h3 class="rink-name">${name}</h3>
+        ${statusPill(rink)}
+      </div>
+      <p class="rink-type">${highlightText(rink.type, searchTerm)}</p>
+      <p class="rink-meta">${highlightText(rink.address, searchTerm)} · ${updatedTimeHtml(rink, true)}</p>
     </div>
   `;
 }
 
 /**
- * Formats a single rink's details (type, status, etc.) for display.
+ * Shows which location's popup is open by outlining its rinks in the lists.
  */
-function formatRinkDetails(rink: Rink, rinkNumber: number | null): string {
-  const t = getT();
-  const label = rinkNumber !== null ? `<strong>${t.rink} ${rinkNumber}:</strong><br>` : "";
-  return `
-    <div style="margin-top: 8px;">
-      ${label}
-      <p style="margin: 4px 0; font-size: 0.9em;"><strong>${t.type}</strong> ${rink.type}</p>
-      <p style="margin: 4px 0; font-size: 0.9em;"><strong>${t.status}</strong> ${rink.iceStatus}</p>
-      <p style="margin: 4px 0; font-size: 0.9em;"><strong>${t.lastUpdated}</strong> ${rink.lastUpdatedRaw}</p>
-      <p style="margin: 4px 0; font-size: 0.9em;">
-        <strong>${t.open}</strong> 
-        <span style="color: ${rink.isOpen ? "#27ae60" : "#e74c3c"};">
-          ${rink.isOpen ? t.yes : t.no}
-        </span>
-      </p>
-    </div>
-  `;
+function setSelectedLocation(locationKey: string | null): void {
+  selectedLocationKey = locationKey;
+  document.querySelectorAll<HTMLElement>(".rink[data-location-key]").forEach((element) => {
+    element.classList.toggle(
+      "selected",
+      locationKey !== null && element.dataset.locationKey === locationKey
+    );
+  });
+}
+
+interface InfoWindowParts {
+  /** Shown in the popup's header row, next to its close button */
+  readonly header: HTMLElement;
+  readonly content: string;
 }
 
 /**
- * Creates info window content for multiple rinks at the same location.
+ * Creates the popup for the rinks at one location: the park's name and address, one row per rink
+ * with its status, when it was last updated, and links to directions and the city's page.
  */
-function createInfoWindowContent(rinks: readonly Rink[]): string {
+function createInfoWindowContent(rinks: readonly Rink[]): InfoWindowParts {
   const t = getT();
-  if (rinks.length === 0) {
-    return `<div style="padding: 10px;">${t.noRinkInfo}</div>`;
-  }
+  const header = document.createElement("div");
+  header.className = "rink-popup-header";
 
   const firstRink = rinks[0];
-  const name = firstRink.name;
-  const address = firstRink.address || t.unknown;
-
-  if (rinks.length === 1) {
-    // Single rink format: name, underline, address, type, status, etc.
-    return `
-      <div style="padding: 8px 10px 10px 10px; max-width: 350px;">
-        <h3 style="margin: 0 0 6px 0; color: #2c3e50; font-size: 1.2em;">
-          <a href="${firstRink.hyperlink}" target="_blank" style="color: #3498db; text-decoration: none;">
-            ${name}
-          </a>
-        </h3>
-        <hr style="margin: 6px 0; border: none; border-top: 1px solid #ddd;">
-        <p style="margin: 6px 0; font-size: 0.9em;"><strong>${t.address}</strong> ${address}</p>
-        <p style="margin: 4px 0; font-size: 0.9em;"><strong>${t.type}</strong> ${firstRink.type}</p>
-        <p style="margin: 4px 0; font-size: 0.9em;"><strong>${t.status}</strong> ${firstRink.iceStatus}</p>
-        <p style="margin: 4px 0; font-size: 0.9em;"><strong>${t.lastUpdated}</strong> ${firstRink.lastUpdatedRaw}</p>
-        <p style="margin: 4px 0; font-size: 0.9em;">
-          <strong>${t.open}</strong> 
-          <span style="color: ${firstRink.isOpen ? "#27ae60" : "#e74c3c"};">
-            ${firstRink.isOpen ? t.yes : t.no}
-          </span>
-        </p>
-      </div>
-    `;
+  if (!firstRink) {
+    header.textContent = t.noRinkInfo;
+    return { header, content: "" };
   }
 
-  // Multiple rinks format: name, underline, address, then Rink 1, Rink 2, etc.
-  const rinksDetails = rinks.map((rink, index) => formatRinkDetails(rink, index + 1)).join("");
+  const title = document.createElement("h2");
+  title.textContent = firstRink.name;
+  const address = document.createElement("p");
+  address.textContent = firstRink.address || t.unknown;
+  header.append(title, address);
 
-  return `
-    <div style="padding: 8px 10px 10px 10px; max-width: 350px; max-height: 400px; overflow-y: auto;">
-      <h3 style="margin: 0 0 6px 0; color: #2c3e50; font-size: 1.2em;">
-        <a href="${firstRink.hyperlink}" target="_blank" style="color: #3498db; text-decoration: none;">
-          ${name}
-        </a>
-      </h3>
-      <hr style="margin: 6px 0; border: none; border-top: 1px solid #ddd;">
-      <p style="margin: 6px 0; font-size: 0.9em;"><strong>${t.address}</strong> ${address}</p>
-      ${rinksDetails}
+  // The most recent update across the location's rinks
+  const latest = rinks.reduce((a, b) => ((b.lastUpdated ?? "") > (a.lastUpdated ?? "") ? b : a));
+  const rows = rinks
+    .map((rink) => `<li><span>${escapeHtml(rink.type)}</span>${statusPill(rink)}</li>`)
+    .join("");
+  const directionsUrl =
+    firstRink.lat !== undefined && firstRink.lng !== undefined
+      ? `https://www.google.com/maps/dir/?api=1&destination=${firstRink.lat},${firstRink.lng}`
+      : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(firstRink.address)}`;
+
+  const content = `
+    <div class="rink-popup">
+      <ul>${rows}</ul>
+      <p class="rink-popup-updated">${t.updated} ${updatedTimeHtml(latest, false)}</p>
+      <div class="rink-popup-actions">
+        <a class="primary" href="${directionsUrl}" target="_blank" rel="noopener noreferrer">${t.directions}</a>
+        <a class="secondary" href="${escapeHtml(firstRink.hyperlink)}" target="_blank" rel="noopener noreferrer">${t.cityPage}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg></a>
+      </div>
     </div>
   `;
+  return { header, content };
+}
+
+/**
+ * Gets the size of a location's puck at a zoom level. Zoomed out, pucks shrink so that crowded
+ * areas stay readable, and closed ones shrink a bit more so that open ones stand out.
+ */
+function getPuckSize(zoom: number, isOpen: boolean): number {
+  const level = Math.floor(zoom);
+  const size = Math.min(36, Math.max(22, 22 + (level - 11) * 4));
+  return isOpen || level >= 14 ? size : size - 4;
+}
+
+const puckIconCache = new Map<string, google.maps.Icon>();
+
+/**
+ * Gets the marker icon for a location's puck at a zoom level.
+ */
+function getPuckIcon(zoom: number, isOpen: boolean): google.maps.Icon {
+  const size = getPuckSize(zoom, isOpen);
+  const key = `${isOpen}|${size}`;
+  let icon = puckIconCache.get(key);
+  if (!icon) {
+    const puck = createHockeyPuckIcon(isOpen ? "#27ae60" : "#a93226", size);
+    icon = {
+      url: puck.url,
+      scaledSize: new google.maps.Size(puck.width, puck.height),
+      anchor: new google.maps.Point(puck.anchorX, puck.anchorY),
+    };
+    puckIconCache.set(key, icon);
+  }
+  return icon;
+}
+
+// Zoom level the markers' icons were last drawn for, rounded down
+let markerIconsLevel: number | null = null;
+
+/**
+ * Resizes the pucks when the zoom level changes.
+ */
+function updateMarkerIcons(): void {
+  const zoom = map?.getZoom();
+  if (zoom === undefined || Math.floor(zoom) === markerIconsLevel) {
+    return;
+  }
+  markerIconsLevel = Math.floor(zoom);
+  for (const marker of markers) {
+    marker.setIcon(getPuckIcon(zoom, marker.isOpen));
+  }
 }
 
 interface PuckIconResult {
@@ -223,21 +486,10 @@ interface PuckIconResult {
 /**
  * Creates a hockey puck SVG icon - 3D cylinder view.
  * Uses a "background puck" technique with blur for colored glow.
- * @param colors - Single color string or [leftColor, rightColor] for mixed glow
+ * @param color - Color of the glow
  * @param size - Size of the puck
- * @param uniqueId - Unique ID suffix for SVG defs (to avoid conflicts)
  */
-function createHockeyPuckIcon(
-  colors: string | readonly [string, string],
-  size: number,
-  uniqueId?: string
-): PuckIconResult {
-  const isMixed = Array.isArray(colors);
-  const leftColor = isMixed ? colors[0] : colors;
-  const rightColor = isMixed ? colors[1] : colors;
-  const idSuffix =
-    uniqueId ?? (isMixed ? `${leftColor}-${rightColor}` : leftColor).replace(/#/g, "");
-
+function createHockeyPuckIcon(color: string, size: number): PuckIconResult {
   const radius = size / 2 - 4;
   const cx = size / 2;
   const puckHeight = radius * 0.6; // Height of the cylinder side
@@ -254,62 +506,31 @@ function createHockeyPuckIcon(
   const svgWidth = size + glowSize * 2;
   const svgHeight = size + puckHeight + glowSize * 2;
 
-  // Build clip paths for mixed mode
-  const clipPathDefs = isMixed
-    ? `
-        <clipPath id="half-left-${idSuffix}">
-          <rect x="0" y="0" width="${cx + glowSize}" height="${svgHeight}"/>
-        </clipPath>
-        <clipPath id="half-right-${idSuffix}">
-          <rect x="${cx + glowSize}" y="0" width="${cx + glowSize}" height="${svgHeight}"/>
-        </clipPath>`
-    : "";
-
-  // Build glow elements
-  const glowElements = isMixed
-    ? `
-      <!-- OUTER (colored) puck with blur - half left -->
-      <g filter="url(#glow-${idSuffix})" clip-path="url(#half-left-${idSuffix})">
-        <rect x="${cx - radius + glowSize}" y="${topY + glowSize}" width="${radius * 2}" height="${puckHeight}" fill="${leftColor}"/>
-        <ellipse cx="${cx + glowSize}" cy="${bottomY + glowSize}" rx="${radius}" ry="${ry}" fill="${leftColor}"/>
-        <ellipse cx="${cx + glowSize}" cy="${topY + glowSize}" rx="${radius}" ry="${ry}" fill="${leftColor}"/>
-      </g>
-      
-      <!-- OUTER (colored) puck with blur - half right -->
-      <g filter="url(#glow-${idSuffix})" clip-path="url(#half-right-${idSuffix})">
-        <rect x="${cx - radius + glowSize}" y="${topY + glowSize}" width="${radius * 2}" height="${puckHeight}" fill="${rightColor}"/>
-        <ellipse cx="${cx + glowSize}" cy="${bottomY + glowSize}" rx="${radius}" ry="${ry}" fill="${rightColor}"/>
-        <ellipse cx="${cx + glowSize}" cy="${topY + glowSize}" rx="${radius}" ry="${ry}" fill="${rightColor}"/>
-      </g>`
-    : `
-      <!-- OUTER (colored) puck with blur - creates the glow -->
-      <g filter="url(#glow-${idSuffix})">
-        <rect x="${cx - radius + glowSize}" y="${topY + glowSize}" width="${radius * 2}" height="${puckHeight}" fill="${leftColor}"/>
-        <ellipse cx="${cx + glowSize}" cy="${bottomY + glowSize}" rx="${radius}" ry="${ry}" fill="${leftColor}"/>
-        <ellipse cx="${cx + glowSize}" cy="${topY + glowSize}" rx="${radius}" ry="${ry}" fill="${leftColor}"/>
-      </g>`;
-
-  // Create SVG with 3D hockey puck appearance
+  // Create SVG with 3D hockey puck appearance. Each icon is its own image, so IDs can't clash.
   const svg = `
     <svg width="${svgWidth}" height="${svgHeight}" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        ${clipPathDefs}
-        <linearGradient id="side-gradient-${idSuffix}" x1="0%" y1="0%" x2="0%" y2="100%">
+        <linearGradient id="side-gradient" x1="0%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" style="stop-color:#3a3a3a;stop-opacity:1" />
           <stop offset="100%" style="stop-color:#1a1a1a;stop-opacity:1" />
         </linearGradient>
-        <filter id="glow-${idSuffix}" x="-50%" y="-50%" width="200%" height="200%">
+        <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
           <feGaussianBlur stdDeviation="${glowSize * 0.6}" result="blur"/>
           <feMerge>
             <feMergeNode in="blur"/>
           </feMerge>
         </filter>
       </defs>
-      
-      ${glowElements}
-      
+
+      <!-- OUTER (colored) puck with blur - creates the glow -->
+      <g filter="url(#glow)">
+        <rect x="${cx - radius + glowSize}" y="${topY + glowSize}" width="${radius * 2}" height="${puckHeight}" fill="${color}"/>
+        <ellipse cx="${cx + glowSize}" cy="${bottomY + glowSize}" rx="${radius}" ry="${ry}" fill="${color}"/>
+        <ellipse cx="${cx + glowSize}" cy="${topY + glowSize}" rx="${radius}" ry="${ry}" fill="${color}"/>
+      </g>
+
       <!-- INNER (dark) puck - on top -->
-      <rect x="${cx - innerRadius + glowSize}" y="${topY + glowSize}" width="${innerRadius * 2}" height="${innerHeight}" fill="url(#side-gradient-${idSuffix})"/>
+      <rect x="${cx - innerRadius + glowSize}" y="${topY + glowSize}" width="${innerRadius * 2}" height="${innerHeight}" fill="url(#side-gradient)"/>
       <ellipse cx="${cx + glowSize}" cy="${topY + innerHeight + glowSize}" rx="${innerRadius}" ry="${innerRy}" fill="#1a1a1a"/>
       <ellipse cx="${cx + glowSize}" cy="${topY + glowSize}" rx="${innerRadius}" ry="${innerRy}" fill="#2a2a2a"/>
       
@@ -332,18 +553,46 @@ function createHockeyPuckIcon(
 }
 
 /**
+ * Moves the map if needed so that a popup is on screen, below the mobile search bar and chips.
+ * @param header - The popup's header, from createInfoWindowContent
+ */
+function panToPopup(header: HTMLElement): void {
+  const { left, top } = header.getBoundingClientRect();
+  const right = document.querySelector(".rink-popup")?.getBoundingClientRect().right ?? left;
+  const margin = 28; // The popup's own padding, and some space around it
+  const x = Math.min(0, left - margin) + Math.max(0, right + margin - window.innerWidth);
+  const y = Math.min(0, top - margin - getTopInset());
+  if (x !== 0 || y !== 0) {
+    map?.panBy(x, y);
+  }
+}
+
+/**
  * Opens the info window for a marker, closing any that are already open.
  */
 function openInfoWindow(marker: MarkerWithData): void {
   infoWindows.forEach((iw) => iw.close());
 
-  const content = createInfoWindowContent(marker.filteredRinkData);
-  const infoWindow = new google.maps.InfoWindow({ content });
+  const { header, content } = createInfoWindowContent(marker.filteredRinkData);
+  const isMobile = MOBILE_QUERY.matches;
+  const infoWindow = new google.maps.InfoWindow({
+    headerContent: header,
+    content,
+    maxWidth: 320,
+    disableAutoPan: isMobile, // Google would pan it to the top of the map, under our search bar
+  });
+  infoWindow.addListener("closeclick", () => setSelectedLocation(null));
+  if (isMobile) {
+    infoWindow.addListener("domready", () =>
+      window.requestAnimationFrame(() => panToPopup(header))
+    );
+  }
   infoWindow.open(map, marker);
 
   // Store reference to close later
   infoWindows = [infoWindow];
   shownLocationKey = marker.locationKey;
+  setSelectedLocation(marker.locationKey);
 }
 
 /**
@@ -351,11 +600,21 @@ function openInfoWindow(marker: MarkerWithData): void {
  */
 function focusRink(rink: Rink): void {
   const locationKey = getLocationKey(rink);
-  if (!map || locationKey === null || rink.lat === undefined || rink.lng === undefined) {
+  if (locationKey !== null && rink.lat !== undefined && rink.lng !== undefined) {
+    focusLocation(locationKey, { lat: rink.lat, lng: rink.lng });
+  }
+}
+
+/**
+ * Flies the map to a location and opens its info window, whether it was clicked in the list or
+ * on the map.
+ */
+function focusLocation(locationKey: string, position: google.maps.LatLngLiteral): void {
+  if (!map) {
     return;
   }
 
-  const position = { lat: rink.lat, lng: rink.lng };
+  isMapInUse = true;
   const currentZoom = map.getZoom() ?? 0;
   const openRinkInfoWindow = (): void => {
     // Look the marker up now, since filtering recreates all markers
@@ -381,17 +640,14 @@ function focusRink(rink: Rink): void {
   cancelFlight?.();
   infoWindows.forEach((iw) => iw.close());
   shownLocationKey = null;
+  setSelectedLocation(locationKey); // Show the clicked card as selected while flying
 
-  // The marker may be hidden inside a cluster until the map arrives, and an info window
-  // can't stay open on a hidden marker, so only open it at the end.
-  cancelFlight = flyTo(map, position, Math.max(currentZoom, RINK_FOCUS_ZOOM), {
-    // The clusterer only updates by itself once the map stops moving
-    onViewChange: () => clusterer?.render(),
-    onArrive: () => {
-      clusterer?.render();
-      openRinkInfoWindow();
-    },
-  });
+  // On mobile, stop with the rink below the middle, so that its info window fits under the chips
+  const zoom = Math.max(currentZoom, RINK_FOCUS_ZOOM);
+  const center = shiftByPixels(position, { x: 0, y: -getTopInset() }, zoom);
+
+  // Only open the info window at the end, since opening it pans the map to fit it
+  cancelFlight = flyTo(map, center, zoom, { onArrive: openRinkInfoWindow });
 }
 
 /**
@@ -400,8 +656,18 @@ function focusRink(rink: Rink): void {
 function handleRinksListClick(event: Event): void {
   const target = event.target as HTMLElement;
 
-  // Let links to the rink's page behave normally
-  if (target.closest("a")) {
+  // Let links to the rink's page behave normally, and let a tap on the update time show the full
+  // date and time instead
+  if (target.closest("a, .updated-time")) {
+    return;
+  }
+
+  if (target.closest(".show-hidden-rinks")) {
+    clearFilters();
+    // The button is gone, so keep the keyboard's place in the list
+    (event.currentTarget as HTMLElement)
+      .querySelector<HTMLElement>(".rink-name button")
+      ?.focus({ preventScroll: true });
     return;
   }
 
@@ -411,7 +677,7 @@ function handleRinksListClick(event: Event): void {
     return;
   }
 
-  closeModal(); // On mobile, the list covers the map
+  setMobileListOpen(false); // On mobile, the list covers the map
   focusRink(rink);
 }
 
@@ -423,14 +689,11 @@ function renderMarkers(filteredRinks: readonly FilteredRink[]): void {
     return;
   }
 
-  // Clear existing markers and clusterer
-  if (clusterer) {
-    clusterer.clearMarkers();
-    clusterer = null;
-  }
+  // Clear existing markers
   markers.forEach((marker) => marker.setMap(null));
   markers = [];
   infoWindows = [];
+  const zoom = map.getZoom() ?? 0;
 
   // Filter out rinks without coordinates
   const geocodedFilteredRinks = filteredRinks.filter(
@@ -462,9 +725,8 @@ function renderMarkers(filteredRinks: readonly FilteredRink[]): void {
       continue;
     }
 
-    // Determine marker color based on rinks (green if any open, red if all closed)
-    const hasOpenRink = rinksAtLocation.some((r) => r.isOpen);
-    const markerColor = hasOpenRink ? "#27ae60" : "#a93226"; // Darker red for closed
+    // Green if any rink is open, red if all are closed
+    const isOpen = rinksAtLocation.some((r) => r.isOpen);
 
     // Create title with all rink names
     const title =
@@ -472,20 +734,13 @@ function renderMarkers(filteredRinks: readonly FilteredRink[]): void {
         ? `${rinksAtLocation.length} rinks: ${rinksAtLocation.map((r) => r.name).join(", ")}`
         : firstRink.name;
 
-    // Create hockey puck icon
-    const iconSize = rinksAtLocation.length > 1 ? 40 : 36; // Slightly larger if multiple rinks
-    const puckIcon = createHockeyPuckIcon(markerColor, iconSize);
-
-    // Create marker
+    const position = { lat: firstRink.lat, lng: firstRink.lng };
     const marker = new google.maps.Marker({
-      position: { lat: firstRink.lat, lng: firstRink.lng },
+      position,
       map,
       title,
-      icon: {
-        url: puckIcon.url,
-        scaledSize: new google.maps.Size(puckIcon.width, puckIcon.height),
-        anchor: new google.maps.Point(puckIcon.anchorX, puckIcon.anchorY),
-      },
+      icon: getPuckIcon(zoom, isOpen),
+      zIndex: isOpen ? 2 : 1, // Open rinks on top
       optimized: true, // Use optimized rendering for better performance
     }) as MarkerWithData;
 
@@ -493,156 +748,39 @@ function renderMarkers(filteredRinks: readonly FilteredRink[]): void {
     marker.rinkData = rinksAtLocation;
     marker.filteredRinkData = rinksAtLocation; // All rinks in marker are already filtered
     marker.locationKey = locationKey;
+    marker.isOpen = isOpen;
 
-    // Create info window lazily on click
-    marker.addListener("click", () => openInfoWindow(marker));
+    // Fly to the location, then open its info window
+    marker.addListener("click", () => focusLocation(locationKey, position));
 
     markers.push(marker);
   }
-
-  // Initialize MarkerClusterer with all markers and custom renderer
-  if (markers.length > 0 && map) {
-    clusterer = new MarkerClusterer({
-      map,
-      markers,
-      algorithm: new GridAlgorithm({
-        gridSize: 100, // Larger grid cells for more aggressive clustering
-        maxZoom: 14, // Keep markers clustered until zoom level 14 or higher
-        viewportPadding: 300, // Include markers that are about to come into view
-      }),
-      renderer: {
-        render: (cluster, _stats, _map) => {
-          // Count filtered rinks and determine color using pre-filtered data
-          let hasOpenRink = false;
-          let hasClosedRink = false;
-          let filteredRinkCount = 0;
-
-          for (const marker of cluster.markers) {
-            const markerWithData = marker as MarkerWithData;
-            if (markerWithData.filteredRinkData) {
-              for (const rink of markerWithData.filteredRinkData) {
-                filteredRinkCount++;
-                if (rink.isOpen) {
-                  hasOpenRink = true;
-                } else {
-                  hasClosedRink = true;
-                }
-              }
-            }
-          }
-
-          const isMixed = hasOpenRink && hasClosedRink;
-          // Create hockey puck icon for cluster
-          const clusterSize = 48;
-          const puckColors: string | readonly [string, string] = isMixed
-            ? (["#27ae60", "#a93226"] as const) // Green left, red right
-            : hasOpenRink
-              ? "#27ae60"
-              : "#a93226"; // Darker red for closed
-
-          const puckIcon = createHockeyPuckIcon(
-            puckColors,
-            clusterSize,
-            `cluster-${cluster.count}`
-          );
-
-          // Get position from cluster - calculate from markers if not available
-          let position: google.maps.LatLngLiteral = { lat: 0, lng: 0 };
-          if (cluster.position) {
-            const pos = cluster.position as google.maps.LatLng | google.maps.LatLngLiteral;
-            if (pos instanceof google.maps.LatLng) {
-              position = { lat: pos.lat(), lng: pos.lng() };
-            } else {
-              position = { lat: pos.lat, lng: pos.lng };
-            }
-          } else if (cluster.markers.length > 0) {
-            // Calculate center from markers
-            const firstMarker = cluster.markers[0] as MarkerWithData;
-            const markerPos = firstMarker.getPosition();
-            if (markerPos) {
-              position = { lat: markerPos.lat(), lng: markerPos.lng() };
-            }
-          }
-
-          // Create cluster marker
-          const clusterMarker = new google.maps.Marker({
-            position: position,
-            icon: {
-              url: puckIcon.url,
-              scaledSize: new google.maps.Size(puckIcon.width, puckIcon.height),
-              anchor: new google.maps.Point(puckIcon.anchorX, puckIcon.anchorY),
-            },
-            label: {
-              text: filteredRinkCount.toString(),
-              color: "#ffffff",
-              fontSize: "12px",
-              fontWeight: "bold",
-            },
-            zIndex: Number(google.maps.Marker.MAX_ZINDEX) + cluster.count,
-          });
-
-          return clusterMarker;
-        },
-      },
-    });
-  }
+  markerIconsLevel = Math.floor(zoom);
 }
 
 /**
- * Highlights matching text in a string based on Fuse.js match indices.
+ * Escapes a text for HTML and highlights every occurrence of the search term in it. This doesn't use
+ * Fuse.js's match positions, which include stray letters around the actual match.
  */
-function highlightText(text: string, match: FuseResultMatch | undefined): string {
-  if (!match || !match.indices || match.indices.length === 0) {
-    return text;
+function highlightText(originalText: string, searchTerm: string): string {
+  const text = originalText.normalize(); // So that positions are the same in the simplified text
+  if (!searchTerm) {
+    return escapeHtml(text);
   }
-
-  // Collect all match ranges and sort by start position
-  // Fuse.js indices are [start, end] where end is inclusive
-  const ranges: Array<{ start: number; end: number }> = [];
-  for (const [start, end] of match.indices) {
-    ranges.push({ start, end: end + 1 }); // end + 1 because slice is exclusive
+  const lowerText = simplifyForSearch(text);
+  const lowerTerm = simplifyForSearch(searchTerm);
+  let html = "";
+  let end = 0;
+  for (
+    let start = lowerText.indexOf(lowerTerm);
+    start !== -1;
+    start = lowerText.indexOf(lowerTerm, end)
+  ) {
+    html += escapeHtml(text.slice(end, start));
+    end = start + lowerTerm.length;
+    html += `<span class="highlight">${escapeHtml(text.slice(start, end))}</span>`;
   }
-
-  // Sort by start position
-  ranges.sort((a, b) => a.start - b.start);
-
-  // Merge overlapping ranges
-  const merged: Array<{ start: number; end: number }> = [];
-  for (const range of ranges) {
-    if (merged.length === 0 || (merged[merged.length - 1]?.end ?? 0) < range.start) {
-      merged.push(range);
-    } else {
-      const last = merged[merged.length - 1];
-      if (last) {
-        last.end = Math.max(last.end, range.end);
-      }
-    }
-  }
-
-  // Build highlighted string by working backwards to avoid index shifting
-  // This ensures we don't create gaps when inserting HTML
-  const parts: Array<{ text: string; highlight: boolean }> = [];
-  let lastIndex = 0;
-
-  for (const range of merged) {
-    // Add text before the highlight
-    if (range.start > lastIndex) {
-      parts.push({ text: text.slice(lastIndex, range.start), highlight: false });
-    }
-    // Add highlighted text
-    parts.push({ text: text.slice(range.start, range.end), highlight: true });
-    lastIndex = range.end;
-  }
-
-  // Add remaining text
-  if (lastIndex < text.length) {
-    parts.push({ text: text.slice(lastIndex), highlight: false });
-  }
-
-  // Build final string
-  return parts
-    .map((part) => (part.highlight ? `<span class="highlight">${part.text}</span>` : part.text))
-    .join("");
+  return html + escapeHtml(text.slice(end));
 }
 
 /**
@@ -728,7 +866,6 @@ interface FilteredRink {
   readonly rink: Rink;
   readonly index: number;
   readonly searchScore: number;
-  readonly searchResult?: FuseResult<Rink>;
 }
 
 /**
@@ -771,16 +908,11 @@ function filterRinks(
   // Step 1: Apply search filter
   let matchedRinks: Set<number> = new Set();
   let rinkScores: Map<number, number> = new Map();
-  let searchResults: Array<FuseResult<Rink>> = [];
 
   if (searchTerm && fuseInstance) {
-    searchResults = fuseInstance.search(searchTerm);
-    for (const result of searchResults) {
-      const index = allRinks.indexOf(result.item);
-      if (index !== -1) {
-        matchedRinks.add(index);
-        rinkScores.set(index, result.score ?? 1);
-      }
+    for (const { refIndex, score } of fuseInstance.search(simplifyForSearch(searchTerm))) {
+      matchedRinks.add(refIndex);
+      rinkScores.set(refIndex, score ?? 1);
     }
   } else {
     // If no search term, all rinks match
@@ -815,19 +947,26 @@ function filterRinks(
     }
 
     // Rink passes all filters
-    const searchResult = searchTerm ? searchResults.find((r) => r.item === rink) : undefined;
     filtered.push({
       rink,
       index,
       searchScore: rinkScores.get(index) ?? 1,
-      searchResult,
     });
   });
 
-  // Step 3: Sort by relevance score (lower is better) and then by index for stable sorting
+  // Step 3: Sort by search relevance (lower is better), then open rinks first, then the most
+  // recently updated, then by index for stable sorting
   filtered.sort((a, b) => {
     if (a.searchScore !== b.searchScore) {
       return a.searchScore - b.searchScore;
+    }
+    if (a.rink.isOpen !== b.rink.isOpen) {
+      return a.rink.isOpen ? -1 : 1;
+    }
+    const aUpdated = a.rink.lastUpdated ?? "";
+    const bUpdated = b.rink.lastUpdated ?? "";
+    if (aUpdated !== bUpdated) {
+      return aUpdated > bUpdated ? -1 : 1;
     }
     return a.index - b.index;
   });
@@ -839,11 +978,34 @@ function filterRinks(
  * Generates HTML for the rinks list based on filtered rinks.
  */
 function generateRinksListHtml(filteredRinks: readonly FilteredRink[], searchTerm: string): string {
-  const rinkHtmls = filteredRinks.map(({ rink, index, searchResult }) => {
-    return formatRink(rink, index, searchTerm, searchResult);
-  });
+  return filteredRinks.map(({ rink, index }) => formatRink(rink, index, searchTerm)).join("");
+}
 
-  return rinkHtmls.join("");
+/**
+ * Generates what the list shows when nothing matches: if a search only finds rinks that the filters
+ * hide, a button that turns the filters off.
+ */
+function generateNoMatchesHtml(searchTerm: string): string {
+  if (!searchTerm) {
+    return "";
+  }
+  const withoutFilters: FilterState = {
+    showOpenOnly: false,
+    showMultipleRinks: false,
+    selectedTypes: [],
+    searchTerm,
+    lastUpdatedFilter: "all",
+  };
+  const hiddenCount = filterRinks(rinks, withoutFilters, fuse).length;
+  if (hiddenCount === 0) {
+    return "";
+  }
+  const t = getT();
+  const buttonText = (hiddenCount === 1 ? t.showHiddenOne : t.showHiddenOther).replace(
+    "{n}",
+    String(hiddenCount)
+  );
+  return `<div class="no-matches"><p>${t.noMatchesWithFilters}</p><button type="button" class="show-hidden-rinks">${buttonText}</button></div>`;
 }
 
 /**
@@ -853,7 +1015,7 @@ function getFilterState(): FilterState | null {
   const checkbox = document.getElementById("show-open-only") as HTMLInputElement;
   const multipleRinksCheckbox = document.getElementById("show-multiple-rinks") as HTMLInputElement;
   const searchInput = document.getElementById("search-input") as HTMLInputElement;
-  const modalSearchInput = document.getElementById("modal-search-input") as HTMLInputElement;
+  const mobileSearchInput = document.getElementById("mobile-search-input") as HTMLInputElement;
   const typeCheckboxesContainer = document.getElementById("type-filter");
   const lastUpdatedSelect = document.getElementById("last-updated-filter") as HTMLSelectElement;
 
@@ -868,8 +1030,8 @@ function getFilterState(): FilterState | null {
 
   const lastUpdatedFilter = (lastUpdatedSelect?.value || "all") as LastUpdatedFilter;
 
-  // Read search term from modal input if it exists and has a value, otherwise use desktop input
-  const searchTerm = modalSearchInput?.value.trim() || searchInput?.value.trim() || "";
+  // Read search term from mobile input if it exists and has a value, otherwise use desktop input
+  const searchTerm = mobileSearchInput?.value.trim() || searchInput?.value.trim() || "";
 
   return {
     showOpenOnly: checkbox.checked,
@@ -881,6 +1043,107 @@ function getFilterState(): FilterState | null {
 }
 
 /**
+ * Fills a type filter container with one checkbox per type label. The checkbox value is the
+ * city's exact label; the visible text adds the number of rinks with that label.
+ */
+function populateTypeCheckboxes(
+  containerId: string,
+  checkboxIdPrefix: string,
+  selectedTypes: readonly string[],
+  onChange: () => void
+): void {
+  const container = document.getElementById(containerId);
+  if (!container) {
+    return;
+  }
+  container.innerHTML = "";
+  allTypes.forEach((type) => {
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = type;
+    checkbox.id = `${checkboxIdPrefix}${type.replace(/\s+/g, "-")}`;
+    checkbox.checked = selectedTypes.includes(type);
+    checkbox.addEventListener("change", onChange);
+
+    const text = document.createElement("span");
+    text.textContent = type;
+    const count = document.createElement("span");
+    count.className = "type-count";
+    count.textContent = ` (${typeCounts.get(type) ?? 0})`;
+    text.appendChild(count);
+
+    label.appendChild(checkbox);
+    label.appendChild(text);
+    container.appendChild(label);
+  });
+}
+
+/**
+ * Updates each collapsed type filter's summary to show how many types are checked, so a filter
+ * set from a shared link is visible without opening it. No types checked means all types.
+ */
+function updateTypeFilterSummaries(): void {
+  document.querySelectorAll<HTMLDetailsElement>(".type-filter-details").forEach((details) => {
+    const summary = details.querySelector<HTMLElement>(".type-filter-summary");
+    if (!summary) {
+      return;
+    }
+    const checkedCount = details.querySelectorAll('input[type="checkbox"]:checked').length;
+    const label = summary.dataset.label ?? "";
+    const template =
+      (checkedCount === 1 ? summary.dataset.selectedOne : summary.dataset.selectedOther) ?? "{n}";
+    summary.textContent =
+      checkedCount === 0 ? label : `${label} (${template.replace("{n}", String(checkedCount))})`;
+    details.classList.toggle("has-selection", checkedCount > 0);
+  });
+}
+
+/**
+ * Makes each maintenance menu match its hidden select, which the filter code sets from the URL
+ * and syncs between desktop and mobile: the chip shows the chosen option and its radio is checked.
+ */
+function updateMaintenanceMenus(): void {
+  document.querySelectorAll<HTMLDetailsElement>(".maintenance-menu").forEach((menu) => {
+    const select = menu.querySelector("select");
+    const summary = menu.querySelector(".maintenance-summary");
+    if (!select || !summary) {
+      return;
+    }
+    summary.textContent = select.selectedOptions[0]?.textContent ?? "";
+    menu.querySelectorAll<HTMLInputElement>('input[type="radio"]').forEach((radio) => {
+      radio.checked = radio.value === select.value;
+    });
+    menu.classList.toggle("has-selection", select.value !== "all");
+  });
+}
+
+/**
+ * Updates the line above each list: "222 rinks · 3 open", or "3 of 222 rinks" when filtered.
+ */
+function updateResultsSummaries(filteredRinks: readonly FilteredRink[]): void {
+  const t = getT();
+  const total = rinks.length;
+  const shown = filteredRinks.length;
+  let html: string;
+  if (shown === total) {
+    const openCount = rinks.filter((rink) => rink.isOpen).length;
+    const openText = (openCount === 1 ? t.openCountOne : t.openCountOther).replace(
+      "{n}",
+      String(openCount)
+    );
+    html = `${t.rinksCount.replace("{n}", `<strong>${total}</strong>`)} · <span class="open-count">${openText}</span>`;
+  } else {
+    html = t.shownOfTotal
+      .replace("{shown}", `<strong>${shown}</strong>`)
+      .replace("{total}", String(total));
+  }
+  document.querySelectorAll(".results-summary").forEach((element) => {
+    element.innerHTML = html;
+  });
+}
+
+/**
  * Renders the entire page: filters rinks and updates both list and markers.
  */
 function render(): void {
@@ -888,6 +1151,10 @@ function render(): void {
   if (!filterState) {
     return;
   }
+
+  syncFiltersToMobile();
+  updateTypeFilterSummaries();
+  updateMaintenanceMenus();
 
   // Update URL with current filter state
   updateUrlParams(
@@ -930,7 +1197,10 @@ function render(): void {
   }
 
   // Step 3: Render rinks list
-  const rinksListHtml = generateRinksListHtml(filteredRinks, filterState.searchTerm);
+  const rinksListHtml =
+    filteredRinks.length > 0
+      ? generateRinksListHtml(filteredRinks, filterState.searchTerm)
+      : generateNoMatchesHtml(filterState.searchTerm);
 
   // Update desktop list
   const rinksListContainer = document.querySelector(".rinks-list");
@@ -938,11 +1208,13 @@ function render(): void {
     rinksListContainer.innerHTML = rinksListHtml;
   }
 
-  // Update modal list
-  const modalRinksListContainer = document.getElementById("modal-rinks-list");
-  if (modalRinksListContainer) {
-    modalRinksListContainer.innerHTML = rinksListHtml;
+  // Update mobile list
+  const mobileRinksListContainer = document.getElementById("mobile-rinks-list");
+  if (mobileRinksListContainer) {
+    mobileRinksListContainer.innerHTML = rinksListHtml;
   }
+
+  updateResultsSummaries(filteredRinks);
 
   // Step 4: Render markers (only if map is ready)
   if (map) {
@@ -966,22 +1238,22 @@ function handleSearch(): void {
   }
 
   searchTimeout = setTimeout(() => {
-    // Sync search value between desktop and modal inputs
+    // Sync search value between desktop and mobile inputs
     const searchInput = document.getElementById("search-input") as HTMLInputElement;
-    const modalSearchInput = document.getElementById("modal-search-input") as HTMLInputElement;
+    const mobileSearchInput = document.getElementById("mobile-search-input") as HTMLInputElement;
 
-    if (searchInput && modalSearchInput) {
+    if (searchInput && mobileSearchInput) {
       // Sync based on which one was just focused/typed into
-      if (document.activeElement === modalSearchInput) {
-        searchInput.value = modalSearchInput.value;
+      if (document.activeElement === mobileSearchInput) {
+        searchInput.value = mobileSearchInput.value;
       } else if (document.activeElement === searchInput) {
-        modalSearchInput.value = searchInput.value;
+        mobileSearchInput.value = searchInput.value;
       } else {
-        // If neither is focused, sync modal -> desktop (modal takes precedence on mobile)
-        if (modalSearchInput.value.trim()) {
-          searchInput.value = modalSearchInput.value;
+        // If neither is focused, sync mobile -> desktop (mobile takes precedence on mobile)
+        if (mobileSearchInput.value.trim()) {
+          searchInput.value = mobileSearchInput.value;
         } else {
-          modalSearchInput.value = searchInput.value;
+          mobileSearchInput.value = searchInput.value;
         }
       }
     }
@@ -996,9 +1268,9 @@ function handleSearch(): void {
  */
 function updateClearButton(): void {
   const searchInput = document.getElementById("search-input") as HTMLInputElement;
-  const modalSearchInput = document.getElementById("modal-search-input") as HTMLInputElement;
+  const mobileSearchInput = document.getElementById("mobile-search-input") as HTMLInputElement;
   const clearButton = document.getElementById("search-clear");
-  const modalClearButton = document.getElementById("modal-search-clear");
+  const mobileClearButton = document.getElementById("mobile-search-clear");
 
   if (searchInput && clearButton) {
     if (searchInput.value.trim()) {
@@ -1008,11 +1280,11 @@ function updateClearButton(): void {
     }
   }
 
-  if (modalSearchInput && modalClearButton) {
-    if (modalSearchInput.value.trim()) {
-      modalClearButton.classList.remove("hidden");
+  if (mobileSearchInput && mobileClearButton) {
+    if (mobileSearchInput.value.trim()) {
+      mobileClearButton.classList.remove("hidden");
     } else {
-      modalClearButton.classList.add("hidden");
+      mobileClearButton.classList.add("hidden");
     }
   }
 }
@@ -1022,102 +1294,123 @@ function updateClearButton(): void {
  */
 function clearSearch(): void {
   const searchInput = document.getElementById("search-input") as HTMLInputElement;
-  const modalSearchInput = document.getElementById("modal-search-input") as HTMLInputElement;
+  const mobileSearchInput = document.getElementById("mobile-search-input") as HTMLInputElement;
   if (searchInput) {
     searchInput.value = "";
   }
-  if (modalSearchInput) {
-    modalSearchInput.value = "";
+  if (mobileSearchInput) {
+    mobileSearchInput.value = "";
   }
   updateClearButton();
   applyFilter();
 }
 
 /**
- * Opens the mobile filter modal.
+ * Turns every filter off, but keeps the search. Rendering copies this to the mobile filters.
  */
-function openModal(): void {
-  const overlay = document.getElementById("modal-overlay");
-  if (overlay) {
-    overlay.classList.add("open");
-    document.body.style.overflow = "hidden"; // Prevent body scroll
-    syncFiltersToModal();
-    updateClearButton(); // Update clear button visibility when modal opens
-  }
-}
-
-/**
- * Closes the mobile filter modal.
- */
-function closeModal(): void {
-  const overlay = document.getElementById("modal-overlay");
-  if (overlay) {
-    overlay.classList.remove("open");
-    document.body.style.overflow = ""; // Restore body scroll
-  }
-}
-
-/**
- * Syncs desktop filter values to modal filters.
- */
-function syncFiltersToModal(): void {
-  const desktopCheckbox = document.getElementById("show-open-only") as HTMLInputElement;
-  const desktopMultipleCheckbox = document.getElementById(
-    "show-multiple-rinks"
-  ) as HTMLInputElement;
-  const desktopTypeCheckboxes = document.getElementById("type-filter");
-  const desktopSearchInput = document.getElementById("search-input") as HTMLInputElement;
-  const desktopLastUpdatedSelect = document.getElementById(
-    "last-updated-filter"
-  ) as HTMLSelectElement;
-
-  const modalCheckbox = document.getElementById("modal-show-open-only") as HTMLInputElement;
-  const modalMultipleCheckbox = document.getElementById(
-    "modal-show-multiple-rinks"
-  ) as HTMLInputElement;
-  const modalTypeCheckboxes = document.getElementById("modal-type-filter");
-  const modalSearchInput = document.getElementById("modal-search-input") as HTMLInputElement;
-  const modalLastUpdatedSelect = document.getElementById(
-    "modal-last-updated-filter"
-  ) as HTMLSelectElement;
-
-  if (desktopCheckbox && modalCheckbox) {
-    modalCheckbox.checked = desktopCheckbox.checked;
-  }
-  if (desktopMultipleCheckbox && modalMultipleCheckbox) {
-    modalMultipleCheckbox.checked = desktopMultipleCheckbox.checked;
-  }
-  if (desktopTypeCheckboxes && modalTypeCheckboxes) {
-    // Sync type checkboxes by value
-    const desktopCheckboxes = Array.from(
-      desktopTypeCheckboxes.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
-    );
-    const modalCheckboxes = Array.from(
-      modalTypeCheckboxes.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
-    );
-
-    desktopCheckboxes.forEach((desktopCb) => {
-      const modalCb = modalCheckboxes.find((cb) => cb.value === desktopCb.value);
-      if (modalCb) {
-        modalCb.checked = desktopCb.checked;
-      }
+function clearFilters(): void {
+  document
+    .querySelectorAll<HTMLInputElement>(
+      "#show-open-only, #show-multiple-rinks, #type-filter input[type='checkbox']"
+    )
+    .forEach((checkbox) => {
+      checkbox.checked = false;
     });
+  const lastUpdatedSelect = document.getElementById("last-updated-filter");
+  if (lastUpdatedSelect instanceof HTMLSelectElement) {
+    lastUpdatedSelect.value = "all";
   }
-  if (desktopSearchInput && modalSearchInput) {
-    modalSearchInput.value = desktopSearchInput.value;
-  }
-  if (desktopLastUpdatedSelect && modalLastUpdatedSelect) {
-    modalLastUpdatedSelect.value = desktopLastUpdatedSelect.value;
-  }
-
-  // Apply filter to update both desktop and modal lists
   applyFilter();
 }
 
+function isMobileListOpen(): boolean {
+  return document.body.classList.contains("list-open");
+}
+
 /**
- * Syncs modal filter values to desktop filters and applies them.
+ * Opens the mobile list sheet, or lowers it so that only its header shows. The search bar and chips
+ * stay usable above it.
  */
-function syncFiltersFromModal(): void {
+function setMobileListOpen(isOpen: boolean): void {
+  if (isOpen === isMobileListOpen()) {
+    return;
+  }
+  const toggle = document.getElementById("list-toggle");
+  const mapContainer = document.getElementById("map-container");
+  const list = document.getElementById("mobile-list-scroller");
+  if (!toggle || !mapContainer || !list) {
+    return;
+  }
+
+  if (!isOpen) {
+    const focused = document.activeElement;
+    if (focused instanceof HTMLInputElement) {
+      focused.blur(); // Hides the phone's keyboard
+    } else if (list.contains(focused)) {
+      toggle.focus({ preventScroll: true });
+    }
+  }
+  document.body.classList.toggle("list-open", isOpen);
+  toggle.setAttribute("aria-expanded", String(isOpen));
+  // Keeps the keyboard and screen readers out of what is covered or off screen
+  mapContainer.inert = isOpen;
+  list.inert = !isOpen;
+}
+
+/**
+ * Copies the desktop filters, which hold the current state, to the mobile ones. The search text is
+ * handled separately, so that a filter can't undo what is being typed.
+ */
+function syncFiltersToMobile(): void {
+  const desktopCheckbox = document.getElementById("show-open-only") as HTMLInputElement;
+  const desktopMultipleCheckbox = document.getElementById(
+    "show-multiple-rinks"
+  ) as HTMLInputElement;
+  const desktopTypeCheckboxes = document.getElementById("type-filter");
+  const desktopLastUpdatedSelect = document.getElementById(
+    "last-updated-filter"
+  ) as HTMLSelectElement;
+
+  const mobileCheckbox = document.getElementById("mobile-show-open-only") as HTMLInputElement;
+  const mobileMultipleCheckbox = document.getElementById(
+    "mobile-show-multiple-rinks"
+  ) as HTMLInputElement;
+  const mobileTypeCheckboxes = document.getElementById("mobile-type-filter");
+  const mobileLastUpdatedSelect = document.getElementById(
+    "mobile-last-updated-filter"
+  ) as HTMLSelectElement;
+
+  if (desktopCheckbox && mobileCheckbox) {
+    mobileCheckbox.checked = desktopCheckbox.checked;
+  }
+  if (desktopMultipleCheckbox && mobileMultipleCheckbox) {
+    mobileMultipleCheckbox.checked = desktopMultipleCheckbox.checked;
+  }
+  if (desktopTypeCheckboxes && mobileTypeCheckboxes) {
+    // Sync type checkboxes by value
+    const desktopCheckboxes = Array.from(
+      desktopTypeCheckboxes.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+    );
+    const mobileCheckboxes = Array.from(
+      mobileTypeCheckboxes.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+    );
+
+    desktopCheckboxes.forEach((desktopCb) => {
+      const mobileCb = mobileCheckboxes.find((cb) => cb.value === desktopCb.value);
+      if (mobileCb) {
+        mobileCb.checked = desktopCb.checked;
+      }
+    });
+  }
+  if (desktopLastUpdatedSelect && mobileLastUpdatedSelect) {
+    mobileLastUpdatedSelect.value = desktopLastUpdatedSelect.value;
+  }
+}
+
+/**
+ * Syncs mobile filter values to desktop filters and applies them.
+ */
+function syncFiltersFromMobile(): void {
   const desktopCheckbox = document.getElementById("show-open-only") as HTMLInputElement;
   const desktopMultipleCheckbox = document.getElementById(
     "show-multiple-rinks"
@@ -1128,43 +1421,43 @@ function syncFiltersFromModal(): void {
     "last-updated-filter"
   ) as HTMLSelectElement;
 
-  const modalCheckbox = document.getElementById("modal-show-open-only") as HTMLInputElement;
-  const modalMultipleCheckbox = document.getElementById(
-    "modal-show-multiple-rinks"
+  const mobileCheckbox = document.getElementById("mobile-show-open-only") as HTMLInputElement;
+  const mobileMultipleCheckbox = document.getElementById(
+    "mobile-show-multiple-rinks"
   ) as HTMLInputElement;
-  const modalTypeCheckboxes = document.getElementById("modal-type-filter");
-  const modalSearchInput = document.getElementById("modal-search-input") as HTMLInputElement;
-  const modalLastUpdatedSelect = document.getElementById(
-    "modal-last-updated-filter"
+  const mobileTypeCheckboxes = document.getElementById("mobile-type-filter");
+  const mobileSearchInput = document.getElementById("mobile-search-input") as HTMLInputElement;
+  const mobileLastUpdatedSelect = document.getElementById(
+    "mobile-last-updated-filter"
   ) as HTMLSelectElement;
 
-  if (modalCheckbox && desktopCheckbox) {
-    desktopCheckbox.checked = modalCheckbox.checked;
+  if (mobileCheckbox && desktopCheckbox) {
+    desktopCheckbox.checked = mobileCheckbox.checked;
   }
-  if (modalMultipleCheckbox && desktopMultipleCheckbox) {
-    desktopMultipleCheckbox.checked = modalMultipleCheckbox.checked;
+  if (mobileMultipleCheckbox && desktopMultipleCheckbox) {
+    desktopMultipleCheckbox.checked = mobileMultipleCheckbox.checked;
   }
-  if (modalTypeCheckboxes && desktopTypeCheckboxes) {
+  if (mobileTypeCheckboxes && desktopTypeCheckboxes) {
     // Sync type checkboxes by value
-    const modalCheckboxes = Array.from(
-      modalTypeCheckboxes.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+    const mobileCheckboxes = Array.from(
+      mobileTypeCheckboxes.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
     );
     const desktopCheckboxes = Array.from(
       desktopTypeCheckboxes.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
     );
 
-    modalCheckboxes.forEach((modalCb) => {
-      const desktopCb = desktopCheckboxes.find((cb) => cb.value === modalCb.value);
+    mobileCheckboxes.forEach((mobileCb) => {
+      const desktopCb = desktopCheckboxes.find((cb) => cb.value === mobileCb.value);
       if (desktopCb) {
-        desktopCb.checked = modalCb.checked;
+        desktopCb.checked = mobileCb.checked;
       }
     });
   }
-  if (modalSearchInput && desktopSearchInput) {
-    desktopSearchInput.value = modalSearchInput.value;
+  if (mobileSearchInput && desktopSearchInput) {
+    desktopSearchInput.value = mobileSearchInput.value;
   }
-  if (modalLastUpdatedSelect && desktopLastUpdatedSelect) {
-    desktopLastUpdatedSelect.value = modalLastUpdatedSelect.value;
+  if (mobileLastUpdatedSelect && desktopLastUpdatedSelect) {
+    desktopLastUpdatedSelect.value = mobileLastUpdatedSelect.value;
   }
   applyFilter();
 }
@@ -1174,6 +1467,9 @@ function syncFiltersFromModal(): void {
  */
 async function init(): Promise<void> {
   try {
+    // Ask now, so that the answer may be ready by the time the map is
+    const initialLocation = requestUserLocation();
+
     // Fetch rinks data from API
     const response = await fetch("/api/rinks");
     if (!response.ok) {
@@ -1184,12 +1480,14 @@ async function init(): Promise<void> {
     const currentLang = getCurrentLanguage();
     rinks = data.rinks[currentLang] ?? data.rinks.en;
 
-    // Extract unique types and sort them
-    const typeSet = new Set<string>();
+    // Count rinks per type, using the city's exact labels, and sort the labels for display.
+    // localeCompare keeps lowercase labels next to capitalized ones and handles French accents.
+    const counts = new Map<string, number>();
     rinks.forEach((rink) => {
-      typeSet.add(rink.type);
+      counts.set(rink.type, (counts.get(rink.type) ?? 0) + 1);
     });
-    allTypes = Array.from(typeSet).sort();
+    typeCounts = counts;
+    allTypes = Array.from(counts.keys()).sort((a, b) => a.localeCompare(b, currentLang));
 
     // Build index map for fast rink lookups (O(1) instead of O(n))
     rinkIndexMap.clear();
@@ -1199,11 +1497,18 @@ async function init(): Promise<void> {
     });
 
     // Initialize Fuse.js for fuzzy search
-    fuse = new Fuse(Array.from(rinks), {
+    const searchableRinks = rinks.map((rink) => ({
+      ...rink,
+      name: simplifyForSearch(rink.name),
+      address: simplifyForSearch(rink.address),
+      type: simplifyForSearch(rink.type),
+      iceStatus: simplifyForSearch(rink.iceStatus),
+    }));
+    fuse = new Fuse(searchableRinks, {
       keys: ["name", "address", "type", "iceStatus"],
       threshold: 0.1, // 0.0 = perfect match, 1.0 = match anything
-      includeMatches: true,
-      minMatchCharLength: 2,
+      ignoreLocation: true, // Otherwise only words near the start of a text are found
+      ignoreFieldNorm: true, // Shorter names aren't better matches, so open rinks come first
     });
 
     // Update geocoded count in stats
@@ -1219,31 +1524,7 @@ async function init(): Promise<void> {
     applyFilter();
 
     // Populate type filter checkboxes
-    const typeCheckboxesContainer = document.getElementById("type-filter");
-    if (typeCheckboxesContainer) {
-      // Clear existing checkboxes
-      typeCheckboxesContainer.innerHTML = "";
-
-      // Add checkbox for each type
-      allTypes.forEach((type) => {
-        const label = document.createElement("label");
-        const checkbox = document.createElement("input");
-        checkbox.type = "checkbox";
-        checkbox.value = type;
-        checkbox.id = `type-checkbox-${type.replace(/\s+/g, "-")}`;
-        checkbox.checked = urlParams.selectedTypes.includes(type);
-
-        const span = document.createElement("span");
-        span.textContent = type;
-
-        label.appendChild(checkbox);
-        label.appendChild(span);
-
-        checkbox.addEventListener("change", applyFilter);
-
-        typeCheckboxesContainer.appendChild(label);
-      });
-    }
+    populateTypeCheckboxes("type-filter", "type-checkbox-", urlParams.selectedTypes, applyFilter);
 
     // Set up other filter controls
     const checkbox = document.getElementById("show-open-only") as HTMLInputElement;
@@ -1281,100 +1562,115 @@ async function init(): Promise<void> {
       updateClearButton();
     }
 
-    // Zoom to a rink when it is clicked in the desktop or modal list
+    // Zoom to a rink when it is clicked in the desktop or mobile list
     document.querySelectorAll(".rinks-list").forEach((list) => {
       list.addEventListener("click", handleRinksListClick);
     });
 
-    // Set up modal handlers
-    const floatingFilterBtn = document.getElementById("floating-filter-btn");
-    const modalOverlay = document.getElementById("modal-overlay");
-    const modalClose = document.getElementById("modal-close");
+    // Set up the mobile list sheet
+    const mobileList = document.getElementById("mobile-list");
+    const mobileListSheet = document.getElementById("mobile-list-sheet");
+    const mobileListHeader = document.getElementById("mobile-list-header");
+    if (mobileListSheet && mobileListHeader) {
+      // The whole header is a button, not just the arrow in it
+      mobileListHeader.addEventListener("click", () => setMobileListOpen(!isMobileListOpen()));
+      makeSheetDraggable({
+        sheet: mobileListSheet,
+        isOpen: isMobileListOpen,
+        setOpen: setMobileListOpen,
+        getPeekHeight: () => mobileListHeader.offsetTop + mobileListHeader.offsetHeight,
+      });
+    }
+    mobileList?.addEventListener("click", (e) => {
+      // Tapping the map above the open sheet closes it
+      if (e.target === mobileList) {
+        setMobileListOpen(false);
+      }
+    });
+    document.addEventListener(
+      "keydown",
+      (e) => {
+        // Escape first closes what is open over the sheet. This runs before that (capture).
+        if (
+          e.key === "Escape" &&
+          !document.querySelector(".about-overlay.open, .chip-menu[open]")
+        ) {
+          setMobileListOpen(false);
+        }
+      },
+      { capture: true }
+    );
+    MOBILE_QUERY.addEventListener("change", () => {
+      setMobileListOpen(false);
+      map?.setOptions(getMapControls());
+    });
 
-    if (floatingFilterBtn) {
-      floatingFilterBtn.addEventListener("click", openModal);
+    const openCount = document.getElementById("mobile-open-count");
+    if (openCount) {
+      openCount.textContent = ` (${rinks.filter((rink) => rink.isOpen).length})`;
     }
 
-    if (modalClose) {
-      modalClose.addEventListener("click", closeModal);
+    // Set up mobile filter controls to sync with desktop
+    const mobileCheckbox = document.getElementById("mobile-show-open-only") as HTMLInputElement;
+    const mobileMultipleCheckbox = document.getElementById(
+      "mobile-show-multiple-rinks"
+    ) as HTMLInputElement;
+    const mobileSearchInput = document.getElementById("mobile-search-input") as HTMLInputElement;
+    const mobileSearchClear = document.getElementById("mobile-search-clear");
+
+    if (mobileCheckbox) {
+      mobileCheckbox.addEventListener("change", () => {
+        syncFiltersFromMobile();
+      });
     }
 
-    if (modalOverlay) {
-      modalOverlay.addEventListener("click", (e) => {
-        if (e.target === modalOverlay) {
-          closeModal();
+    if (mobileMultipleCheckbox) {
+      mobileMultipleCheckbox.addEventListener("change", () => {
+        syncFiltersFromMobile();
+      });
+    }
+
+    // Populate mobile type filter checkboxes
+    populateTypeCheckboxes(
+      "mobile-type-filter",
+      "mobile-type-checkbox-",
+      urlParams.selectedTypes,
+      syncFiltersFromMobile
+    );
+    // The first render ran before the checkboxes existed, so show any types selected in the URL
+    updateTypeFilterSummaries();
+
+    if (mobileSearchInput) {
+      mobileSearchInput.value = urlParams.searchTerm;
+      updateClearButton();
+      mobileSearchInput.addEventListener("input", () => {
+        updateClearButton(); // Update clear button immediately when typing
+        setMobileListOpen(true);
+        handleSearch();
+      });
+      // The results are in the list, so searching opens it
+      mobileSearchInput.addEventListener("click", () => setMobileListOpen(true));
+      mobileSearchInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          mobileSearchInput.blur(); // Hides the phone's keyboard, which covers the results
         }
       });
     }
 
-    // Set up modal filter controls to sync with desktop
-    const modalCheckbox = document.getElementById("modal-show-open-only") as HTMLInputElement;
-    const modalMultipleCheckbox = document.getElementById(
-      "modal-show-multiple-rinks"
-    ) as HTMLInputElement;
-    const modalSearchInput = document.getElementById("modal-search-input") as HTMLInputElement;
-    const modalSearchClear = document.getElementById("modal-search-clear");
-
-    if (modalCheckbox) {
-      modalCheckbox.addEventListener("change", () => {
-        syncFiltersFromModal();
-      });
-    }
-
-    if (modalMultipleCheckbox) {
-      modalMultipleCheckbox.addEventListener("change", () => {
-        syncFiltersFromModal();
-      });
-    }
-
-    // Populate modal type filter checkboxes
-    const modalTypeCheckboxesContainer = document.getElementById("modal-type-filter");
-    if (modalTypeCheckboxesContainer) {
-      // Clear existing checkboxes
-      modalTypeCheckboxesContainer.innerHTML = "";
-
-      // Add checkbox for each type
-      allTypes.forEach((type) => {
-        const label = document.createElement("label");
-        const checkbox = document.createElement("input");
-        checkbox.type = "checkbox";
-        checkbox.value = type;
-        checkbox.id = `modal-type-checkbox-${type.replace(/\s+/g, "-")}`;
-        checkbox.checked = urlParams.selectedTypes.includes(type);
-
-        const span = document.createElement("span");
-        span.textContent = type;
-
-        label.appendChild(checkbox);
-        label.appendChild(span);
-
-        checkbox.addEventListener("change", () => {
-          syncFiltersFromModal();
-        });
-
-        modalTypeCheckboxesContainer.appendChild(label);
-      });
-    }
-
-    if (modalSearchInput) {
-      modalSearchInput.addEventListener("input", () => {
-        updateClearButton(); // Update clear button immediately when typing
-        handleSearch();
-      });
-    }
-
-    const modalLastUpdatedSelect = document.getElementById(
-      "modal-last-updated-filter"
+    const mobileLastUpdatedSelect = document.getElementById(
+      "mobile-last-updated-filter"
     ) as HTMLSelectElement;
-    if (modalLastUpdatedSelect) {
-      modalLastUpdatedSelect.value = urlParams.lastUpdatedFilter;
-      modalLastUpdatedSelect.addEventListener("change", () => {
-        syncFiltersFromModal();
+    if (mobileLastUpdatedSelect) {
+      mobileLastUpdatedSelect.value = urlParams.lastUpdatedFilter;
+      mobileLastUpdatedSelect.addEventListener("change", () => {
+        syncFiltersFromMobile();
       });
     }
+    // Both selects now hold the URL's value; show it on the maintenance chips
+    updateMaintenanceMenus();
 
-    if (modalSearchClear) {
-      modalSearchClear.addEventListener("click", clearSearch);
+    if (mobileSearchClear) {
+      mobileSearchClear.addEventListener("click", clearSearch);
     }
 
     // Handle browser back/forward navigation
@@ -1396,18 +1692,11 @@ async function init(): Promise<void> {
           cb.checked = urlParams.selectedTypes.includes(cb.value);
         });
       }
-      // Update modal type checkboxes
-      const modalTypeCheckboxesContainer = document.getElementById("modal-type-filter");
-      if (modalTypeCheckboxesContainer) {
-        const checkboxes = Array.from(
-          modalTypeCheckboxesContainer.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
-        );
-        checkboxes.forEach((cb) => {
-          cb.checked = urlParams.selectedTypes.includes(cb.value);
-        });
-      }
       if (searchInput) {
         searchInput.value = urlParams.searchTerm;
+      }
+      if (mobileSearchInput) {
+        mobileSearchInput.value = urlParams.searchTerm;
       }
       updateClearButton();
       applyFilter();
@@ -1415,12 +1704,22 @@ async function init(): Promise<void> {
 
     // Initialize map when Google Maps is ready
     // Filters will be applied automatically after markers are created
-    if (typeof google !== "undefined" && google.maps) {
+    const startMap = (): void => {
       initMap();
+      void initialLocation.then(showNeighborhood);
+
+      const locateButton = document.getElementById("locate-button");
+      if (locateButton && canRequestUserLocation()) {
+        locateButton.hidden = false;
+        locateButton.addEventListener("click", () => void handleLocateClick(locateButton));
+      }
+    };
+    if (typeof google !== "undefined" && google.maps) {
+      startMap();
     } else {
       window.addEventListener("load", () => {
         if (typeof google !== "undefined" && google.maps) {
-          initMap();
+          startMap();
         }
       });
     }

@@ -2,49 +2,98 @@ import { env } from "../env.js";
 import { getTranslations, type Language, type Translations } from "./translations.js";
 
 /**
- * Generates the filter HTML (search, checkboxes, type filter).
- * @param prefix - Prefix for element IDs (empty for desktop, "modal-" for mobile)
- * @param t - Translations object
+ * Generates a small hockey puck icon with a colored glow, like the map markers.
  */
-function generateFiltersHtml(prefix: string, t: Translations): string {
-  const idPrefix = prefix ? `${prefix}-` : "";
-  const searchInputId = `${idPrefix}search-input`;
-  const clearButtonId = `${idPrefix}search-clear`;
+function puckIcon(color: string, width: number): string {
+  return `<svg width="${width}" height="${Math.round((width * 26) / 34)}" viewBox="0 0 34 26" aria-hidden="true" style="filter: drop-shadow(0 0 2px ${color}) drop-shadow(0 0 1px ${color})"><rect x="3" y="9" width="28" height="8" fill="#222" /><ellipse cx="17" cy="17" rx="14" ry="6" fill="#1a1a1a" /><ellipse cx="17" cy="9" rx="14" ry="6" fill="#2e2e2e" /></svg>`;
+}
+
+const OPEN_COLOR = "#27ae60";
+const CLOSED_COLOR = "#a93226";
+
+const CHEVRON_ICON = `<svg class="chip-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>`;
+
+/**
+ * Generates the button that replaces a chip menu's chevron while it has a selection, and clears it.
+ */
+function chipClearButton(t: Translations): string {
+  return `<button type="button" class="chip-clear" aria-label="${t.clearFilter}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>`;
+}
+
+/**
+ * Generates the search box.
+ * @param idPrefix - Prefix for element IDs (empty for desktop, "mobile-" for mobile)
+ */
+function searchBoxHtml(idPrefix: string, t: Translations): string {
+  return `
+        <div class="search-box">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+          <input type="text" id="${idPrefix}search-input" placeholder="${t.searchPlaceholder}" aria-label="${t.searchPlaceholder}" enterkeyhint="search" autocomplete="off" />
+          <span class="search-placeholder" aria-hidden="true">${t.searchPlaceholder}</span>
+          <button type="button" class="search-box-clear hidden" id="${idPrefix}search-clear" aria-label="${t.clearSearch}">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>`;
+}
+
+/**
+ * Generates the filters as a row of chips. The chips wrap plain checkboxes and a select, which the
+ * filtering and URL code reads.
+ * @param idPrefix - Prefix for element IDs (empty for desktop, "mobile-" for mobile)
+ * @param openIconHtml - Icon of the "open" chip
+ */
+function filterChipsHtml(idPrefix: string, openIconHtml: string, t: Translations): string {
   const openCheckboxId = `${idPrefix}show-open-only`;
   const multipleCheckboxId = `${idPrefix}show-multiple-rinks`;
   const typeSelectId = `${idPrefix}type-filter`;
   const lastUpdatedSelectId = `${idPrefix}last-updated-filter`;
+  const maintenanceOptions: ReadonlyArray<readonly [string, string]> = [
+    ["all", t.anyTime],
+    ["4h", t.last4Hours],
+    ["12h", t.last12Hours],
+    ["24h", t.last24Hours],
+    ["7d", t.last7Days],
+  ];
 
   return `
-        <div class="search-box">
-          <input type="text" id="${searchInputId}" placeholder="${t.searchPlaceholder}" />
-          <button type="button" class="search-box-clear hidden" id="${clearButtonId}" aria-label="${t.clearSearch}">×</button>
-        </div>
-        <div class="filter-controls">
-          <label>
-            <input type="checkbox" id="${openCheckboxId}" />
-            <span>${t.showOpenOnly}</span>
+        <div class="filter-chips">
+          <label class="chip">
+            <input type="checkbox" class="chip-input" id="${openCheckboxId}" />
+            ${openIconHtml}<span>${t.showOpenOnly}<span id="${idPrefix}open-count"></span></span>
           </label>
-          <label>
-            <input type="checkbox" id="${multipleCheckboxId}" />
-            <span>${t.showMultipleRinks}</span>
+          <details class="maintenance-menu chip-menu">
+            <summary class="chip">
+              <span class="maintenance-summary">${t.recentMaintenance}</span>
+              ${CHEVRON_ICON}
+              ${chipClearButton(t)}
+            </summary>
+            <div class="chip-menu-panel" role="radiogroup" aria-label="${t.recentMaintenance}">
+              ${maintenanceOptions
+                .map(
+                  ([value, label]) =>
+                    `<label><input type="radio" name="${idPrefix}maintenance-choice" value="${value}"${value === "all" ? " checked" : ""} />${label}</label>`
+                )
+                .join("")}
+            </div>
+            <!-- The filter code reads and syncs this select; the radios above drive it. Its option
+                 texts are what the chip shows, so "all" shows the filter's name. -->
+            <select id="${lastUpdatedSelectId}" hidden>
+              ${maintenanceOptions.map(([value, label]) => `<option value="${value}">${value === "all" ? t.recentMaintenance : label}</option>`).join("")}
+            </select>
+          </details>
+          <label class="chip">
+            <input type="checkbox" class="chip-input" id="${multipleCheckboxId}" />${t.showMultipleRinks}
           </label>
-        </div>
-        <div class="type-filter">
-          <label>${t.rinkType}</label>
-          <div id="${typeSelectId}" class="type-checkboxes">
-            <!-- Type checkboxes will be populated by JavaScript -->
-          </div>
-        </div>
-        <div class="type-filter">
-          <label for="${lastUpdatedSelectId}">${t.recentMaintenance}</label>
-          <select id="${lastUpdatedSelectId}">
-            <option value="all">${t.allTime}</option>
-            <option value="4h">${t.last4Hours}</option>
-            <option value="12h">${t.last12Hours}</option>
-            <option value="24h">${t.last24Hours}</option>
-            <option value="7d">${t.last7Days}</option>
-          </select>
+          <details class="type-filter-details chip-menu">
+            <summary class="chip">
+              <span class="type-filter-summary" data-label="${t.rinkType}" data-selected-one="${t.typesSelectedOne}" data-selected-other="${t.typesSelectedOther}">${t.rinkType}</span>
+              ${CHEVRON_ICON}
+              ${chipClearButton(t)}
+            </summary>
+            <div id="${typeSelectId}" class="type-checkboxes chip-menu-panel">
+              <!-- Type checkboxes will be populated by JavaScript -->
+            </div>
+          </details>
         </div>
   `;
 }
@@ -56,6 +105,7 @@ export function homePage(lang: Language = "fr"): string {
   const currentUrl = `${siteUrl}/${lang}`;
   const alternateLang: Language = lang === "fr" ? "en" : "fr";
   const alternateUrl = `${siteUrl}/${alternateLang}`;
+  const dataSourceUrl = `https://montreal.ca/${lang === "fr" ? "conditions-des-patinoires-exterieures" : "en/outdoor-skating-rinks-conditions"}`;
 
   // Generate structured data (JSON-LD)
   const structuredData = {
@@ -138,8 +188,7 @@ export function homePage(lang: Language = "fr"): string {
   <script type="importmap">
     {
       "imports": {
-        "fuse.js": "https://esm.sh/fuse.js@7",
-        "@googlemaps/markerclusterer": "https://esm.sh/@googlemaps/markerclusterer@2"
+        "fuse.js": "https://esm.sh/fuse.js@7"
       }
     }
   </script>
@@ -156,42 +205,63 @@ export function homePage(lang: Language = "fr"): string {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
       background-color: #f5f5f5;
     }
+    /* Desktop: the header and the rinks pane on the left, the map filling the right */
     .main-container {
-      display: flex;
+      display: grid;
+      grid-template-columns: 380px minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
       height: 100vh;
+      height: 100dvh;
+    }
+    .app-header {
+      grid-column: 1;
+      grid-row: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 20px 6px;
+      background: white;
+      border-right: 1px solid #e3e7ea;
+    }
+    .app-header h1 {
+      margin: 0;
+      color: #2c3e50;
+      font-size: 18px;
+      line-height: 1.25;
     }
     .main-content {
-      flex: 1;
-      padding: 20px;
+      grid-column: 2;
+      grid-row: 1 / span 2;
       display: flex;
       flex-direction: column;
       overflow: hidden;
       min-height: 0;
     }
     .sidebar {
-      width: 350px;
-      background: white;
-      border-left: 1px solid #ddd;
-      padding: 0;
-      overflow: hidden;
-      box-shadow: -2px 0 4px rgba(0,0,0,0.1);
+      grid-column: 1;
+      grid-row: 2;
+      min-height: 0;
       display: flex;
       flex-direction: column;
+      overflow: hidden;
+      background: white;
+      border-right: 1px solid #e3e7ea;
     }
     .sidebar-header {
-      padding: 20px;
-      background: white;
-      border-bottom: 1px solid #eee;
-      position: sticky;
-      top: 0;
-      z-index: 10;
+      position: relative;
+      z-index: 10; /* Keeps the rink type menu above the list */
       flex-shrink: 0;
+      padding: 8px 20px 14px;
+      background: white;
     }
-    h1 {
-      color: #2c3e50;
-      border-bottom: 3px solid #3498db;
-      padding-bottom: 10px;
-      margin-top: 0;
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
     }
     .error {
       background-color: #e74c3c;
@@ -201,77 +271,150 @@ export function homePage(lang: Language = "fr"): string {
       margin-bottom: 20px;
       flex-shrink: 0;
     }
-    .intro-text {
+    /* About sheet, opened by the (i) button: a centred card on desktop, a bottom sheet on mobile
+       (see the mobile styles) */
+    .about-overlay {
+      display: flex;
+      position: fixed;
+      inset: 0;
+      z-index: 1500;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      box-sizing: border-box;
+      background-color: transparent;
+      visibility: hidden;
+      transition: background-color 0.25s ease-out, visibility 0s 0.25s; /* Hidden once it's gone */
+    }
+    .about-overlay.open {
+      background-color: rgba(20, 30, 40, 0.45);
+      visibility: visible;
+      transition: background-color 0.25s ease-out;
+    }
+    .about-overlay:not(.open) .about-sheet {
+      opacity: 0;
+      transform: translateY(12px) scale(0.98);
+    }
+    .about-sheet {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      width: 100%;
+      max-width: 440px;
+      max-height: 100%;
+      overflow-y: auto;
+      box-sizing: border-box;
+      padding: 24px;
       background: white;
-      padding: 20px;
-      border-radius: 8px;
-      margin-bottom: 20px;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-      font-size: 0.95em;
-      line-height: 1.6;
-      color: #555;
-      position: relative;
-      flex-shrink: 0;
+      border-radius: 16px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+      color: #2c3e50;
+      transition: opacity 0.2s ease-out, transform 0.2s ease-out;
     }
-    .intro-close {
+    .sheet-handle {
       display: none;
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      background: none;
+      align-self: center;
+      width: 40px;
+      height: 4px;
+      flex-shrink: 0;
+      border-radius: 2px;
+      background: #d5d9dd;
+    }
+    .sheet-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .sheet-header h2 {
+      margin: 6px 0 4px;
+      font-size: 21px;
+      line-height: 1.25;
+    }
+    .sheet-subtitle {
+      margin: 0;
+      font-size: 14px;
+      color: #5a6570;
+    }
+    .sheet-subtitle a {
+      color: #2477b3;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .sheet-subtitle a:hover {
+      text-decoration: underline;
+    }
+    .sheet-subtitle svg {
+      margin-left: 3px;
+      vertical-align: -1px;
+    }
+    .sheet-close {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      margin-right: -10px;
+      flex-shrink: 0;
+      padding: 0;
       border: none;
-      font-size: 20px;
-      color: #999;
+      border-radius: 50%;
+      background: none;
+      color: #5a6570;
       cursor: pointer;
-      padding: 4px 8px;
-      line-height: 1;
-      border-radius: 4px;
-      transition: background-color 0.2s, color 0.2s;
     }
-    .intro-close:hover {
-      background-color: #f0f0f0;
-      color: #333;
+    .sheet-close:hover {
+      background-color: #f0f2f4;
     }
-    .intro-text p {
-      margin: 0 0 12px 0;
+    .intro-text {
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.55;
+      color: #3d4a56;
     }
-    .intro-text p:last-child {
-      margin-bottom: 0;
+    .info-button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      margin: -6px -8px -6px 0; /* Large tap target without making the row taller */
+      padding: 0;
+      border: none;
+      background: none;
+      color: #5f6b76;
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+    .info-button:hover {
+      color: #2c3e50;
+    }
+    .info-button svg {
+      width: 17px;
+      height: 17px;
     }
     .language-picker {
-      margin-bottom: 10px;
-      font-size: 0.75em;
-      color: #999;
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+      font-size: 13px;
+      color: #5f6b76;
     }
     .language-picker a {
-      color: #999;
+      padding: 4px;
+      color: #5f6b76;
       text-decoration: none;
-      margin-right: 4px;
       transition: color 0.2s;
     }
     .language-picker a:hover {
-      color: #555;
+      color: #2c3e50;
     }
     .language-picker a.active {
-      color: #3498db;
-      font-weight: 500;
+      color: #2477b3;
+      font-weight: 600;
     }
     .language-picker .separator {
-      color: #ddd;
-      margin: 0 2px;
-    }
-    .data-source {
-      margin-top: 12px;
-      padding-top: 12px;
-      border-top: 1px solid #eee;
-      color: #777;
-    }
-    .data-source a {
-      color: #3498db;
-      text-decoration: none;
-    }
-    .data-source a:hover {
-      text-decoration: underline;
+      color: #cfd5da;
     }
     .stats {
       background: white;
@@ -281,320 +424,541 @@ export function homePage(lang: Language = "fr"): string {
       box-shadow: 0 2px 4px rgba(0,0,0,0.1);
     }
     .map-container {
+      position: relative;
       flex: 1;
       min-height: 0;
       width: 100%;
-      border-radius: 8px;
       overflow: hidden;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
     }
     #map {
       height: 100%;
       width: 100%;
     }
-    .sidebar h2 {
-      margin-top: 0;
-      color: #2c3e50;
-      font-size: 1.2em;
-    }
-    .filter-controls {
-      margin-top: 15px;
-      margin-bottom: 0;
-      padding-bottom: 0;
-    }
-    .type-filter {
-      margin-top: 15px;
-    }
-    .type-filter label {
-      display: block;
-      font-size: 0.9em;
-      color: #555;
-      margin-bottom: 5px;
-    }
-    .type-filter select {
-      width: 100%;
-      padding: 8px 12px;
-      border: 1px solid #ddd;
-      border-radius: 4px;
-      font-size: 0.9em;
-      box-sizing: border-box;
-      background-color: white;
-      cursor: pointer;
-    }
-    .type-filter select:focus {
-      outline: none;
-      border-color: #3498db;
-    }
-    .type-checkboxes {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      max-height: 120px;
-      overflow-y: auto;
-      padding: 8px;
-      border: 1px solid #ddd;
-      border-radius: 4px;
-      background-color: white;
-    }
-    .type-checkboxes label {
+    .map-key {
+      position: absolute;
+      top: 10px;
+      left: 10px;
       display: flex;
       align-items: center;
-      gap: 8px;
-      cursor: pointer;
-      font-size: 0.9em;
-      color: #555;
-      margin: 0;
+      gap: 12px;
+      padding: 6px 12px;
+      background: rgba(255, 255, 255, 0.95);
+      border-radius: 999px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+      color: #2c3e50;
+      font-size: 13px;
+      font-weight: 500;
+      pointer-events: none; /* Don't block dragging the map */
     }
-    .type-checkboxes input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
-      cursor: pointer;
-      margin: 0;
+    .map-key span {
+      display: flex;
+      align-items: center;
+      gap: 6px;
     }
-    .search-box {
-      margin-top: 15px;
-      position: relative;
-    }
-    .search-box input {
-      width: 100%;
-      padding: 8px 32px 8px 12px;
-      border: 1px solid #ddd;
-      border-radius: 4px;
-      font-size: 0.9em;
-      box-sizing: border-box;
-    }
-    .search-box input:focus {
-      outline: none;
-      border-color: #3498db;
-    }
-    .search-box-clear {
+    /* Sits above Google's camera button, and looks like it */
+    .locate-button {
       position: absolute;
-      right: 8px;
-      top: 50%;
-      transform: translateY(-50%);
-      background: none;
-      border: none;
-      cursor: pointer;
-      font-size: 18px;
-      color: #999;
-      padding: 0;
-      width: 20px;
-      height: 20px;
+      right: 10px;
+      bottom: 74px;
       display: flex;
       align-items: center;
       justify-content: center;
-      line-height: 1;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: white;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+      color: #666;
+      cursor: pointer;
+    }
+    .locate-button[hidden] {
+      display: none;
+    }
+    .locate-button:hover {
+      color: #333;
+    }
+    .locate-button:focus-visible {
+      outline: 2px solid #2477b3;
+      outline-offset: 2px;
+    }
+    .locate-button.locating {
+      color: #4285f4;
+      animation: locating 1s ease-in-out infinite alternate;
+    }
+    @keyframes locating {
+      to {
+        color: #b9d1fb;
+      }
+    }
+    .map-message {
+      position: absolute;
+      bottom: 32px;
+      left: 50%;
+      width: max-content;
+      max-width: 420px;
+      margin: 0;
+      padding: 10px 16px;
+      box-sizing: border-box;
+      transform: translateX(-50%);
+      border-radius: 8px;
+      background: #2c3e50;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+      color: white;
+      font-size: 14px;
+      line-height: 1.4;
+    }
+    .map-message:empty {
+      visibility: hidden; /* Not display: none, so that screen readers notice new messages */
+    }
+    /* Search box */
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .search-icon {
+      position: absolute;
+      left: 12px;
+      color: #5a6570;
+      pointer-events: none;
+    }
+    .search-box input {
+      width: 100%;
+      height: 42px;
+      padding: 0 38px 0 36px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      background: #f1f3f5;
+      color: #2c3e50;
+      font: inherit;
+      font-size: 14px;
+    }
+    .search-box input::placeholder {
+      color: #6b7680;
+    }
+    .search-box input:focus {
+      outline: none;
+      border-color: #2477b3;
+      background: white;
+    }
+    .search-box-clear {
+      position: absolute;
+      right: 6px;
+      width: 30px;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: none;
+      color: #5a6570;
+      cursor: pointer;
     }
     .search-box-clear:hover {
-      color: #333;
+      background: #e3e7ea;
+      color: #2c3e50;
     }
     .search-box-clear.hidden {
       display: none;
     }
-    .rink .highlight {
-      background-color: #fff3cd;
-      padding: 1px 0;
-      border-radius: 2px;
-      display: inline;
+    /* Filters as a row of chips. Checkbox chips light up when checked. */
+    .filter-chips {
+      position: relative; /* The rink type menu is positioned against the whole row */
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .chip {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 12px;
+      border: 1px solid #d5dade;
+      border-radius: 17px;
+      background: white;
+      color: #3d4852;
+      font-size: 13px;
+      line-height: 1; /* Centers the text; the inherited line height sits it low */
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+      transition: border-color 0.15s, background-color 0.15s;
+    }
+    .chip:hover {
+      border-color: #a9b3bb;
+    }
+    .chip-input {
+      position: absolute;
+      opacity: 0;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+    }
+    .chip:has(.chip-input:focus-visible),
+    summary.chip:focus-visible {
+      outline: 2px solid #2477b3;
+      outline-offset: 2px;
+    }
+    .chip:has(.chip-input:checked),
+    .chip-menu.has-selection > .chip {
+      border-color: #2477b3;
+      background: #eaf3fa;
+      color: #1d5f8f;
+      font-weight: 600;
+    }
+    .chip-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #27ae60;
+    }
+    .chip-chevron {
+      flex-shrink: 0;
+      margin-right: -2px;
+      transition: transform 0.2s;
+    }
+    /* While a chip menu has a selection, a clear button takes the chevron's place */
+    .chip-clear {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      width: 22px;
+      height: 22px;
+      margin: 0 -7px 0 -2px;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: none;
+      color: inherit;
+      cursor: pointer;
+    }
+    .chip-clear:hover {
+      background: rgba(36, 119, 179, 0.15);
+    }
+    .chip-menu.has-selection .chip-clear {
+      display: flex;
+    }
+    .chip-menu.has-selection .chip-chevron {
+      display: none;
+    }
+    /* Chip menus (rink type, recent maintenance): a chip that opens a list below the chips */
+    .chip-menu > summary {
+      list-style: none;
+    }
+    .chip-menu > summary::-webkit-details-marker {
+      display: none;
+    }
+    .chip-menu[open] .chip-chevron {
+      transform: rotate(180deg);
+    }
+    .chip-menu-panel {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      display: flex;
+      flex-direction: column;
+      max-height: 320px;
+      overflow-y: auto;
+      padding: 6px;
+      border: 1px solid #e3e7ea;
+      border-radius: 10px;
+      background: white;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+    }
+    .chip-menu-panel label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 34px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      color: #2c3e50;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .chip-menu-panel label:hover {
+      background: #f1f3f5;
+    }
+    .chip-menu-panel label:has(input[type="radio"]:checked) {
+      background: #eaf3fa;
+      color: #1d5f8f;
+      font-weight: 600;
+    }
+    .chip-menu-panel input {
+      flex-shrink: 0;
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      accent-color: #2477b3;
+      cursor: pointer;
+    }
+    .type-count {
+      color: #6b7680;
+    }
+    /* Results line and list */
+    .results-summary {
+      flex-shrink: 0;
+      margin: 0;
+      padding: 10px 20px;
+      border-top: 1px solid #eceff1;
+      border-bottom: 1px solid #eceff1;
+      color: #5a6570;
+      font-size: 13px;
+    }
+    .results-summary strong {
+      color: #2c3e50;
+    }
+    .results-summary .open-count {
+      color: #1b6e3c;
+      font-weight: 600;
     }
     .rinks-list-container {
       flex: 1;
+      min-height: 0;
       overflow-y: auto;
-      padding: 20px;
-    }
-    .filter-controls label {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      cursor: pointer;
-      color: #555;
-    }
-    .filter-controls input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
-      cursor: pointer;
+      padding: 14px 16px;
+      background: #f6f7f9;
     }
     .rinks-list {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
+    }
+    /* In place of the rinks, when a search only finds some that the filters hide */
+    .no-matches {
+      padding: 28px 16px;
+      color: #5a6570;
+      font-size: 14px;
+      text-align: center;
+    }
+    .no-matches p {
+      margin: 0 0 14px;
+    }
+    .show-hidden-rinks {
+      min-height: 40px;
+      padding: 0 18px;
+      border: 1px solid #2477b3;
+      border-radius: 20px;
+      background: white;
+      color: #1d5f8f;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .show-hidden-rinks:hover {
+      background: #eaf3fa;
+    }
+    .show-hidden-rinks:focus-visible {
+      outline: 2px solid #2477b3;
+      outline-offset: 2px;
     }
     .rink {
-      background: #f9f9f9;
-      padding: 15px;
-      border-radius: 6px;
-      border-left: 4px solid #95a5a6;
-      font-size: 0.9em;
-    }
-    .rink.open {
-      border-left-color: #27ae60;
-    }
-    .rink.closed {
-      border-left-color: #e74c3c;
-    }
-    .rink.locatable {
-      cursor: pointer;
-      transition: background-color 0.2s;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 14px 16px;
+      border: 1px solid #e3e7ea;
+      border-radius: 12px;
+      background: white;
+      color: #2c3e50;
+      transition: border-color 0.15s, box-shadow 0.15s;
     }
     .rink.locatable:hover {
-      background-color: #eef5fa;
+      border-color: #b9c3cb;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+    /* Listed after the hover style and at least as specific, so hovering keeps the outline */
+    .rink.selected,
+    .rink.locatable.selected:hover {
+      border-color: #2477b3;
+      box-shadow: inset 0 0 0 1px #2477b3;
     }
     .rink.hidden {
       display: none;
     }
-    .rink h3 {
-      margin: 0 0 8px 0;
-      color: #2c3e50;
-      font-size: 1em;
+    .rink-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
     }
-    .rink h3 a {
-      color: #3498db;
-      text-decoration: none;
+    .rink-name {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 1.3;
     }
-    .rink h3 a:hover {
-      text-decoration: underline;
-    }
-    .rink p {
-      margin: 4px 0;
-      color: #555;
-      font-size: 0.85em;
-    }
-    .rink strong {
-      color: #2c3e50;
-    }
-    /* Floating filter button - hidden on desktop */
-    .floating-filter-btn {
-      display: none;
-      position: fixed;
-      bottom: 20px;
-      right: 20px;
-      width: 56px;
-      height: 56px;
-      background-color: #3498db;
-      color: white;
+    .rink-name a,
+    .rink-name button {
+      padding: 0;
       border: none;
-      border-radius: 50%;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      text-decoration: none;
       cursor: pointer;
-      z-index: 1000;
-      align-items: center;
-      justify-content: center;
-      transition: background-color 0.2s, transform 0.2s;
     }
-    .floating-filter-btn::before {
-      content: '';
-      display: block;
-      width: 20px;
-      height: 20px;
+    /* The name button covers the whole card, so the card is one keyboard-focusable control */
+    .rink-name button::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 12px;
+    }
+    .rink-name button:focus-visible {
+      outline: none;
+    }
+    .rink-name button:focus-visible::after {
+      outline: 2px solid #2477b3;
+      outline-offset: 2px;
+    }
+    .rink-type,
+    .rink-meta {
+      margin: 0;
+    }
+    .rink-type {
+      color: #3d4852;
+      font-size: 13px;
+    }
+    .rink-meta {
+      color: #5f6b76;
+      font-size: 12px;
+    }
+    /* Hover shows the full date and time; a tap swaps it in. The dotted underline hints at that.
+       On cards, it sits above the name button that covers the card. */
+    .updated-time {
       position: relative;
-      background: white;
-      mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'%3E%3Cpath d='M22 3H2l8 9.46V19l4 2v-8.54L22 3z'/%3E%3C/svg%3E");
-      -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'%3E%3Cpath d='M22 3H2l8 9.46V19l4 2v-8.54L22 3z'/%3E%3C/svg%3E");
-      mask-size: contain;
-      -webkit-mask-size: contain;
-      mask-repeat: no-repeat;
-      -webkit-mask-repeat: no-repeat;
-      mask-position: center;
-      -webkit-mask-position: center;
+      z-index: 1;
+      text-decoration: underline dotted #b4bcc4;
+      text-underline-offset: 2px;
+      cursor: help;
     }
-    .floating-filter-btn:hover {
-      background-color: #2980b9;
-      transform: scale(1.05);
+    .rink .highlight {
+      background-color: #fff3cd;
+      border-radius: 2px;
     }
-    .floating-filter-btn:active {
-      transform: scale(0.95);
-    }
-    /* Modal overlay */
-    .modal-overlay {
-      display: none;
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      background-color: rgba(0, 0, 0, 0.5);
-      z-index: 2000;
-      opacity: 0;
-      transition: opacity 0.3s ease;
-    }
-    .modal-overlay.open {
-      display: block;
-      opacity: 1;
-    }
-    /* Modal content */
-    .modal-content {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      background: white;
-      border-radius: 20px 20px 0 0;
-      height: 90vh;
-      height: 90dvh; /* Use dynamic viewport height for mobile browsers */
-      display: flex;
-      flex-direction: column;
-      transform: translateY(100%);
-      transition: transform 0.3s ease;
-      z-index: 2001;
-      overflow: hidden;
-    }
-    .modal-overlay.open .modal-content {
-      transform: translateY(0);
-    }
-    .modal-header {
-      padding: 12px 20px 0px 20px;
-      display: flex;
-      justify-content: flex-end;
-      align-items: center;
+    .status-pill {
       flex-shrink: 0;
+      padding: 3px 9px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.3;
     }
-    .modal-header h2 {
+    .status-pill.open {
+      background: #e3f4e9;
+      color: #1b6e3c;
+    }
+    .status-pill.closed {
+      background: #f8e9e7;
+      color: #9b2c22;
+    }
+    /* Rink popup on the map */
+    .rink-popup-header {
+      padding-left: 4px;
+    }
+    .rink-popup-header h2 {
       margin: 0;
       color: #2c3e50;
-      font-size: 1.2em;
+      font-size: 16px;
+      line-height: 1.3;
     }
-    .modal-close {
-      background: none;
-      border: none;
-      font-size: 24px;
-      color: #999;
-      cursor: pointer;
+    .rink-popup-header p {
+      margin: 3px 0 0;
+      color: #5f6b76;
+      font-size: 13px;
+    }
+    .rink-popup {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 240px;
+      /* Google's popup pads only the left side, by 12px: pad to an even 16px all round, which
+         also lines the right edge up with the close button's cross. The top padding puts the
+         same space under the address as inside the rows below. */
+      padding: 10px 16px 16px 4px;
+      color: #2c3e50;
+    }
+    .rink-popup ul {
+      margin: 0;
       padding: 0;
-      width: 32px;
-      height: 32px;
+      list-style: none;
+      border-top: 1px solid #eef0f2;
+    }
+    .rink-popup li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid #eef0f2;
+      font-size: 14px;
+    }
+    .rink-popup-updated {
+      margin: 0;
+      color: #5f6b76;
+      font-size: 12px;
+    }
+    .rink-popup-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .rink-popup-actions a {
       display: flex;
       align-items: center;
       justify-content: center;
-      border-radius: 50%;
-      transition: background-color 0.2s;
+      gap: 5px;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1;
+      text-decoration: none;
     }
-    .modal-close:hover {
-      background-color: #f0f0f0;
-    }
-    .modal-body {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      padding: 0;
-    }
-    .modal-filters {
+    .rink-popup-actions svg {
       flex-shrink: 0;
-      padding: 0px 20px 20px 20px;
-      background: white;
-      border-bottom: 1px solid #eee;
-      overflow-y: auto;
-      overflow-x: hidden;
     }
-    .modal-body .rinks-list-container {
+    .rink-popup-actions .primary {
       flex: 1;
-      overflow-y: auto;
-      padding: 20px;
-      min-height: 0;
+      background: #2477b3;
+      color: white;
     }
-    /* Mobile responsive styles */
+    .rink-popup-actions .primary:hover {
+      background: #1d5f8f;
+    }
+    .rink-popup-actions .secondary {
+      background: #eef4f9;
+      color: #1d5f8f;
+    }
+    .rink-popup-actions .secondary:hover {
+      background: #dfeaf3;
+    }
+    /* Only on mobile: the search box in the header, the floating chips and the list sheet */
+    .app-header .search-box,
+    .search-placeholder,
+    .mobile-chips,
+    .mobile-list {
+      display: none;
+    }
+    .about-sheet:focus {
+      outline: none;
+    }
+    /* Mobile responsive styles. The width is also in map.ts (MOBILE_QUERY). */
     @media (max-width: 768px) {
       html, body {
+        --peek-height: 64px; /* What shows of the list sheet while it is closed */
         overflow: hidden;
         height: 100vh;
         height: 100dvh; /* Use dynamic viewport height for mobile browsers */
@@ -602,44 +966,276 @@ export function homePage(lang: Language = "fr"): string {
       .sidebar {
         display: none;
       }
-      .floating-filter-btn {
-        display: flex;
-      }
+      /* The header floats over the map as a search bar, with the filter chips below. The list is a
+         sheet that stops under those, so they also filter it while open. While it is closed, its
+         header still shows at the bottom of the screen, and the map ends above that so that
+         Google's logo stays visible. */
       .main-container {
-        flex-direction: column;
-        height: 100vh;
-        height: 100dvh; /* Use dynamic viewport height for mobile browsers */
+        height: calc(100vh - var(--peek-height));
+        height: calc(100dvh - var(--peek-height));
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
         overflow: hidden;
       }
       .main-content {
-        padding: 10px;
+        grid-column: 1;
+        grid-row: 1;
+      }
+      .app-header {
+        position: fixed;
+        top: 10px;
+        left: 12px;
+        right: 12px;
+        z-index: 30;
+        align-items: stretch;
+        gap: 0;
+        height: 48px;
+        padding: 0;
+        border: none;
+        border-radius: 14px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+      }
+      .app-header:has(.search-box input:focus-visible) {
+        box-shadow: 0 0 0 2px #2477b3;
+      }
+      .header-title {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+        overflow: hidden; /* Cuts the placeholder off on very narrow phones */
+      }
+      /* The page's name, only there for search engines and screen readers */
+      .app-header h1 {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+      .app-header .search-box {
+        display: flex;
+        height: 100%;
+      }
+      .app-header .search-icon {
+        left: 14px;
+        width: 18px;
+        height: 18px;
+      }
+      .app-header .search-box input,
+      .app-header .search-box input:focus {
+        height: 100%;
+        padding: 0 0 0 41px;
+        border: none;
+        border-radius: 14px;
+        background: none;
+        font-size: 16px; /* iPhones zoom the page in on inputs with smaller text */
+      }
+      .app-header .search-box input:not(:placeholder-shown) {
+        padding-right: 40px; /* Clear of the clear button */
+      }
+      /* An input's own placeholder can't be centered on its letters, which sit higher or lower
+         depending on the phone's font. So this shows a copy of it instead. */
+      .app-header .search-box input::placeholder {
+        color: transparent;
+      }
+      .app-header .search-box input:placeholder-shown + .search-placeholder {
+        display: block;
+        position: absolute;
+        top: 50%;
+        left: 41px;
+        transform: translateY(-50%);
+        color: #5f6b76;
+        font-size: 14px;
+        line-height: 1;
+        text-box: trim-both cap alphabetic;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+      .app-header .search-box-clear {
+        right: 0;
+        width: 40px;
+        height: 100%;
+      }
+      /* The bar ends with a link to the other language and the about button */
+      .language-picker {
+        margin: 8px 0;
+        border-left: 1px solid #e3e7ea;
+      }
+      .language-picker .active,
+      .language-picker .separator {
+        display: none;
+      }
+      .language-picker a,
+      .language-picker .info-button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 40px;
+        height: 48px;
+        margin: -8px 0; /* The buttons are as tall as the bar, unlike the line before them */
+        padding: 0;
+      }
+      /* The paddings leave the same space before, between and after the two */
+      .language-picker a {
+        padding-left: 7px;
+        color: #2477b3;
+        font-weight: 600;
+      }
+      .language-picker .info-button {
+        padding-right: 8px;
+      }
+      .language-picker a span {
+        display: block;
+        line-height: 1;
+        text-box: trim-both cap alphabetic; /* Centers the capitals themselves on the icon */
+      }
+      .language-picker .info-button svg {
+        width: 20px;
+        height: 20px;
+      }
+      /* One row of chips that scrolls sideways */
+      .mobile-chips {
+        display: block;
+        position: fixed;
+        top: 62px;
+        left: 0;
+        right: 0;
+        z-index: 30;
+        padding: 5px 12px;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .mobile-chips::-webkit-scrollbar {
+        display: none;
+      }
+      .mobile-chips .filter-chips {
+        flex-wrap: nowrap;
+        width: max-content;
+        margin: 0;
+      }
+      .mobile-chips .chip {
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+      }
+      /* Makes the chips 44px tall to tap */
+      .mobile-chips .chip::after {
+        content: "";
+        position: absolute;
+        inset: -6px 0;
+      }
+      .mobile-chips .chip-clear {
+        position: relative;
+        z-index: 1;
+      }
+      /* Fixed, because the scrolling row would clip it */
+      .mobile-chips .chip-menu-panel {
+        position: fixed;
+        top: 108px;
+        left: 12px;
+        right: 12px;
+        max-height: calc(100dvh - 204px);
+      }
+      .mobile-chips .chip-menu-panel label {
+        min-height: 44px;
+        font-size: 14px;
+      }
+      .mobile-list {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: block;
+        padding-top: 154px; /* Below the chips, with a strip of map to tap */
+        overflow: hidden;
+        pointer-events: none; /* While closed, the map is usable around the sheet's header */
+      }
+      .list-open .mobile-list {
+        pointer-events: auto;
+      }
+      .mobile-list-sheet {
+        position: relative;
         display: flex;
         flex-direction: column;
+        height: 100%;
         overflow: hidden;
+        padding-top: 8px;
+        border-radius: 18px 18px 0 0;
+        background: white;
+        box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.2);
+        pointer-events: auto;
+        transform: translateY(calc(100% - var(--peek-height)));
+        transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
+      }
+      .list-open .mobile-list-sheet {
+        transform: translateY(0);
+      }
+      /* With the handle above it, as tall as the part that shows while the sheet is closed */
+      .mobile-list-header {
+        display: flex;
+        align-items: center;
+        flex-shrink: 0;
+        height: calc(var(--peek-height) - 12px);
+        padding: 0 16px 4px;
+        border-bottom: 1px solid #eceff1;
+      }
+      .mobile-list-header .results-summary {
         flex: 1;
-        min-height: 0;
+        padding: 0;
+        border: none;
+        font-size: 15px;
+      }
+      .list-toggle svg {
+        transform: rotate(180deg);
+        transition: transform 0.28s;
+      }
+      .list-open .list-toggle svg {
+        transform: none;
+      }
+      .map-key {
+        display: none;
+      }
+      .map-message {
+        bottom: 88px;
+        max-width: calc(100% - 24px);
       }
       .map-container {
         flex: 1;
         min-height: 0;
         height: 0; /* Force flexbox to calculate height */
       }
-      h1 {
-        font-size: 1.3em;
-        margin-bottom: 10px;
-        flex-shrink: 0;
+      .locate-button {
+        right: 12px;
+        bottom: 30px;
+        width: 44px;
+        height: 44px;
       }
-      .intro-text {
-        padding: 15px 40px 15px 15px;
-        margin-bottom: 15px;
-        font-size: 0.9em;
-        flex-shrink: 0;
+      /* The about card becomes a bottom sheet */
+      .about-overlay {
+        align-items: flex-end;
+        padding: 0;
       }
-      .intro-text.dismissed {
-        display: none;
+      .about-overlay:not(.open) .about-sheet {
+        opacity: 1;
+        transform: translateY(100%);
       }
-      .intro-close {
+      .about-sheet {
+        transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
+        max-width: none;
+        max-height: 90%;
+        padding: 8px 20px 24px;
+        border-radius: 20px 20px 0 0;
+        box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.25);
+      }
+      .sheet-handle {
         display: block;
+      }
+      /* What a mouse can drag a sheet by (see sheetDrag.ts); a finger can use the whole sheet */
+      .sheet-grip {
+        cursor: grab;
+        user-select: none;
+      }
+      .about-sheet,
+      .mobile-list .rinks-list-container {
+        overscroll-behavior: contain; /* Pulling down moves the sheet instead of refreshing */
       }
       .stats {
         padding: 10px;
@@ -651,59 +1247,102 @@ export function homePage(lang: Language = "fr"): string {
         flex-shrink: 0;
       }
     }
+    @media (prefers-reduced-motion: reduce) {
+      .locate-button.locating {
+        animation: none;
+      }
+      .mobile-list-sheet,
+      .list-toggle svg,
+      .about-overlay,
+      .about-overlay.open,
+      .about-sheet {
+        transition: none;
+      }
+    }
   </style>
 </head>
 <body>
   <div class="main-container">
-    <div class="main-content">
-      <div class="language-picker">
-        <a href="/fr" class="language-link ${lang === "fr" ? "active" : ""}" data-lang="fr">FR</a>
-        <span class="separator">|</span>
-        <a href="/en" class="language-link ${lang === "en" ? "active" : ""}" data-lang="en">EN</a>
+    <header class="app-header">
+      <div class="header-title">
+        <h1>${t.welcomeTitle}</h1>
+        ${searchBoxHtml("mobile-", t)}
       </div>
-      <div class="intro-text" id="intro-text">
-        <button class="intro-close" id="intro-close" aria-label="${t.closeIntro}">×</button>
-        <p>
-          ${t.introText}
-        </p>
-        <p class="data-source">
-          <small>
-            ${t.dataSourceText} <a href="https://montreal.ca/${lang === "fr" ? "conditions-des-patinoires-exterieures" : "en/outdoor-skating-rinks-conditions"}" target="_blank" rel="noopener noreferrer">${t.dataSourceLink}</a> ${lang === "fr" ? "et mises à jour régulièrement." : "and updated regularly."}
-          </small>
-        </p>
+      <div class="language-picker">
+        <a href="/fr" class="language-link ${lang === "fr" ? "active" : ""}" data-lang="fr" lang="fr"${lang === "fr" ? ' aria-current="page"' : ""}><span>FR</span></a>
+        <span class="separator" aria-hidden="true">|</span>
+        <a href="/en" class="language-link ${lang === "en" ? "active" : ""}" data-lang="en" lang="en"${lang === "en" ? ' aria-current="page"' : ""}><span>EN</span></a>
+        <button type="button" class="info-button" id="info-button" aria-label="${t.aboutThisMap}" aria-controls="about-overlay">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 16v-5" />
+            <path d="M12 7.5h.01" />
+          </svg>
+        </button>
+      </div>
+    </header>
+    <div class="mobile-chips" id="mobile-chips">
+      ${filterChipsHtml("mobile-", puckIcon(OPEN_COLOR, 18), t)}
+    </div>
+    <div class="main-content">
+      <div class="about-overlay" id="about-overlay">
+        <div class="about-sheet" id="about-sheet" tabindex="-1" aria-labelledby="about-title">
+          <div class="sheet-handle sheet-grip" aria-hidden="true"></div>
+          <div class="sheet-header sheet-grip">
+            <div>
+              <h2 id="about-title">${t.aboutThisMap}</h2>
+              <p class="sheet-subtitle">
+                ${t.welcomeSubtitle} <a href="${dataSourceUrl}" target="_blank" rel="noopener noreferrer">${t.cityOfMontreal}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg></a>.
+              </p>
+            </div>
+            <button type="button" class="sheet-close" id="about-close" aria-label="${t.close}">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          </div>
+          <!-- Only shown in the sheet, but always in the page's HTML for search engines -->
+          <p class="intro-text">${t.introText}</p>
+        </div>
       </div>
       ${errorHtml}
-      <div class="map-container">
+      <div class="map-container" id="map-container">
         <div id="map"></div>
+        <div class="map-key">
+          <span>${puckIcon(OPEN_COLOR, 20)}${t.open}</span>
+          <span>${puckIcon(CLOSED_COLOR, 20)}${t.closed}</span>
+        </div>
+        <!-- Shown by map.ts if the browser can give locations -->
+        <button type="button" class="locate-button" id="locate-button" aria-label="${t.showMyLocation}" title="${t.showMyLocation}" hidden>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" /></svg>
+        </button>
+        <p class="map-message" id="map-message" role="status"></p>
       </div>
     </div>
-    <div class="sidebar">
+    <aside class="sidebar">
       <div class="sidebar-header">
-        ${generateFiltersHtml("", t)}
+        ${searchBoxHtml("", t)}
+        ${filterChipsHtml("", '<span class="chip-dot" aria-hidden="true"></span>', t)}
       </div>
+      <p class="results-summary" aria-live="polite"></p>
       <div class="rinks-list-container">
         <div class="rinks-list" id="rinks-list">
           <!-- Rinks list will be populated by JavaScript -->
         </div>
       </div>
-    </div>
+    </aside>
   </div>
-  <!-- Floating filter button for mobile -->
-  <button class="floating-filter-btn" id="floating-filter-btn" aria-label="Open filters"></button>
-  <!-- Modal for mobile filters and results -->
-  <div class="modal-overlay" id="modal-overlay">
-    <div class="modal-content">
-      <div class="modal-header">
-        <button class="modal-close" id="modal-close" aria-label="Close modal">×</button>
+  <!-- The list on mobile, a bottom sheet that is open while the body has the class list-open -->
+  <div class="mobile-list" id="mobile-list">
+    <div class="mobile-list-sheet" id="mobile-list-sheet">
+      <div class="sheet-handle sheet-grip" aria-hidden="true"></div>
+      <div class="mobile-list-header sheet-grip" id="mobile-list-header">
+        <p class="results-summary" aria-live="polite"></p>
+        <button type="button" class="sheet-close list-toggle" id="list-toggle" aria-label="${t.rinksList}" aria-controls="mobile-list-scroller" aria-expanded="false">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        </button>
       </div>
-      <div class="modal-body">
-        <div class="modal-filters">
-          ${generateFiltersHtml("modal", t)}
-        </div>
-        <div class="rinks-list-container">
-          <div class="rinks-list" id="modal-rinks-list">
-            <!-- Rinks list will be populated by JavaScript -->
-          </div>
+      <div class="rinks-list-container" id="mobile-list-scroller" inert>
+        <div class="rinks-list" id="mobile-rinks-list">
+          <!-- Rinks list will be populated by JavaScript -->
         </div>
       </div>
     </div>

@@ -6,15 +6,19 @@ export interface Translations {
   readonly siteTitle: string;
   readonly metaDescription: string;
   readonly introText: string;
-  readonly dataSourceText: string;
-  readonly dataSourceLink: string;
   readonly searchPlaceholder: string;
   readonly clearSearch: string;
   readonly showOpenOnly: string;
   readonly showMultipleRinks: string;
   readonly rinkType: string;
+  /** Shown after rinkType when some types are checked; {n} is the count */
+  readonly typesSelectedOne: string;
+  readonly typesSelectedOther: string;
   readonly recentMaintenance: string;
-  readonly allTime: string;
+  /** The maintenance menu's first option, which turns the filter off */
+  readonly anyTime: string;
+  readonly clearFilter: string;
+  readonly showMyLocation: string;
   readonly last4Hours: string;
   readonly last12Hours: string;
   readonly last24Hours: string;
@@ -29,7 +33,13 @@ export interface Translations {
   readonly no: string;
   readonly rink: string;
   readonly language: string;
-  readonly closeIntro: string;
+  readonly aboutThisMap: string;
+  readonly close: string;
+  readonly welcomeTitle: string;
+  readonly welcomeSubtitle: string;
+  readonly cityOfMontreal: string;
+  /** Name of the mobile button that opens and closes the list, for screen readers */
+  readonly rinksList: string;
 }
 
 const translations: Record<Language, Translations> = {
@@ -41,19 +51,21 @@ const translations: Record<Language, Translations> = {
       "Carte interactive des patinoires extérieures de Montréal avec conditions de glace en temps réel, mises à jour d'entretien récentes et emplacements dans toute la ville. Données provenant du site Web officiel de la Ville de Montréal.",
     introText:
       "Carte interactive des patinoires extérieures de Montréal montrant les conditions de glace en temps réel, les mises à jour d'entretien récentes et les emplacements dans toute la ville. Trouvez votre patinoire extérieure la plus proche et vérifiez si elle est ouverte avant de partir.",
-    dataSourceText: "Données provenant du",
-    dataSourceLink: "site Web officiel de la Ville de Montréal",
-    searchPlaceholder: "Rechercher des patinoires...",
+    searchPlaceholder: "Rechercher par nom, parc ou rue",
     clearSearch: "Effacer la recherche",
-    showOpenOnly: "Afficher uniquement les patinoires ouvertes",
-    showMultipleRinks: "Afficher uniquement les emplacements avec plusieurs patinoires",
-    rinkType: "Type de patinoire :",
-    recentMaintenance: "Entretien récent :",
-    allTime: "Tout le temps",
-    last4Hours: "Dernières 4 heures",
-    last12Hours: "Dernières 12 heures",
-    last24Hours: "Dernières 24 heures",
-    last7Days: "Derniers 7 jours",
+    showOpenOnly: "Ouvertes",
+    showMultipleRinks: "Parcs avec 2+ patinoires",
+    rinkType: "Type de patinoire",
+    typesSelectedOne: "{n} sélectionné",
+    typesSelectedOther: "{n} sélectionnés",
+    recentMaintenance: "Entretien récent",
+    anyTime: "N'importe quand",
+    clearFilter: "Effacer le filtre",
+    showMyLocation: "Afficher ma position",
+    last4Hours: "Entretien il y a moins de 4 h",
+    last12Hours: "Entretien il y a moins de 12 h",
+    last24Hours: "Entretien il y a moins de 24 h",
+    last7Days: "Entretien il y a moins de 7 jours",
     type: "Type :",
     status: "Statut :",
     lastUpdated: "Dernière mise à jour :",
@@ -64,7 +76,12 @@ const translations: Record<Language, Translations> = {
     no: "Non",
     rink: "Patinoire",
     language: "Langue",
-    closeIntro: "Fermer",
+    aboutThisMap: "À propos de cette carte",
+    close: "Fermer",
+    welcomeTitle: "Patinoires extérieures de Montréal",
+    welcomeSubtitle: "Conditions de glace en direct de la",
+    cityOfMontreal: "Ville de Montréal",
+    rinksList: "Liste des patinoires",
   },
   en: {
     lang: "en",
@@ -74,19 +91,21 @@ const translations: Record<Language, Translations> = {
       "Interactive map of Montreal's outdoor hockey rinks (patinoires extérieures) with real-time ice conditions, recent maintenance updates, and locations across the city. Data sourced from the official City of Montreal website.",
     introText:
       "Interactive map of Montreal's outdoor hockey rinks (patinoires extérieures à Montréal) showing real-time ice conditions, recent maintenance updates, and locations across the city. Find your nearest outdoor rink (ODR) and check if it's open before you head out.",
-    dataSourceText: "Data sourced from the",
-    dataSourceLink: "official City of Montreal website",
-    searchPlaceholder: "Search rinks...",
+    searchPlaceholder: "Search by name, park or street",
     clearSearch: "Clear search",
-    showOpenOnly: "Show only open rinks",
-    showMultipleRinks: "Show only locations with multiple rinks",
-    rinkType: "Rink type:",
-    recentMaintenance: "Recent maintenance:",
-    allTime: "All time",
-    last4Hours: "Last 4 hours",
-    last12Hours: "Last 12 hours",
-    last24Hours: "Last 24 hours",
-    last7Days: "Last 7 days",
+    showOpenOnly: "Open now",
+    showMultipleRinks: "Parks with 2+ rinks",
+    rinkType: "Rink type",
+    typesSelectedOne: "{n} selected",
+    typesSelectedOther: "{n} selected",
+    recentMaintenance: "Recent maintenance",
+    anyTime: "Any time",
+    clearFilter: "Clear filter",
+    showMyLocation: "Show my location",
+    last4Hours: "Maintained in last 4 h",
+    last12Hours: "Maintained in last 12 h",
+    last24Hours: "Maintained in last 24 h",
+    last7Days: "Maintained in last 7 days",
     type: "Type:",
     status: "Status:",
     lastUpdated: "Last Updated:",
@@ -97,7 +116,12 @@ const translations: Record<Language, Translations> = {
     no: "No",
     rink: "Rink",
     language: "Language",
-    closeIntro: "Close",
+    aboutThisMap: "About this map",
+    close: "Close",
+    welcomeTitle: "Montreal outdoor rinks",
+    welcomeSubtitle: "Live ice conditions from the",
+    cityOfMontreal: "City of Montréal",
+    rinksList: "List of rinks",
   },
 };
 
