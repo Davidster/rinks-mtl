@@ -13,7 +13,8 @@ export default [
       parserOptions: {
         ecmaVersion: "latest",
         sourceType: "module",
-        project: "./tsconfig.json",
+        // Covers src/ and scripts/; tsconfig.json is the build config and only covers src/
+        project: "./tsconfig.eslint.json",
       },
       globals: {
         console: "readonly",
@@ -28,6 +29,7 @@ export default [
         google: "readonly",
         document: "readonly",
         window: "readonly",
+        navigator: "readonly",
         HTMLElement: "readonly",
         HTMLInputElement: "readonly",
         HTMLSelectElement: "readonly",

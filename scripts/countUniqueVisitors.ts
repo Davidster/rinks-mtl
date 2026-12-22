@@ -8,14 +8,17 @@ interface RailwayProject {
   name: string;
 }
 
-interface RailwayLog {
-  message: string;
-  timestamp?: string;
-}
-
 interface GraphQLResponse<T> {
   data: T;
   errors?: Array<{ message: string }>;
+}
+
+/**
+ * Parses a Railway GraphQL response body. The shape is trusted, not validated.
+ */
+async function readGraphQL<T>(response: Response): Promise<GraphQLResponse<T>> {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+  return (await response.json()) as GraphQLResponse<T>;
 }
 
 /**
@@ -68,11 +71,11 @@ async function fetchProjectId(token: string): Promise<string> {
     throw new Error(`Failed to fetch projects: ${response.statusText}`);
   }
 
-  const result = (await response.json()) as GraphQLResponse<{
+  const result = await readGraphQL<{
     projects: {
       edges: Array<{ node: RailwayProject }>;
     };
-  }>;
+  }>(response);
 
   if (result.errors) {
     throw new Error(`GraphQL errors: ${result.errors.map((e) => e.message).join(", ")}`);
@@ -151,7 +154,7 @@ async function fetchLogs(
     );
   }
 
-  const deploymentsResult = (await deploymentsResponse.json()) as GraphQLResponse<{
+  const deploymentsResult = await readGraphQL<{
     project: {
       deployments: {
         edges: Array<{
@@ -163,7 +166,7 @@ async function fetchLogs(
         }>;
       };
     };
-  }>;
+  }>(deploymentsResponse);
 
   if (deploymentsResult.errors) {
     throw new Error(`GraphQL errors: ${deploymentsResult.errors.map((e) => e.message).join(", ")}`);
@@ -212,13 +215,13 @@ async function fetchLogs(
       continue;
     }
 
-    const deploymentLogsResult = (await deploymentLogsResponse.json()) as GraphQLResponse<{
+    const deploymentLogsResult = await readGraphQL<{
       deploymentLogs: Array<{
         message: string;
         severity?: string;
         timestamp?: string;
       }>;
-    }>;
+    }>(deploymentLogsResponse);
 
     if (deploymentLogsResult.errors) {
       console.warn(
