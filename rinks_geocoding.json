@@ -1049,6 +1049,16 @@
     "lat": 45.4439293,
     "lng": -73.7183
   },
+  "6995 Boulevard Gouin Ouest": {
+    "address": "6995 Boulevard Gouin Ouest",
+    "lat": 45.5265735,
+    "lng": -73.7304115
+  },
+  "6995, boulevard Gouin Ouest": {
+    "address": "6995, boulevard Gouin Ouest",
+    "lat": 45.5265735,
+    "lng": -73.7304115
+  },
   "7051, avenue de l'Alsace": {
     "address": "7051, avenue de l'Alsace",
     "lat": 45.6040828,
@@ -1188,6 +1198,16 @@
     "address": "800, rue Willibrord",
     "lat": 45.459157,
     "lng": -73.574488
+  },
+  "8000 Rue De Normanville": {
+    "address": "8000 Rue De Normanville",
+    "lat": 45.5478878,
+    "lng": -73.62148680000001
+  },
+  "8000, rue De Normanville": {
+    "address": "8000, rue De Normanville",
+    "lat": 45.5478878,
+    "lng": -73.62148680000001
   },
   "8151 Avenue de Talcy": {
     "address": "8151 Avenue de Talcy",
