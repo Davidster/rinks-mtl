@@ -70,8 +70,8 @@ function parseLastUpdated(timestampText: string, isFrench: boolean): Date | null
   let minute: number;
 
   if (isFrench) {
-    // French format: "4 janvier à 13 h 05" or "30 décembre à 6 h 03"
-    const match = trimmed.match(/^(\d+)\s+([a-zéèêàùûôîç]+)\s+à\s+(\d+)\s+h\s+(\d+)$/i);
+    // French format: "4 janvier à 13 h 05" or "30 décembre à 6 h 03". The 1st may be written "1er".
+    const match = trimmed.match(/^(\d+)(?:er)?\s+([a-zéèêàùûôîç]+)\s+à\s+(\d+)\s+h\s+(\d+)$/i);
     if (!match) {
       return null; // Fallback if parsing fails
     }
@@ -184,7 +184,7 @@ function parseRinksPage(html: string, isFrench: boolean, baseUrl: string): Rink[
     const contentText = $listItemContent.text();
     // Match pattern like "Last updated November 7 - 5:19 pm" or "Mis à jour le 4 janvier à 13 h 05" or "Mis à jour le 30 décembre à 6 h 03"
     const lastUpdatedPattern = isFrench
-      ? /Mis à jour le\s+(\d+\s+[a-zéèêàùûôîç]+\s+à\s+\d+\s+h\s+\d+)/i
+      ? /Mis à jour le\s+(\d+(?:er)?\s+[a-zéèêàùûôîç]+\s+à\s+\d+\s+h\s+\d+)/i
       : /Last updated\s+(\w+\s+\d+\s*-\s*\d+:\d+\s*(?:am|pm))/i;
     const lastUpdatedMatch = contentText.match(lastUpdatedPattern);
     let lastUpdatedRaw = "";

@@ -1,9 +1,22 @@
-import Fuse from "fuse.js";
+import type Fuse from "fuse.js";
 import { getClientTranslations, getCurrentLanguage } from "./translations.js";
 import { flyTo } from "./flyTo.js";
 import { shiftByPixels } from "./mapGeometry.js";
 import { createDotLayer, type DotLayer, type DotPlace } from "./dotLayer.js";
+import {
+  createSearchIndex,
+  filterRinks,
+  filtersFromQuery,
+  filtersToQuery,
+  getLocationKey,
+  groupByLocation,
+  type FilteredRink,
+  type FilterState,
+  type LastUpdatedFilter,
+  type Rink,
+} from "./rinkFilters.js";
 import { getDotRadius } from "./rinkMarkers.js";
+import { escapeHtml, highlightText, updatedTimeHtml } from "./rinkText.js";
 import { makeSheetDraggable } from "./sheetDrag.js";
 import {
   canRequestUserLocation,
@@ -13,20 +26,6 @@ import {
   showUserLocation,
   type LocationFailure,
 } from "./userLocation.js";
-
-// Client-side type definitions (can't import from server-side types)
-interface Rink {
-  readonly type: string;
-  readonly iceStatus: string;
-  readonly lastUpdatedRaw: string;
-  readonly lastUpdated: string | null; // ISO date string
-  readonly isOpen: boolean;
-  readonly name: string;
-  readonly hyperlink: string;
-  readonly address: string;
-  readonly lat?: number;
-  readonly lng?: number;
-}
 
 interface RinksResponse {
   readonly rinks: {
@@ -76,13 +75,13 @@ let shownLocationKey: string | null = null;
 // Location whose rinks are outlined in the lists: the open popup's, or the one being flown to
 let selectedLocationKey: string | null = null;
 let rinks: readonly Rink[] = [];
+// The list as it was last rendered, for when the page changes between its two layouts
+let listHtml = "";
 let searchTimeout: ReturnType<typeof setTimeout> | null = null;
 let fuse: Fuse<Rink> | null = null;
 let allTypes: readonly string[] = [];
 // Total rinks per type label in the current language; fixed, not affected by other filters
 let typeCounts: ReadonlyMap<string, number> = new Map();
-// Map for fast rink lookup: key is "name|address|type"
-const rinkIndexMap = new Map<string, number>();
 
 /**
  * Gets translations for the current language (lazy-loaded).
@@ -237,105 +236,6 @@ function showMapMessage(text: string): void {
 }
 
 /**
- * Gets the key identifying a rink's location, or null if the rink has no coordinates.
- */
-function getLocationKey(rink: Rink): string | null {
-  if (rink.lat === undefined || rink.lng === undefined) {
-    return null;
-  }
-  return `${rink.lat.toFixed(6)},${rink.lng.toFixed(6)}`;
-}
-
-/**
- * Removes the differences that shouldn't matter in a search: "Parc François-Perrault" becomes "parc
- * francois perrault". Every character stays in its place, so matches can be highlighted.
- */
-function simplifyForSearch(text: string): string {
-  return text
-    .normalize()
-    .replace(/[^ -~]/g, (character) => character.normalize("NFD").charAt(0)) // Drops accents
-    .replace(/’/g, "'") // Phones type curly apostrophes
-    .replace(/[-–]/g, " ")
-    .toLowerCase();
-}
-
-/**
- * Escapes text from the city's data for use in HTML.
- */
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-// The city's times are Montreal times, so "today" means today in Montreal
-const MONTREAL_TIME_ZONE = "America/Toronto";
-
-/**
- * Formats when a rink was last updated: "today 10:06 a.m.", "yesterday 4:12 p.m." or "Apr 14",
- * with the year added when it isn't this year. Falls back to the city's own text.
- */
-function formatUpdated(rink: Rink): string {
-  if (!rink.lastUpdated) {
-    return rink.lastUpdatedRaw;
-  }
-  const date = new Date(rink.lastUpdated);
-  if (Number.isNaN(date.getTime())) {
-    return rink.lastUpdatedRaw;
-  }
-
-  const t = getT();
-  const dayKey = (d: Date): string =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: MONTREAL_TIME_ZONE }).format(d);
-  const now = new Date();
-  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const time = new Intl.DateTimeFormat(t.locale, {
-    timeZone: MONTREAL_TIME_ZONE,
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(date);
-
-  if (dayKey(date) === dayKey(now)) {
-    return `${t.today} ${time}`;
-  }
-  if (dayKey(date) === dayKey(yesterday)) {
-    return `${t.yesterday} ${time}`;
-  }
-  const sameYear = dayKey(date).slice(0, 4) === dayKey(now).slice(0, 4);
-  return new Intl.DateTimeFormat(t.locale, {
-    timeZone: MONTREAL_TIME_ZONE,
-    month: "short",
-    day: "numeric",
-    year: sameYear ? undefined : "numeric",
-  }).format(date);
-}
-
-function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/**
- * Formats when a rink was last updated as a time element showing formatUpdated's short form. A
- * mouse shows the full date and time on hover, and a tap swaps it in (see home.ts).
- */
-function updatedTimeHtml(rink: Rink, capitalizeFirst: boolean): string {
-  const short = capitalizeFirst ? capitalize(formatUpdated(rink)) : formatUpdated(rink);
-  const date = rink.lastUpdated ? new Date(rink.lastUpdated) : null;
-  if (!date || Number.isNaN(date.getTime())) {
-    return escapeHtml(short);
-  }
-  const full = new Intl.DateTimeFormat(getT().locale, {
-    timeZone: MONTREAL_TIME_ZONE,
-    dateStyle: "long",
-    timeStyle: "short",
-  }).format(date);
-  return `<time class="updated-time" datetime="${date.toISOString()}" title="${escapeHtml(full)}" data-short="${escapeHtml(short)}" data-full="${escapeHtml(full)}">${escapeHtml(short)}</time>`;
-}
-
-/**
  * Formats a rink's status like on the map: a green or gray dot and a word.
  */
 function rinkStatus(rink: Rink): string {
@@ -370,7 +270,7 @@ function formatRink(rink: Rink, index: number, searchTerm: string): string {
         ${rinkStatus(rink)}
       </div>
       <p class="rink-type">${highlightText(rink.type, searchTerm)}</p>
-      <p class="rink-meta">${highlightText(rink.address, searchTerm)} · ${updatedTimeHtml(rink, true)}</p>
+      <p class="rink-meta">${highlightText(rink.address, searchTerm)} · ${updatedTimeHtml(rink, getT(), { capitalizeFirst: true })}</p>
     </div>
   `;
 }
@@ -428,7 +328,7 @@ function createInfoWindowContent(rinks: readonly Rink[]): InfoWindowParts {
   const content = `
     <div class="rink-popup">
       <ul>${rows}</ul>
-      <p class="rink-popup-updated">${t.updated} ${updatedTimeHtml(latest, false)}</p>
+      <p class="rink-popup-updated">${t.updated} ${updatedTimeHtml(latest, t, { capitalizeFirst: false })}</p>
       <div class="rink-popup-actions">
         <a class="primary" href="${directionsUrl}" target="_blank" rel="noopener noreferrer">${t.directions}</a>
         <a class="secondary" href="${escapeHtml(firstRink.hyperlink)}" target="_blank" rel="noopener noreferrer">${t.cityPage}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg></a>
@@ -589,20 +489,7 @@ function renderDots(filteredRinks: readonly FilteredRink[]): void {
   infoWindows.forEach((iw) => iw.close());
   infoWindows = [];
 
-  // Group filtered rinks by location (lat, lng), without those that have no coordinates
-  const locationGroups = new Map<string, Rink[]>();
-  for (const { rink } of filteredRinks) {
-    const locationKey = getLocationKey(rink);
-    if (locationKey !== null) {
-      const existing = locationGroups.get(locationKey);
-      if (existing) {
-        existing.push(rink);
-      } else {
-        locationGroups.set(locationKey, [rink]);
-      }
-    }
-  }
-
+  const locationGroups = groupByLocation(filteredRinks.map(({ rink }) => rink));
   locations = Array.from(locationGroups).flatMap(([locationKey, rinksAtLocation]) => {
     const firstRink = rinksAtLocation[0];
     if (!firstRink || firstRink.lat === undefined || firstRink.lng === undefined) {
@@ -623,222 +510,6 @@ function renderDots(filteredRinks: readonly FilteredRink[]): void {
   });
   // These are in the list's order, so its first rinks are the first to get a word next to their dot
   dotLayer.setPlaces(locations);
-}
-
-/**
- * Escapes a text for HTML and highlights every occurrence of the search term in it. This doesn't use
- * Fuse.js's match positions, which include stray letters around the actual match.
- */
-function highlightText(originalText: string, searchTerm: string): string {
-  const text = originalText.normalize(); // So that positions are the same in the simplified text
-  if (!searchTerm) {
-    return escapeHtml(text);
-  }
-  const lowerText = simplifyForSearch(text);
-  const lowerTerm = simplifyForSearch(searchTerm);
-  let html = "";
-  let end = 0;
-  for (
-    let start = lowerText.indexOf(lowerTerm);
-    start !== -1;
-    start = lowerText.indexOf(lowerTerm, end)
-  ) {
-    html += escapeHtml(text.slice(end, start));
-    end = start + lowerTerm.length;
-    html += `<span class="highlight">${escapeHtml(text.slice(start, end))}</span>`;
-  }
-  return html + escapeHtml(text.slice(end));
-}
-
-/**
- * Updates URL query parameters with current filter state.
- */
-function updateUrlParams(
-  showOpenOnly: boolean,
-  showMultipleRinks: boolean,
-  selectedTypes: readonly string[],
-  searchTerm: string,
-  lastUpdatedFilter: LastUpdatedFilter
-): void {
-  const params = new URLSearchParams();
-
-  if (showOpenOnly) {
-    params.set("open", "true");
-  }
-
-  if (showMultipleRinks) {
-    params.set("multiple", "true");
-  }
-
-  if (selectedTypes.length > 0 && selectedTypes.length < allTypes.length) {
-    params.set("types", selectedTypes.join(","));
-  }
-
-  if (searchTerm) {
-    params.set("search", searchTerm);
-  }
-
-  if (lastUpdatedFilter !== "all") {
-    params.set("updated", lastUpdatedFilter);
-  }
-
-  const newUrl = params.toString()
-    ? `${window.location.pathname}?${params.toString()}`
-    : window.location.pathname;
-
-  window.history.replaceState({}, "", newUrl);
-}
-
-/**
- * Reads filter state from URL query parameters.
- */
-function readUrlParams(): {
-  showOpenOnly: boolean;
-  showMultipleRinks: boolean;
-  selectedTypes: readonly string[];
-  searchTerm: string;
-  lastUpdatedFilter: LastUpdatedFilter;
-} {
-  const params = new URLSearchParams(window.location.search);
-  const typesParam = params.get("types");
-  const selectedTypes = typesParam ? typesParam.split(",").filter((t) => t.trim().length > 0) : [];
-  const updatedParam = params.get("updated");
-  const lastUpdatedFilter: LastUpdatedFilter =
-    updatedParam === "4h" ||
-    updatedParam === "12h" ||
-    updatedParam === "24h" ||
-    updatedParam === "7d"
-      ? updatedParam
-      : "all";
-  return {
-    showOpenOnly: params.get("open") === "true",
-    showMultipleRinks: params.get("multiple") === "true",
-    selectedTypes,
-    searchTerm: params.get("search") || "",
-    lastUpdatedFilter,
-  };
-}
-
-type LastUpdatedFilter = "all" | "4h" | "12h" | "24h" | "7d";
-
-interface FilterState {
-  readonly showOpenOnly: boolean;
-  readonly showMultipleRinks: boolean;
-  readonly selectedTypes: readonly string[];
-  readonly searchTerm: string;
-  readonly lastUpdatedFilter: LastUpdatedFilter;
-}
-
-interface FilteredRink {
-  readonly rink: Rink;
-  readonly index: number;
-  readonly searchScore: number;
-}
-
-/**
- * Checks if a rink's lastUpdated date is within the specified time window.
- */
-function isWithinTimeWindow(lastUpdatedIso: string, filter: LastUpdatedFilter): boolean {
-  if (filter === "all") {
-    return true;
-  }
-
-  const rinkDate = new Date(lastUpdatedIso);
-  const now = new Date();
-  const diffMs = now.getTime() - rinkDate.getTime();
-
-  switch (filter) {
-    case "4h":
-      return diffMs <= 4 * 60 * 60 * 1000;
-    case "12h":
-      return diffMs <= 12 * 60 * 60 * 1000;
-    case "24h":
-      return diffMs <= 24 * 60 * 60 * 1000;
-    case "7d":
-      return diffMs <= 7 * 24 * 60 * 60 * 1000;
-    default:
-      return true;
-  }
-}
-
-/**
- * Pure function: Filters rinks based on filter state.
- * Returns filtered rinks with search scores and results.
- */
-function filterRinks(
-  allRinks: readonly Rink[],
-  filterState: FilterState,
-  fuseInstance: Fuse<Rink> | null
-): readonly FilteredRink[] {
-  const { showOpenOnly, selectedTypes, searchTerm, lastUpdatedFilter } = filterState;
-
-  // Step 1: Apply search filter
-  let matchedRinks: Set<number> = new Set();
-  let rinkScores: Map<number, number> = new Map();
-
-  if (searchTerm && fuseInstance) {
-    for (const { refIndex, score } of fuseInstance.search(simplifyForSearch(searchTerm))) {
-      matchedRinks.add(refIndex);
-      rinkScores.set(refIndex, score ?? 1);
-    }
-  } else {
-    // If no search term, all rinks match
-    allRinks.forEach((_rink, index) => {
-      matchedRinks.add(index);
-      rinkScores.set(index, 0);
-    });
-  }
-
-  // Step 2: Apply all filters
-  const filtered: FilteredRink[] = [];
-
-  allRinks.forEach((rink, index) => {
-    // Check if rink matches search
-    if (!matchedRinks.has(index)) {
-      return;
-    }
-
-    // Check type filter
-    if (selectedTypes.length > 0 && !selectedTypes.includes(rink.type)) {
-      return;
-    }
-
-    // Check open filter
-    if (showOpenOnly && !rink.isOpen) {
-      return;
-    }
-
-    // Check last updated filter
-    if (rink.lastUpdated && !isWithinTimeWindow(rink.lastUpdated, lastUpdatedFilter)) {
-      return;
-    }
-
-    // Rink passes all filters
-    filtered.push({
-      rink,
-      index,
-      searchScore: rinkScores.get(index) ?? 1,
-    });
-  });
-
-  // Step 3: Sort by search relevance (lower is better), then open rinks first, then the most
-  // recently updated, then by index for stable sorting
-  filtered.sort((a, b) => {
-    if (a.searchScore !== b.searchScore) {
-      return a.searchScore - b.searchScore;
-    }
-    if (a.rink.isOpen !== b.rink.isOpen) {
-      return a.rink.isOpen ? -1 : 1;
-    }
-    const aUpdated = a.rink.lastUpdated ?? "";
-    const bUpdated = b.rink.lastUpdated ?? "";
-    if (aUpdated !== bUpdated) {
-      return aUpdated > bUpdated ? -1 : 1;
-    }
-    return a.index - b.index;
-  });
-
-  return filtered;
 }
 
 /**
@@ -1013,6 +684,19 @@ function updateResultsSummaries(filteredRinks: readonly FilteredRink[]): void {
 }
 
 /**
+ * Renders the list for phones or the one for computers, whichever is on screen. The other one stays
+ * empty, since rendering every rink takes a while on phones.
+ */
+function renderList(): void {
+  const desktopList = document.getElementById("rinks-list");
+  const mobileList = document.getElementById("mobile-rinks-list");
+  if (desktopList && mobileList) {
+    desktopList.innerHTML = MOBILE_QUERY.matches ? "" : listHtml;
+    mobileList.innerHTML = MOBILE_QUERY.matches ? listHtml : "";
+  }
+}
+
+/**
  * Renders the entire page: filters rinks and updates both the list and the map's dots.
  */
 function render(): void {
@@ -1026,66 +710,17 @@ function render(): void {
   updateMaintenanceMenus();
 
   // Update URL with current filter state
-  updateUrlParams(
-    filterState.showOpenOnly,
-    filterState.showMultipleRinks,
-    filterState.selectedTypes,
-    filterState.searchTerm,
-    filterState.lastUpdatedFilter
-  );
+  const query = filtersToQuery(filterState, allTypes.length);
+  window.history.replaceState({}, "", window.location.pathname + query);
 
-  // Step 1: Filter rinks (pure function)
-  let filteredRinks = filterRinks(rinks, filterState, fuse);
-
-  // Step 2: Apply "show multiple rinks" filter
-  if (filterState.showMultipleRinks) {
-    // Group filtered rinks by location to count how many are at each location
-    const locationGroups = new Map<string, FilteredRink[]>();
-    for (const filteredRink of filteredRinks) {
-      const { rink } = filteredRink;
-      if (rink.lat !== undefined && rink.lng !== undefined) {
-        const locationKey = `${rink.lat.toFixed(6)},${rink.lng.toFixed(6)}`;
-        const existing = locationGroups.get(locationKey);
-        if (existing) {
-          existing.push(filteredRink);
-        } else {
-          locationGroups.set(locationKey, [filteredRink]);
-        }
-      }
-    }
-
-    // Only keep rinks at locations with multiple rinks
-    filteredRinks = filteredRinks.filter(({ rink }) => {
-      if (rink.lat === undefined || rink.lng === undefined) {
-        return false;
-      }
-      const locationKey = `${rink.lat.toFixed(6)},${rink.lng.toFixed(6)}`;
-      const group = locationGroups.get(locationKey);
-      return group !== undefined && group.length > 1;
-    });
-  }
-
-  // Step 3: Render rinks list
-  const rinksListHtml =
+  const filteredRinks = filterRinks(rinks, filterState, fuse);
+  listHtml =
     filteredRinks.length > 0
       ? generateRinksListHtml(filteredRinks, filterState.searchTerm)
       : generateNoMatchesHtml(filterState.searchTerm);
-
-  // Update desktop list
-  const rinksListContainer = document.querySelector(".rinks-list");
-  if (rinksListContainer) {
-    rinksListContainer.innerHTML = rinksListHtml;
-  }
-
-  // Update mobile list
-  const mobileRinksListContainer = document.getElementById("mobile-rinks-list");
-  if (mobileRinksListContainer) {
-    mobileRinksListContainer.innerHTML = rinksListHtml;
-  }
-
+  renderList();
   updateResultsSummaries(filteredRinks);
 
-  // Step 4: Render dots (only if map is ready)
   if (map) {
     renderDots(filteredRinks);
   }
@@ -1358,36 +993,10 @@ async function init(): Promise<void> {
     typeCounts = counts;
     allTypes = Array.from(counts.keys()).sort((a, b) => a.localeCompare(b, currentLang));
 
-    // Build index map for fast rink lookups (O(1) instead of O(n))
-    rinkIndexMap.clear();
-    rinks.forEach((rink, index) => {
-      const key = `${rink.name}|${rink.address}|${rink.type}`;
-      rinkIndexMap.set(key, index);
-    });
-
-    // Initialize Fuse.js for fuzzy search
-    const searchableRinks = rinks.map((rink) => ({
-      ...rink,
-      name: simplifyForSearch(rink.name),
-      address: simplifyForSearch(rink.address),
-      type: simplifyForSearch(rink.type),
-      iceStatus: simplifyForSearch(rink.iceStatus),
-    }));
-    fuse = new Fuse(searchableRinks, {
-      keys: ["name", "address", "type", "iceStatus"],
-      threshold: 0.1, // 0.0 = perfect match, 1.0 = match anything
-      ignoreLocation: true, // Otherwise only words near the start of a text are found
-      ignoreFieldNorm: true, // Shorter names aren't better matches, so open rinks come first
-    });
-
-    // Update geocoded count in stats
-    const geocodedCountElement = document.getElementById("geocoded-count");
-    if (geocodedCountElement) {
-      geocodedCountElement.textContent = rinks.length.toString();
-    }
+    fuse = createSearchIndex(rinks);
 
     // Read filter state from URL
-    const urlParams = readUrlParams();
+    const urlParams = filtersFromQuery(window.location.search);
 
     // Populate the rinks list immediately (before map is ready)
     applyFilter();
@@ -1471,6 +1080,8 @@ async function init(): Promise<void> {
     );
     MOBILE_QUERY.addEventListener("change", () => {
       setMobileListOpen(false);
+      renderList();
+      setSelectedLocation(selectedLocationKey); // May have changed since the list's HTML was made
       map?.setOptions(getMapControls());
     });
 
@@ -1544,12 +1155,15 @@ async function init(): Promise<void> {
 
     // Handle browser back/forward navigation
     window.addEventListener("popstate", () => {
-      const urlParams = readUrlParams();
+      const urlParams = filtersFromQuery(window.location.search);
       if (checkbox) {
         checkbox.checked = urlParams.showOpenOnly;
       }
       if (multipleRinksCheckbox) {
         multipleRinksCheckbox.checked = urlParams.showMultipleRinks;
+      }
+      if (lastUpdatedSelect) {
+        lastUpdatedSelect.value = urlParams.lastUpdatedFilter;
       }
       // Update type checkboxes
       const typeCheckboxesContainer = document.getElementById("type-filter");
