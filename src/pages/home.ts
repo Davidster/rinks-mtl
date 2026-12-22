@@ -423,19 +423,6 @@ export function homePage(lang: Language = "fr"): string {
       height: 100%;
       width: 100%;
     }
-    .map-key {
-      position: absolute;
-      top: 10px;
-      left: 10px;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 6px 12px;
-      background: rgba(255, 255, 255, 0.95);
-      border-radius: 999px;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
-      pointer-events: none; /* Don't block dragging the map */
-    }
     /* Sits above Google's camera button, and looks like it */
     .locate-button {
       position: absolute;
@@ -1185,9 +1172,6 @@ export function homePage(lang: Language = "fr"): string {
       .list-open .list-toggle svg {
         transform: none;
       }
-      .map-key {
-        display: none;
-      }
       .map-message {
         bottom: 88px;
         max-width: calc(100% - 24px);
@@ -1303,10 +1287,6 @@ export function homePage(lang: Language = "fr"): string {
       ${errorHtml}
       <div class="map-container" id="map-container">
         <div id="map"></div>
-        <div class="map-key">
-          <span class="rink-status open"><span class="status-dot" aria-hidden="true"></span>${t.open}</span>
-          <span class="rink-status"><span class="status-dot closed" aria-hidden="true"></span>${t.closed}</span>
-        </div>
         <!-- Shown by map.ts if the browser can give locations -->
         <button type="button" class="locate-button" id="locate-button" aria-label="${t.showMyLocation}" title="${t.showMyLocation}" hidden>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" /></svg>

@@ -986,8 +986,8 @@ function updateMaintenanceMenus(): void {
 }
 
 /**
- * Updates the line above each list: "3 open, 219 closed" with the map's dots, which explains them on
- * mobile, or "3 of 222 rinks" when filtered.
+ * Updates the line above each list: "3 open, 219 closed" with the map's dots, which explains them,
+ * or "3 of 222 rinks" when filtered.
  */
 function updateResultsSummaries(filteredRinks: readonly FilteredRink[]): void {
   const t = getT();

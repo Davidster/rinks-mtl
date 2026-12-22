@@ -27,8 +27,6 @@ export interface Translations {
   readonly status: string;
   readonly lastUpdated: string;
   readonly address: string;
-  readonly open: string;
-  readonly closed: string;
   readonly yes: string;
   readonly no: string;
   readonly rink: string;
@@ -70,8 +68,6 @@ const translations: Record<Language, Translations> = {
     status: "Statut :",
     lastUpdated: "Dernière mise à jour :",
     address: "Adresse :",
-    open: "Ouverte",
-    closed: "Fermée",
     yes: "Oui",
     no: "Non",
     rink: "Patinoire",
@@ -110,8 +106,6 @@ const translations: Record<Language, Translations> = {
     status: "Status:",
     lastUpdated: "Last Updated:",
     address: "Address:",
-    open: "Open",
-    closed: "Closed",
     yes: "Yes",
     no: "No",
     rink: "Rink",
