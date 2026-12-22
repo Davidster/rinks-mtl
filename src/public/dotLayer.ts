@@ -189,6 +189,18 @@ function createCanvasDrawer(map: google.maps.Map, onUnavailable: () => void): Do
   canvas.style.cssText = "position: absolute; left: 0; top: 0; pointer-events: none";
   const context = canvas.getContext("2d");
 
+  const updateSize = (): void => {
+    const { clientWidth, clientHeight } = map.getDiv();
+    const width = Math.round(clientWidth * window.devicePixelRatio);
+    const height = Math.round(clientHeight * window.devicePixelRatio);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+      canvas.style.width = `${clientWidth}px`;
+      canvas.style.height = `${clientHeight}px`;
+    }
+  };
+
   // Drawing an SVG is slow, so each different icon is drawn once and then copied
   const pictures = new Map<string, HTMLCanvasElement>();
   let dots: Dots | null = null;
@@ -238,6 +250,9 @@ function createCanvasDrawer(map: google.maps.Map, onUnavailable: () => void): Do
   overlay.onContextRestored = ({ gl }) => {
     // Google doesn't document where its canvas is, so be ready for that to change
     if (context && "after" in gl.canvas && map.getDiv().contains(gl.canvas)) {
+      // Safari shows a canvas at low resolution if it has as many pixels as CSS pixels, like new ones
+      // do, and can keep doing so after it is resized (https://bugs.webkit.org/show_bug.cgi?id=256260)
+      updateSize();
       gl.canvas.after(canvas);
     } else {
       console.warn("Can't draw dots over the map, so using Google's markers");
@@ -254,16 +269,9 @@ function createCanvasDrawer(map: google.maps.Map, onUnavailable: () => void): Do
       void updateDrawing();
     }
 
-    const { clientWidth, clientHeight } = map.getDiv();
+    updateSize();
+    const { width, height } = canvas;
     const ratio = window.devicePixelRatio;
-    const width = Math.round(clientWidth * ratio);
-    const height = Math.round(clientHeight * ratio);
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-      canvas.style.width = `${clientWidth}px`;
-      canvas.style.height = `${clientHeight}px`;
-    }
     context.clearRect(0, 0, width, height);
 
     const project = (place: google.maps.LatLngAltitudeLiteral): ProjectedPoint => {
