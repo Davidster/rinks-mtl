@@ -1,16 +1,6 @@
 import { env } from "../env.js";
 import { getTranslations, type Language, type Translations } from "./translations.js";
 
-/**
- * Generates a small hockey puck icon with a colored glow, like the map markers.
- */
-function puckIcon(color: string, width: number): string {
-  return `<svg width="${width}" height="${Math.round((width * 26) / 34)}" viewBox="0 0 34 26" aria-hidden="true" style="filter: drop-shadow(0 0 2px ${color}) drop-shadow(0 0 1px ${color})"><rect x="3" y="9" width="28" height="8" fill="#222" /><ellipse cx="17" cy="17" rx="14" ry="6" fill="#1a1a1a" /><ellipse cx="17" cy="9" rx="14" ry="6" fill="#2e2e2e" /></svg>`;
-}
-
-const OPEN_COLOR = "#27ae60";
-const CLOSED_COLOR = "#a93226";
-
 const CHEVRON_ICON = `<svg class="chip-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>`;
 
 /**
@@ -40,9 +30,8 @@ function searchBoxHtml(idPrefix: string, t: Translations): string {
  * Generates the filters as a row of chips. The chips wrap plain checkboxes and a select, which the
  * filtering and URL code reads.
  * @param idPrefix - Prefix for element IDs (empty for desktop, "mobile-" for mobile)
- * @param openIconHtml - Icon of the "open" chip
  */
-function filterChipsHtml(idPrefix: string, openIconHtml: string, t: Translations): string {
+function filterChipsHtml(idPrefix: string, t: Translations): string {
   const openCheckboxId = `${idPrefix}show-open-only`;
   const multipleCheckboxId = `${idPrefix}show-multiple-rinks`;
   const typeSelectId = `${idPrefix}type-filter`;
@@ -59,7 +48,7 @@ function filterChipsHtml(idPrefix: string, openIconHtml: string, t: Translations
         <div class="filter-chips">
           <label class="chip">
             <input type="checkbox" class="chip-input" id="${openCheckboxId}" />
-            ${openIconHtml}<span>${t.showOpenOnly}<span id="${idPrefix}open-count"></span></span>
+            <span class="status-dot" aria-hidden="true"></span><span>${t.showOpenOnly}<span id="${idPrefix}open-count"></span></span>
           </label>
           <details class="maintenance-menu chip-menu">
             <summary class="chip">
@@ -445,15 +434,7 @@ export function homePage(lang: Language = "fr"): string {
       background: rgba(255, 255, 255, 0.95);
       border-radius: 999px;
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
-      color: #2c3e50;
-      font-size: 13px;
-      font-weight: 500;
       pointer-events: none; /* Don't block dragging the map */
-    }
-    .map-key span {
-      display: flex;
-      align-items: center;
-      gap: 6px;
     }
     /* Sits above Google's camera button, and looks like it */
     .locate-button {
@@ -613,12 +594,6 @@ export function homePage(lang: Language = "fr"): string {
       color: #1d5f8f;
       font-weight: 600;
     }
-    .chip-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #27ae60;
-    }
     .chip-chevron {
       flex-shrink: 0;
       margin-right: -2px;
@@ -717,9 +692,12 @@ export function homePage(lang: Language = "fr"): string {
     .results-summary strong {
       color: #2c3e50;
     }
-    .results-summary .open-count {
-      color: #1b6e3c;
-      font-weight: 600;
+    .status-counts {
+      display: flex;
+      gap: 16px;
+    }
+    .status-counts .rink-status {
+      font-size: inherit;
     }
     .rinks-list-container {
       flex: 1;
@@ -848,21 +826,31 @@ export function homePage(lang: Language = "fr"): string {
       background-color: #fff3cd;
       border-radius: 2px;
     }
-    .status-pill {
+    /* The map's dots and words, which this explains (see public/rinkMarkers.ts) */
+    .rink-status {
+      display: flex;
+      align-items: center;
       flex-shrink: 0;
-      padding: 3px 9px;
-      border-radius: 10px;
-      font-size: 12px;
+      gap: 6px;
+      color: #59626a;
+      font-size: 13px;
       font-weight: 600;
-      line-height: 1.3;
+      line-height: 1.5;
     }
-    .status-pill.open {
-      background: #e3f4e9;
-      color: #1b6e3c;
+    .rink-status.open {
+      color: #0f6a31;
     }
-    .status-pill.closed {
-      background: #f8e9e7;
-      color: #9b2c22;
+    .status-dot {
+      flex-shrink: 0;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #12813c;
+    }
+    .status-dot.closed {
+      width: 9px;
+      height: 9px;
+      background: #747c84;
     }
     /* Rink popup on the map */
     .rink-popup-header {
@@ -1284,7 +1272,7 @@ export function homePage(lang: Language = "fr"): string {
       </div>
     </header>
     <div class="mobile-chips" id="mobile-chips">
-      ${filterChipsHtml("mobile-", puckIcon(OPEN_COLOR, 18), t)}
+      ${filterChipsHtml("mobile-", t)}
     </div>
     <div class="main-content">
       <div class="about-overlay" id="about-overlay">
@@ -1309,8 +1297,8 @@ export function homePage(lang: Language = "fr"): string {
       <div class="map-container" id="map-container">
         <div id="map"></div>
         <div class="map-key">
-          <span>${puckIcon(OPEN_COLOR, 20)}${t.open}</span>
-          <span>${puckIcon(CLOSED_COLOR, 20)}${t.closed}</span>
+          <span class="rink-status open"><span class="status-dot" aria-hidden="true"></span>${t.open}</span>
+          <span class="rink-status"><span class="status-dot closed" aria-hidden="true"></span>${t.closed}</span>
         </div>
         <!-- Shown by map.ts if the browser can give locations -->
         <button type="button" class="locate-button" id="locate-button" aria-label="${t.showMyLocation}" title="${t.showMyLocation}" hidden>
@@ -1322,7 +1310,7 @@ export function homePage(lang: Language = "fr"): string {
     <aside class="sidebar">
       <div class="sidebar-header">
         ${searchBoxHtml("", t)}
-        ${filterChipsHtml("", '<span class="chip-dot" aria-hidden="true"></span>', t)}
+        ${filterChipsHtml("", t)}
       </div>
       <p class="results-summary" aria-live="polite"></p>
       <div class="rinks-list-container">

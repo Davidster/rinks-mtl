@@ -9,6 +9,19 @@ export function getLatStretch(lat: number): number {
 }
 
 /**
+ * Gets where a position is on a map of the whole world at a zoom level, in pixels. Only useful to
+ * compare positions, since x and y are 0 where the equator meets the prime meridian.
+ */
+export function toPixels(
+  { lat, lng }: google.maps.LatLngLiteral,
+  zoom: number
+): { readonly x: number; readonly y: number } {
+  const pixelsPerDegree = PIXELS_PER_DEGREE * 2 ** zoom;
+  const mercatorLat = Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) * (180 / Math.PI);
+  return { x: lng * pixelsPerDegree, y: -mercatorLat * pixelsPerDegree };
+}
+
+/**
  * Gets the position a few pixels to the right of (x) and below (y) another one at a zoom level.
  */
 export function shiftByPixels(

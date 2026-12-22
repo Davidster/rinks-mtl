@@ -2,6 +2,7 @@ import Fuse from "fuse.js";
 import { getClientTranslations, getCurrentLanguage } from "./translations.js";
 import { flyTo } from "./flyTo.js";
 import { shiftByPixels } from "./mapGeometry.js";
+import { getMarkerLooks, type MarkerLook, type RinkPlace } from "./rinkMarkers.js";
 import { makeSheetDraggable } from "./sheetDrag.js";
 import {
   canRequestUserLocation,
@@ -37,7 +38,7 @@ interface MarkerWithData extends google.maps.Marker {
   rinkData: Rink[];
   filteredRinkData: Rink[]; // Rinks that match current filters
   locationKey: string;
-  isOpen: boolean; // Whether any of the location's rinks is open
+  place: RinkPlace;
 }
 
 // Vector maps can't be styled in code. The "rinks-light" style linked to this map ID in the Google
@@ -122,7 +123,7 @@ function initMap(): void {
       renderingType: "VECTOR",
       mapId: MAP_ID,
     });
-    map.addListener("zoom_changed", updateMarkerIcons);
+    map.addListener("zoom_changed", updateMarkerLooks);
     for (const eventName of ["pointerdown", "wheel", "keydown"]) {
       map.getDiv().addEventListener(eventName, () => (isMapInUse = true), {
         capture: true,
@@ -327,11 +328,14 @@ function updatedTimeHtml(rink: Rink, capitalizeFirst: boolean): string {
   return `<time class="updated-time" datetime="${date.toISOString()}" title="${escapeHtml(full)}" data-short="${escapeHtml(short)}" data-full="${escapeHtml(full)}">${escapeHtml(short)}</time>`;
 }
 
-function statusPill(rink: Rink): string {
+/**
+ * Formats a rink's status like on the map: a green or gray dot and a word.
+ */
+function rinkStatus(rink: Rink): string {
   const t = getT();
   return rink.isOpen
-    ? `<span class="status-pill open">${t.statusOpen}</span>`
-    : `<span class="status-pill closed">${t.statusClosed}</span>`;
+    ? `<span class="rink-status open"><span class="status-dot" aria-hidden="true"></span>${t.statusOpen}</span>`
+    : `<span class="rink-status"><span class="status-dot closed" aria-hidden="true"></span>${t.statusClosed}</span>`;
 }
 
 /**
@@ -356,7 +360,7 @@ function formatRink(rink: Rink, index: number, searchTerm: string): string {
     <div class="${classes}" data-rink-index="${index}" data-is-open="${rink.isOpen}" data-location-key="${locationKey ?? ""}">
       <div class="rink-head">
         <h3 class="rink-name">${name}</h3>
-        ${statusPill(rink)}
+        ${rinkStatus(rink)}
       </div>
       <p class="rink-type">${highlightText(rink.type, searchTerm)}</p>
       <p class="rink-meta">${highlightText(rink.address, searchTerm)} · ${updatedTimeHtml(rink, true)}</p>
@@ -407,7 +411,7 @@ function createInfoWindowContent(rinks: readonly Rink[]): InfoWindowParts {
   // The most recent update across the location's rinks
   const latest = rinks.reduce((a, b) => ((b.lastUpdated ?? "") > (a.lastUpdated ?? "") ? b : a));
   const rows = rinks
-    .map((rink) => `<li><span>${escapeHtml(rink.type)}</span>${statusPill(rink)}</li>`)
+    .map((rink) => `<li><span>${escapeHtml(rink.type)}</span>${rinkStatus(rink)}</li>`)
     .join("");
   const directionsUrl =
     firstRink.lat !== undefined && firstRink.lng !== undefined
@@ -427,129 +431,36 @@ function createInfoWindowContent(rinks: readonly Rink[]): InfoWindowParts {
   return { header, content };
 }
 
+// Zoom level the markers were last drawn for, rounded down
+let markersLevel: number | null = null;
+
 /**
- * Gets the size of a location's puck at a zoom level. Zoomed out, pucks shrink so that crowded
- * areas stay readable, and closed ones shrink a bit more so that open ones stand out.
+ * Gets how to draw locations at a whole zoom level, in the page's language.
  */
-function getPuckSize(zoom: number, isOpen: boolean): number {
-  const level = Math.floor(zoom);
-  const size = Math.min(36, Math.max(22, 22 + (level - 11) * 4));
-  return isOpen || level >= 14 ? size : size - 4;
+function getLooks(places: readonly RinkPlace[], level: number): readonly MarkerLook[] {
+  const t = getT();
+  return getMarkerLooks(places, level, { open: t.statusOpen, closed: t.statusClosed });
 }
 
-const puckIconCache = new Map<string, google.maps.Icon>();
-
 /**
- * Gets the marker icon for a location's puck at a zoom level.
+ * Redraws the markers when the zoom level changes, since that changes which words have room.
  */
-function getPuckIcon(zoom: number, isOpen: boolean): google.maps.Icon {
-  const size = getPuckSize(zoom, isOpen);
-  const key = `${isOpen}|${size}`;
-  let icon = puckIconCache.get(key);
-  if (!icon) {
-    const puck = createHockeyPuckIcon(isOpen ? "#27ae60" : "#a93226", size);
-    icon = {
-      url: puck.url,
-      scaledSize: new google.maps.Size(puck.width, puck.height),
-      anchor: new google.maps.Point(puck.anchorX, puck.anchorY),
-    };
-    puckIconCache.set(key, icon);
-  }
-  return icon;
-}
-
-// Zoom level the markers' icons were last drawn for, rounded down
-let markerIconsLevel: number | null = null;
-
-/**
- * Resizes the pucks when the zoom level changes.
- */
-function updateMarkerIcons(): void {
+function updateMarkerLooks(): void {
   const zoom = map?.getZoom();
-  if (zoom === undefined || Math.floor(zoom) === markerIconsLevel) {
+  if (zoom === undefined || Math.floor(zoom) === markersLevel) {
     return;
   }
-  markerIconsLevel = Math.floor(zoom);
-  for (const marker of markers) {
-    marker.setIcon(getPuckIcon(zoom, marker.isOpen));
-  }
-}
-
-interface PuckIconResult {
-  readonly url: string;
-  readonly width: number;
-  readonly height: number;
-  readonly anchorX: number;
-  readonly anchorY: number;
-}
-
-/**
- * Creates a hockey puck SVG icon - 3D cylinder view.
- * Uses a "background puck" technique with blur for colored glow.
- * @param color - Color of the glow
- * @param size - Size of the puck
- */
-function createHockeyPuckIcon(color: string, size: number): PuckIconResult {
-  const radius = size / 2 - 4;
-  const cx = size / 2;
-  const puckHeight = radius * 0.6; // Height of the cylinder side
-  const topY = size / 2 - 2; // Top ellipse center
-  const ry = radius * 0.45; // Ellipse y-radius (perspective)
-  const bottomY = topY + puckHeight; // Bottom ellipse center
-  const glowSize = Math.max(2, size / 14); // Glow thickness
-
-  // Inner puck is slightly smaller
-  const innerRadius = radius - glowSize * 0.5;
-  const innerRy = ry - glowSize * 0.25;
-  const innerHeight = puckHeight - glowSize * 0.2;
-
-  const svgWidth = size + glowSize * 2;
-  const svgHeight = size + puckHeight + glowSize * 2;
-
-  // Create SVG with 3D hockey puck appearance. Each icon is its own image, so IDs can't clash.
-  const svg = `
-    <svg width="${svgWidth}" height="${svgHeight}" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="side-gradient" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" style="stop-color:#3a3a3a;stop-opacity:1" />
-          <stop offset="100%" style="stop-color:#1a1a1a;stop-opacity:1" />
-        </linearGradient>
-        <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-          <feGaussianBlur stdDeviation="${glowSize * 0.6}" result="blur"/>
-          <feMerge>
-            <feMergeNode in="blur"/>
-          </feMerge>
-        </filter>
-      </defs>
-
-      <!-- OUTER (colored) puck with blur - creates the glow -->
-      <g filter="url(#glow)">
-        <rect x="${cx - radius + glowSize}" y="${topY + glowSize}" width="${radius * 2}" height="${puckHeight}" fill="${color}"/>
-        <ellipse cx="${cx + glowSize}" cy="${bottomY + glowSize}" rx="${radius}" ry="${ry}" fill="${color}"/>
-        <ellipse cx="${cx + glowSize}" cy="${topY + glowSize}" rx="${radius}" ry="${ry}" fill="${color}"/>
-      </g>
-
-      <!-- INNER (dark) puck - on top -->
-      <rect x="${cx - innerRadius + glowSize}" y="${topY + glowSize}" width="${innerRadius * 2}" height="${innerHeight}" fill="url(#side-gradient)"/>
-      <ellipse cx="${cx + glowSize}" cy="${topY + innerHeight + glowSize}" rx="${innerRadius}" ry="${innerRy}" fill="#1a1a1a"/>
-      <ellipse cx="${cx + glowSize}" cy="${topY + glowSize}" rx="${innerRadius}" ry="${innerRy}" fill="#2a2a2a"/>
-      
-      <!-- Shine - tapered arc following near edge of ellipse, ~150 degrees -->
-      <path d="M ${cx - innerRadius * 0.96 + glowSize},${topY + innerRy * 0.26 + glowSize} 
-               A ${innerRadius},${innerRy} 0 0,0 ${cx + innerRadius * 0.96 + glowSize},${topY + innerRy * 0.26 + glowSize}
-               A ${innerRadius * 0.85},${innerRy * 0.75} 0 0,1 ${cx - innerRadius * 0.96 + glowSize},${topY + innerRy * 0.26 + glowSize}
-               Z" 
-            fill="rgba(255,255,255,0.45)"/>
-    </svg>
-  `;
-
-  return {
-    url: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg),
-    width: svgWidth,
-    height: svgHeight,
-    anchorX: svgWidth / 2,
-    anchorY: topY + glowSize, // Anchor at top of puck
-  };
+  markersLevel = Math.floor(zoom);
+  const looks = getLooks(
+    markers.map((marker) => marker.place),
+    markersLevel
+  );
+  markers.forEach((marker, index) => {
+    const look = looks[index];
+    if (look && look.icon !== marker.getIcon()) {
+      marker.setOptions(look);
+    }
+  });
 }
 
 /**
@@ -718,29 +629,38 @@ function renderMarkers(filteredRinks: readonly FilteredRink[]): void {
     }
   }
 
-  // Create one marker per location
-  for (const [locationKey, rinksAtLocation] of locationGroups) {
+  const locations = Array.from(locationGroups).flatMap(([locationKey, rinksAtLocation]) => {
     const firstRink = rinksAtLocation[0];
     if (!firstRink || firstRink.lat === undefined || firstRink.lng === undefined) {
-      continue;
+      return [];
     }
+    const place: RinkPlace = {
+      position: { lat: firstRink.lat, lng: firstRink.lng },
+      isOpen: rinksAtLocation.some((r) => r.isOpen),
+    };
+    return [{ locationKey, rinksAtLocation, firstRink, place }];
+  });
+  // These are in the list's order, so its first rinks are the first to get a word next to their dot
+  markersLevel = Math.floor(zoom);
+  const looks = getLooks(
+    locations.map(({ place }) => place),
+    markersLevel
+  );
 
-    // Green if any rink is open, red if all are closed
-    const isOpen = rinksAtLocation.some((r) => r.isOpen);
-
+  // Create one marker per location
+  for (const [index, { locationKey, rinksAtLocation, firstRink, place }] of locations.entries()) {
     // Create title with all rink names
     const title =
       rinksAtLocation.length > 1
         ? `${rinksAtLocation.length} rinks: ${rinksAtLocation.map((r) => r.name).join(", ")}`
         : firstRink.name;
 
-    const position = { lat: firstRink.lat, lng: firstRink.lng };
     const marker = new google.maps.Marker({
-      position,
+      ...looks[index],
+      position: place.position,
       map,
       title,
-      icon: getPuckIcon(zoom, isOpen),
-      zIndex: isOpen ? 2 : 1, // Open rinks on top
+      zIndex: place.isOpen ? 2 : 1, // Open rinks on top
       optimized: true, // Use optimized rendering for better performance
     }) as MarkerWithData;
 
@@ -748,14 +668,13 @@ function renderMarkers(filteredRinks: readonly FilteredRink[]): void {
     marker.rinkData = rinksAtLocation;
     marker.filteredRinkData = rinksAtLocation; // All rinks in marker are already filtered
     marker.locationKey = locationKey;
-    marker.isOpen = isOpen;
+    marker.place = place;
 
     // Fly to the location, then open its info window
-    marker.addListener("click", () => focusLocation(locationKey, position));
+    marker.addListener("click", () => focusLocation(locationKey, place.position));
 
     markers.push(marker);
   }
-  markerIconsLevel = Math.floor(zoom);
 }
 
 /**
@@ -1119,7 +1038,8 @@ function updateMaintenanceMenus(): void {
 }
 
 /**
- * Updates the line above each list: "222 rinks · 3 open", or "3 of 222 rinks" when filtered.
+ * Updates the line above each list: "3 open, 219 closed" with the map's dots, which explains them on
+ * mobile, or "3 of 222 rinks" when filtered.
  */
 function updateResultsSummaries(filteredRinks: readonly FilteredRink[]): void {
   const t = getT();
@@ -1128,11 +1048,12 @@ function updateResultsSummaries(filteredRinks: readonly FilteredRink[]): void {
   let html: string;
   if (shown === total) {
     const openCount = rinks.filter((rink) => rink.isOpen).length;
-    const openText = (openCount === 1 ? t.openCountOne : t.openCountOther).replace(
-      "{n}",
-      String(openCount)
-    );
-    html = `${t.rinksCount.replace("{n}", `<strong>${total}</strong>`)} · <span class="open-count">${openText}</span>`;
+    const closedCount = total - openCount;
+    const plurals = new Intl.PluralRules(t.locale); // Zero is singular in French
+    const openText = plurals.select(openCount) === "one" ? t.openCountOne : t.openCountOther;
+    const closedText =
+      plurals.select(closedCount) === "one" ? t.closedCountOne : t.closedCountOther;
+    html = `<span class="status-counts"><span class="rink-status open"><span class="status-dot" aria-hidden="true"></span>${openText.replace("{n}", String(openCount))}</span> <span class="rink-status"><span class="status-dot closed" aria-hidden="true"></span>${closedText.replace("{n}", String(closedCount))}</span></span>`;
   } else {
     html = t.shownOfTotal
       .replace("{shown}", `<strong>${shown}</strong>`)

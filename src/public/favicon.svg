@@ -9,7 +9,7 @@
     </filter>
   </defs>
 
-  <!-- Soft green glow behind the puck, like an open rink's marker on the map -->
+  <!-- Soft green glow behind the puck -->
   <g filter="url(#glow)" fill="#2ecc71" opacity="0.6">
     <ellipse cx="32" cy="24" rx="27.5" ry="12.5" />
     <rect x="4.5" y="24" width="55" height="16" />

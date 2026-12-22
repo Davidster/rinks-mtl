@@ -12,12 +12,13 @@ export interface ClientTranslations {
   readonly updated: string;
   readonly directions: string;
   readonly cityPage: string;
-  /** {n} is the number of rinks */
-  readonly rinksCount: string;
   /** {shown} rinks match the filters out of {total} */
   readonly shownOfTotal: string;
+  /** {n} is the number of rinks */
   readonly openCountOne: string;
   readonly openCountOther: string;
+  readonly closedCountOne: string;
+  readonly closedCountOther: string;
   /** Shown when a search only finds rinks that the filters hide */
   readonly noMatchesWithFilters: string;
   /** Buttons that turn the filters off; {n} is the number of rinks they hide */
@@ -32,17 +33,18 @@ export interface ClientTranslations {
 const translations: Record<Language, ClientTranslations> = {
   fr: {
     locale: "fr-CA",
-    statusOpen: "Ouvert",
-    statusClosed: "Fermé",
+    statusOpen: "Ouverte",
+    statusClosed: "Fermée",
     today: "aujourd'hui",
     yesterday: "hier",
     updated: "Mis à jour",
     directions: "Itinéraire",
     cityPage: "Page de la Ville",
-    rinksCount: "{n} patinoires",
     shownOfTotal: "{shown} sur {total} patinoires",
     openCountOne: "{n} ouverte",
     openCountOther: "{n} ouvertes",
+    closedCountOne: "{n} fermée",
+    closedCountOther: "{n} fermées",
     noMatchesWithFilters: "Aucun résultat avec vos filtres.",
     showHiddenOne: "Afficher {n} patinoire masquée",
     showHiddenOther: "Afficher {n} patinoires masquées",
@@ -61,10 +63,11 @@ const translations: Record<Language, ClientTranslations> = {
     updated: "Updated",
     directions: "Directions",
     cityPage: "City page",
-    rinksCount: "{n} rinks",
     shownOfTotal: "{shown} of {total} rinks",
     openCountOne: "{n} open",
     openCountOther: "{n} open",
+    closedCountOne: "{n} closed",
+    closedCountOther: "{n} closed",
     noMatchesWithFilters: "No matches with your filters on.",
     showHiddenOne: "Show {n} hidden rink",
     showHiddenOther: "Show {n} hidden rinks",
