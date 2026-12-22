@@ -1,8 +1,8 @@
 import "dotenv/config";
 import http from "http";
 import url from "url";
-import { readFileSync, existsSync } from "fs";
-import { join, extname } from "path";
+import { readFileSync, existsSync, statSync } from "fs";
+import { join, extname, sep } from "path";
 import { fileURLToPath } from "url";
 import { dirname } from "path";
 // import open from "open"; // Commented out - uncomment if needed for auto-opening browser
@@ -13,6 +13,9 @@ import { isValidLanguage } from "./pages/translations.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+
+/** The only folder whose files anyone can download */
+const PUBLIC_FOLDER = join(__dirname, "..", "dist", "public");
 
 /**
  * Extracts the client IP address from the request.
@@ -136,8 +139,12 @@ Sitemap: ${env.SITE_URL}/sitemap.xml
     // Static file serving for /public/ paths
     if (pathname?.startsWith("/public/")) {
       try {
-        const filePath = join(__dirname, "..", "dist", pathname);
-        if (!existsSync(filePath)) {
+        // The path can contain "..", so make sure that it doesn't lead out of the public folder
+        const filePath = join(PUBLIC_FOLDER, pathname.slice("/public/".length));
+        if (
+          !filePath.startsWith(PUBLIC_FOLDER + sep) ||
+          !statSync(filePath, { throwIfNoEntry: false })?.isFile()
+        ) {
           res.writeHead(404).end("Not Found");
           return;
         }
