@@ -5,9 +5,10 @@
 
 import { getLatStretch, PIXELS_PER_DEGREE, shiftByPixels } from "./mapGeometry.js";
 
-// A less accurate position (e.g. guessed from an IP address) could be in the wrong neighborhood
-const MAX_ACCURACY_METERS = 1000;
-const TIMEOUT_MS = 30_000; // Computers without GPS can take a while
+// Phones that only share an approximate location are off by a few kilometers, which still shows the
+// right part of the city. Anything vaguer (e.g. guessed from an IP address) could be anywhere.
+const MAX_ACCURACY_METERS = 5000;
+const TIMEOUT_MS = 15_000; // For each of the two attempts
 const MAX_AGE_MS = 5 * 60 * 1000;
 
 const DOT_ICON_SIZE = 24;
@@ -26,12 +27,21 @@ export function canRequestUserLocation(): boolean {
  * Asks the browser for the visitor's location, which makes it ask them for permission the first
  * time.
  */
-export function requestUserLocation(): Promise<google.maps.LatLngLiteral | LocationFailure> {
+export async function requestUserLocation(): Promise<google.maps.LatLngLiteral | LocationFailure> {
+  if (!canRequestUserLocation()) {
+    return "unavailable";
+  }
+  const location = await getPosition({ enableHighAccuracy: true, maximumAge: MAX_AGE_MS });
+  // GPS may not work indoors, where Wi-Fi and cell towers can still give a location
+  return location === "unavailable"
+    ? getPosition({ enableHighAccuracy: false, maximumAge: 0 })
+    : location;
+}
+
+function getPosition(
+  options: PositionOptions
+): Promise<google.maps.LatLngLiteral | LocationFailure> {
   return new Promise((resolve) => {
-    if (!canRequestUserLocation()) {
-      resolve("unavailable");
-      return;
-    }
     navigator.geolocation.getCurrentPosition(
       ({ coords }) =>
         resolve(
@@ -40,7 +50,7 @@ export function requestUserLocation(): Promise<google.maps.LatLngLiteral | Locat
             : "unavailable"
         ),
       (error) => resolve(error.code === error.PERMISSION_DENIED ? "denied" : "unavailable"),
-      { timeout: TIMEOUT_MS, maximumAge: MAX_AGE_MS }
+      { ...options, timeout: TIMEOUT_MS }
     );
   });
 }
