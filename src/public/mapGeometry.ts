@@ -21,6 +21,19 @@ export function toPixels(
   return { x: lng * pixelsPerDegree, y: -mercatorLat * pixelsPerDegree };
 }
 
+/** The opposite of toPixels */
+export function fromPixels(
+  { x, y }: { readonly x: number; readonly y: number },
+  zoom: number
+): google.maps.LatLngLiteral {
+  const pixelsPerDegree = PIXELS_PER_DEGREE * 2 ** zoom;
+  const mercatorLat = ((-y / pixelsPerDegree) * Math.PI) / 180;
+  return {
+    lat: (Math.atan(Math.exp(mercatorLat)) * 360) / Math.PI - 90,
+    lng: x / pixelsPerDegree,
+  };
+}
+
 /**
  * Gets the position a few pixels to the right of (x) and below (y) another one at a zoom level.
  */

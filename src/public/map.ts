@@ -2,7 +2,8 @@ import Fuse from "fuse.js";
 import { getClientTranslations, getCurrentLanguage } from "./translations.js";
 import { flyTo } from "./flyTo.js";
 import { shiftByPixels } from "./mapGeometry.js";
-import { getMarkerLooks, type MarkerLook, type RinkPlace } from "./rinkMarkers.js";
+import { createDotLayer, type DotLayer, type DotPlace } from "./dotLayer.js";
+import { getDotRadius } from "./rinkMarkers.js";
 import { makeSheetDraggable } from "./sheetDrag.js";
 import {
   canRequestUserLocation,
@@ -34,11 +35,10 @@ interface RinksResponse {
   };
 }
 
-interface MarkerWithData extends google.maps.Marker {
-  rinkData: Rink[];
-  filteredRinkData: Rink[]; // Rinks that match current filters
-  locationKey: string;
-  place: RinkPlace;
+/** A place on the map with the rinks there that match the filters */
+interface RinkLocation extends DotPlace {
+  readonly key: string; // From getLocationKey
+  readonly rinks: readonly Rink[];
 }
 
 // Vector maps can't be styled in code. The "rinks-light" style linked to this map ID in the Google
@@ -60,7 +60,9 @@ const NEARBY_LOCATION_COUNT = 3;
 const MIN_NEARBY_ZOOM = 12;
 const MAX_NEARBY_ZOOM = 15;
 
-let markers: MarkerWithData[] = [];
+// The locations of the rinks that match the filters
+let locations: readonly RinkLocation[] = [];
+let dotLayer: DotLayer<RinkLocation> | null = null;
 let infoWindows: google.maps.InfoWindow[] = [];
 let map: google.maps.Map | null = null;
 let cancelFlight: (() => void) | null = null;
@@ -123,7 +125,12 @@ function initMap(): void {
       renderingType: "VECTOR",
       mapId: MAP_ID,
     });
-    map.addListener("zoom_changed", updateMarkerLooks);
+    const t = getT();
+    const words = { open: t.statusOpen, closed: t.statusClosed };
+    // Fly to the location, then open its info window
+    dotLayer = createDotLayer(map, words, ({ key, position }) =>
+      focusLocation(key, position, { shouldFocus: false })
+    );
     for (const eventName of ["pointerdown", "wheel", "keydown"]) {
       map.getDiv().addEventListener(eventName, () => (isMapInUse = true), {
         capture: true,
@@ -133,7 +140,7 @@ function initMap(): void {
     }
   }
 
-  // Render everything (filters rinks and creates markers)
+  // Render everything (filters rinks and shows their dots)
   render();
 }
 
@@ -169,8 +176,8 @@ function flyToNeighborhood(position: google.maps.LatLngLiteral): void {
     return;
   }
   // Only count the rinks that match the filters, which can come from the URL
-  const closest = markers
-    .flatMap((marker) => marker.getPosition()?.toJSON() ?? [])
+  const closest = locations
+    .map((location) => location.position)
     .sort((a, b) => distanceKm(position, a) - distanceKm(position, b))
     .slice(0, NEARBY_LOCATION_COUNT);
   const { center, zoom } = getViewAroundUser(map, position, closest, {
@@ -431,38 +438,6 @@ function createInfoWindowContent(rinks: readonly Rink[]): InfoWindowParts {
   return { header, content };
 }
 
-// Zoom level the markers were last drawn for, rounded down
-let markersLevel: number | null = null;
-
-/**
- * Gets how to draw locations at a whole zoom level, in the page's language.
- */
-function getLooks(places: readonly RinkPlace[], level: number): readonly MarkerLook[] {
-  const t = getT();
-  return getMarkerLooks(places, level, { open: t.statusOpen, closed: t.statusClosed });
-}
-
-/**
- * Redraws the markers when the zoom level changes, since that changes which words have room.
- */
-function updateMarkerLooks(): void {
-  const zoom = map?.getZoom();
-  if (zoom === undefined || Math.floor(zoom) === markersLevel) {
-    return;
-  }
-  markersLevel = Math.floor(zoom);
-  const looks = getLooks(
-    markers.map((marker) => marker.place),
-    markersLevel
-  );
-  markers.forEach((marker, index) => {
-    const look = looks[index];
-    if (look && look.icon !== marker.getIcon()) {
-      marker.setOptions(look);
-    }
-  });
-}
-
 /**
  * Moves the map if needed so that a popup is on screen, below the mobile search bar and chips.
  * @param header - The popup's header, from createInfoWindowContent
@@ -479,16 +454,20 @@ function panToPopup(header: HTMLElement): void {
 }
 
 /**
- * Opens the info window for a marker, closing any that are already open.
+ * Opens the info window for a location, closing any that are already open.
+ * @param shouldFocus - Whether to move the keyboard's place to it
  */
-function openInfoWindow(marker: MarkerWithData): void {
+function openInfoWindow(location: RinkLocation, shouldFocus: boolean): void {
   infoWindows.forEach((iw) => iw.close());
 
-  const { header, content } = createInfoWindowContent(marker.filteredRinkData);
+  const { header, content } = createInfoWindowContent(location.rinks);
   const isMobile = MOBILE_QUERY.matches;
+  const dotRadius = getDotRadius(RINK_FOCUS_ZOOM, location.isOpen);
   const infoWindow = new google.maps.InfoWindow({
     headerContent: header,
     content,
+    position: location.position,
+    pixelOffset: new google.maps.Size(0, -dotRadius), // Points to the top of the dot
     maxWidth: 320,
     disableAutoPan: isMobile, // Google would pan it to the top of the map, under our search bar
   });
@@ -498,12 +477,12 @@ function openInfoWindow(marker: MarkerWithData): void {
       window.requestAnimationFrame(() => panToPopup(header))
     );
   }
-  infoWindow.open(map, marker);
+  infoWindow.open({ map, shouldFocus });
 
   // Store reference to close later
   infoWindows = [infoWindow];
-  shownLocationKey = marker.locationKey;
-  setSelectedLocation(marker.locationKey);
+  shownLocationKey = location.key;
+  setSelectedLocation(location.key);
 }
 
 /**
@@ -512,15 +491,21 @@ function openInfoWindow(marker: MarkerWithData): void {
 function focusRink(rink: Rink): void {
   const locationKey = getLocationKey(rink);
   if (locationKey !== null && rink.lat !== undefined && rink.lng !== undefined) {
-    focusLocation(locationKey, { lat: rink.lat, lng: rink.lng });
+    focusLocation(locationKey, { lat: rink.lat, lng: rink.lng }, { shouldFocus: true });
   }
 }
 
 /**
  * Flies the map to a location and opens its info window, whether it was clicked in the list or
  * on the map.
+ * @param shouldFocus - Whether to move the keyboard's place to the info window. Dots can't be clicked
+ *   with the keyboard, and the browser would draw an outline around the info window.
  */
-function focusLocation(locationKey: string, position: google.maps.LatLngLiteral): void {
+function focusLocation(
+  locationKey: string,
+  position: google.maps.LatLngLiteral,
+  { shouldFocus }: { readonly shouldFocus: boolean }
+): void {
   if (!map) {
     return;
   }
@@ -528,10 +513,10 @@ function focusLocation(locationKey: string, position: google.maps.LatLngLiteral)
   isMapInUse = true;
   const currentZoom = map.getZoom() ?? 0;
   const openRinkInfoWindow = (): void => {
-    // Look the marker up now, since filtering recreates all markers
-    const marker = markers.find((m) => m.locationKey === locationKey);
-    if (marker) {
-      openInfoWindow(marker);
+    // Look the location up now, since filtering changes which rinks it has
+    const location = locations.find(({ key }) => key === locationKey);
+    if (location) {
+      openInfoWindow(location, shouldFocus);
     }
   };
 
@@ -593,33 +578,22 @@ function handleRinksListClick(event: Event): void {
 }
 
 /**
- * Renders markers from filtered rinks, grouping by location.
+ * Shows the locations of filtered rinks on the map, each as one dot.
  */
-function renderMarkers(filteredRinks: readonly FilteredRink[]): void {
-  if (!map) {
+function renderDots(filteredRinks: readonly FilteredRink[]): void {
+  if (!dotLayer) {
     return;
   }
 
-  // Clear existing markers
-  markers.forEach((marker) => marker.setMap(null));
-  markers = [];
+  // The popup's rinks may be filtered out now
+  infoWindows.forEach((iw) => iw.close());
   infoWindows = [];
-  const zoom = map.getZoom() ?? 0;
 
-  // Filter out rinks without coordinates
-  const geocodedFilteredRinks = filteredRinks.filter(
-    ({ rink }) => rink.lat !== undefined && rink.lng !== undefined
-  );
-
-  if (geocodedFilteredRinks.length === 0) {
-    return;
-  }
-
-  // Group filtered rinks by location (lat, lng)
+  // Group filtered rinks by location (lat, lng), without those that have no coordinates
   const locationGroups = new Map<string, Rink[]>();
-  for (const { rink } of geocodedFilteredRinks) {
-    if (rink.lat !== undefined && rink.lng !== undefined) {
-      const locationKey = `${rink.lat.toFixed(6)},${rink.lng.toFixed(6)}`;
+  for (const { rink } of filteredRinks) {
+    const locationKey = getLocationKey(rink);
+    if (locationKey !== null) {
       const existing = locationGroups.get(locationKey);
       if (existing) {
         existing.push(rink);
@@ -629,52 +603,26 @@ function renderMarkers(filteredRinks: readonly FilteredRink[]): void {
     }
   }
 
-  const locations = Array.from(locationGroups).flatMap(([locationKey, rinksAtLocation]) => {
+  locations = Array.from(locationGroups).flatMap(([locationKey, rinksAtLocation]) => {
     const firstRink = rinksAtLocation[0];
     if (!firstRink || firstRink.lat === undefined || firstRink.lng === undefined) {
       return [];
     }
-    const place: RinkPlace = {
-      position: { lat: firstRink.lat, lng: firstRink.lng },
-      isOpen: rinksAtLocation.some((r) => r.isOpen),
-    };
-    return [{ locationKey, rinksAtLocation, firstRink, place }];
+    return [
+      {
+        key: locationKey,
+        rinks: rinksAtLocation,
+        position: { lat: firstRink.lat, lng: firstRink.lng },
+        isOpen: rinksAtLocation.some((r) => r.isOpen),
+        title:
+          rinksAtLocation.length > 1
+            ? `${rinksAtLocation.length} rinks: ${rinksAtLocation.map((r) => r.name).join(", ")}`
+            : firstRink.name,
+      },
+    ];
   });
   // These are in the list's order, so its first rinks are the first to get a word next to their dot
-  markersLevel = Math.floor(zoom);
-  const looks = getLooks(
-    locations.map(({ place }) => place),
-    markersLevel
-  );
-
-  // Create one marker per location
-  for (const [index, { locationKey, rinksAtLocation, firstRink, place }] of locations.entries()) {
-    // Create title with all rink names
-    const title =
-      rinksAtLocation.length > 1
-        ? `${rinksAtLocation.length} rinks: ${rinksAtLocation.map((r) => r.name).join(", ")}`
-        : firstRink.name;
-
-    const marker = new google.maps.Marker({
-      ...looks[index],
-      position: place.position,
-      map,
-      title,
-      zIndex: place.isOpen ? 2 : 1, // Open rinks on top
-      optimized: true, // Use optimized rendering for better performance
-    }) as MarkerWithData;
-
-    // Store all rinks at this location
-    marker.rinkData = rinksAtLocation;
-    marker.filteredRinkData = rinksAtLocation; // All rinks in marker are already filtered
-    marker.locationKey = locationKey;
-    marker.place = place;
-
-    // Fly to the location, then open its info window
-    marker.addListener("click", () => focusLocation(locationKey, place.position));
-
-    markers.push(marker);
-  }
+  dotLayer.setPlaces(locations);
 }
 
 /**
@@ -1065,7 +1013,7 @@ function updateResultsSummaries(filteredRinks: readonly FilteredRink[]): void {
 }
 
 /**
- * Renders the entire page: filters rinks and updates both list and markers.
+ * Renders the entire page: filters rinks and updates both the list and the map's dots.
  */
 function render(): void {
   const filterState = getFilterState();
@@ -1137,9 +1085,9 @@ function render(): void {
 
   updateResultsSummaries(filteredRinks);
 
-  // Step 4: Render markers (only if map is ready)
+  // Step 4: Render dots (only if map is ready)
   if (map) {
-    renderMarkers(filteredRinks);
+    renderDots(filteredRinks);
   }
 }
 
@@ -1624,7 +1572,7 @@ async function init(): Promise<void> {
     });
 
     // Initialize map when Google Maps is ready
-    // Filters will be applied automatically after markers are created
+    // Filters are applied to the dots right away
     const startMap = (): void => {
       initMap();
       void initialLocation.then(showNeighborhood);

@@ -173,7 +173,7 @@ export function homePage(lang: Language = "fr"): string {
     ${JSON.stringify(structuredData, null, 2)}
   </script>
   
-  <script src="https://maps.googleapis.com/maps/api/js?key=${env.GOOGLE_MAPS_FRONTEND_API_KEY}"></script>
+  <script src="https://maps.googleapis.com/maps/api/js?key=${env.GOOGLE_MAPS_FRONTEND_API_KEY}&amp;v=quarterly"></script>
   <script type="importmap">
     {
       "imports": {

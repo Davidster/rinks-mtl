@@ -1,0 +1,357 @@
+/**
+ * Shows the rinks' dots on the map and handles clicks on them. Google's markers are page elements
+ * that it moves one by one on every frame, which made phones choppy with 145 of them, so the dots are
+ * drawn on a canvas over the map instead. Google's markers are only the fallback, for devices that
+ * can't show the vector map. Everything but the drawing is the same for both.
+ */
+
+import { fromPixels, toPixels } from "./mapGeometry.js";
+import {
+  getDistanceToLook,
+  getMarkerLooks,
+  type MarkerIcon,
+  type MarkerLook,
+  type RinkPlace,
+  type StatusWords,
+} from "./rinkMarkers.js";
+
+/** A place that can be clicked */
+export interface DotPlace extends RinkPlace {
+  /** Shown when hovering the dot */
+  readonly title: string;
+}
+
+export interface DotLayer<Place extends DotPlace> {
+  /**
+   * Replaces the places on the map.
+   * @param places - The most important ones first, since they get to place their word first
+   */
+  setPlaces(places: readonly Place[]): void;
+}
+
+/** What to draw */
+interface Dots {
+  readonly places: readonly RinkPlace[];
+  /** Gets how each place looks at a whole zoom level */
+  getLooks(level: number): readonly MarkerLook[];
+}
+
+/** A way of drawing the dots */
+interface DotDrawer {
+  show(dots: Dots): void;
+  remove(): void;
+}
+
+// How far from a dot or its word a click still counts, in pixels
+const TOUCH_REACH = 12;
+const MOUSE_REACH = 2;
+
+/**
+ * Adds a layer for dots to a map, without any yet.
+ */
+export function createDotLayer<Place extends DotPlace>(
+  map: google.maps.Map,
+  words: StatusWords,
+  onClick: (place: Place) => void
+): DotLayer<Place> {
+  let places: readonly Place[] = [];
+  let dots = getDots(places, words);
+  let drawer: DotDrawer | null = null;
+
+  const setDrawer = (newDrawer: DotDrawer): void => {
+    drawer?.remove();
+    drawer = newDrawer;
+    drawer.show(dots);
+  };
+  const chooseDrawer = (): void => {
+    // Until the map has started, it isn't known whether the device can show a vector map
+    const type = map.getRenderingType();
+    if (type === "VECTOR") {
+      setDrawer(createCanvasDrawer(map, () => setDrawer(createMarkerDrawer(map))));
+    } else if (type === "RASTER") {
+      setDrawer(createMarkerDrawer(map));
+    }
+  };
+  map.addListener("renderingtype_changed", chooseDrawer);
+  chooseDrawer();
+
+  const findPlace = (position: google.maps.LatLng | null): Place | null => {
+    const zoom = map.getZoom();
+    if (!position || zoom === undefined) {
+      return null;
+    }
+    const reach = window.matchMedia("(pointer: coarse)").matches ? TOUCH_REACH : MOUSE_REACH;
+    const looks = dots.getLooks(getLevel(zoom));
+    const clicked = toPixels(position.toJSON(), zoom);
+    let closest: { place: Place; distance: number } | null = null;
+    for (const [index, place] of places.entries()) {
+      const look = looks[index];
+      if (!look) {
+        continue;
+      }
+      const { x, y } = toPixels(place.position, zoom);
+      const distance = getDistanceToLook(look, { x: clicked.x - x, y: clicked.y - y });
+      // Where dots overlap, the one on top wins: open rinks, then later ones
+      const isCloser =
+        !closest ||
+        distance < closest.distance ||
+        (distance === closest.distance && (place.isOpen || !closest.place.isOpen));
+      if (distance <= reach && isCloser) {
+        closest = { place, distance };
+      }
+    }
+    return closest?.place ?? null;
+  };
+
+  map.addListener("click", (event: google.maps.MapMouseEvent) => {
+    const place = findPlace(event.latLng);
+    if (place) {
+      event.stop(); // Google would also open its own popup if there is a park under the dot
+      onClick(place);
+    }
+  });
+
+  let hoveredPlace: Place | null = null;
+  const setHoveredPlace = (place: Place | null): void => {
+    if (place !== hoveredPlace) {
+      hoveredPlace = place;
+      map.setOptions({ draggableCursor: place ? "pointer" : null });
+      map.getDiv().title = place?.title ?? "";
+    }
+  };
+  if (window.matchMedia("(hover: hover)").matches) {
+    map.addListener("mousemove", (event: google.maps.MapMouseEvent) =>
+      setHoveredPlace(findPlace(event.latLng))
+    );
+    map.addListener("mouseout", () => setHoveredPlace(null));
+  }
+
+  return {
+    setPlaces: (newPlaces) => {
+      places = newPlaces;
+      dots = getDots(places, words);
+      setHoveredPlace(null);
+      drawer?.show(dots);
+    },
+  };
+}
+
+function getLevel(zoom: number): number {
+  return Math.floor(zoom + 1e-6); // Flying to zoom 15 can end at 14.9999999
+}
+
+function getDots(places: readonly RinkPlace[], words: StatusWords): Dots {
+  const looksByLevel = new Map<number, readonly MarkerLook[]>();
+  return {
+    places,
+    getLooks: (level) => {
+      let looks = looksByLevel.get(level);
+      if (!looks) {
+        looks = getMarkerLooks(places, level, words);
+        looksByLevel.set(level, looks);
+      }
+      return looks;
+    },
+  };
+}
+
+/** Where the map draws a place: x and y go from -w to w across the screen */
+interface ProjectedPoint {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+}
+
+// Any place can be the origin. The other two are 100 pixels to the right of it and below it at this
+// zoom level. The map is flat, so where it draws these three is enough to know where any place goes.
+const UNIT_ZOOM = 10;
+const ORIGIN = { lat: 45.5, lng: -73.6 };
+const ORIGIN_PIXELS = toPixels(ORIGIN, UNIT_ZOOM);
+const REFERENCES = {
+  origin: { ...ORIGIN, altitude: 0 },
+  right: {
+    ...fromPixels({ x: ORIGIN_PIXELS.x + 100, y: ORIGIN_PIXELS.y }, UNIT_ZOOM),
+    altitude: 0,
+  },
+  below: {
+    ...fromPixels({ x: ORIGIN_PIXELS.x, y: ORIGIN_PIXELS.y + 100 }, UNIT_ZOOM),
+    altitude: 0,
+  },
+};
+
+/**
+ * Draws dots on a canvas right above the vector map's own.
+ * @param onUnavailable - Called if the canvas can't be added to the map
+ */
+function createCanvasDrawer(map: google.maps.Map, onUnavailable: () => void): DotDrawer {
+  const canvas = document.createElement("canvas");
+  canvas.className = "dot-canvas";
+  canvas.style.cssText = "position: absolute; left: 0; top: 0; pointer-events: none";
+  const context = canvas.getContext("2d");
+
+  // Drawing an SVG is slow, so each different icon is drawn once and then copied
+  const pictures = new Map<string, HTMLCanvasElement>();
+  let dots: Dots | null = null;
+  let level: number | null = null;
+  // Positions are relative to the origin, in hundreds of pixels
+  let drawing: readonly { readonly x: number; readonly y: number; readonly icon: MarkerIcon }[] =
+    [];
+
+  const updateDrawing = async (): Promise<void> => {
+    if (!dots || level === null) {
+      return;
+    }
+    const newDots = dots;
+    const newLevel = level;
+    const looks = newDots.getLooks(newLevel);
+    const icons = new Map(looks.map(({ icon }) => [icon.url, icon]));
+    await Promise.all(
+      Array.from(icons.values(), async (icon) => {
+        if (!pictures.has(icon.url)) {
+          pictures.set(icon.url, await drawPicture(icon));
+        }
+      })
+    );
+    // The old dots stay until the new pictures are ready, so that they don't blink
+    if (dots !== newDots || level !== newLevel) {
+      return;
+    }
+    drawing = newDots.places
+      .flatMap(({ position, isOpen }, index) => {
+        const { x, y } = toPixels(position, UNIT_ZOOM);
+        const icon = looks[index]?.icon;
+        return icon
+          ? [{ x: (x - ORIGIN_PIXELS.x) / 100, y: (y - ORIGIN_PIXELS.y) / 100, icon, isOpen }]
+          : [];
+      })
+      .sort((a, b) => Number(a.isOpen) - Number(b.isOpen)); // Open rinks on top
+    overlay.requestRedraw();
+  };
+
+  // The dots aren't drawn in the map's own graphics, where Google's labels would cover them. This is
+  // only used to draw at the same time as the map, with the same camera. What the map object says
+  // about its center and zoom is late while zooming fast, which made the dots drift.
+  const overlay = new google.maps.WebGLOverlayView();
+  overlay.onAdd = () => undefined;
+  overlay.onRemove = () => canvas.remove();
+  overlay.onContextLost = () => canvas.remove();
+  overlay.onContextRestored = ({ gl }) => {
+    // Google doesn't document where its canvas is, so be ready for that to change
+    if (context && "after" in gl.canvas && map.getDiv().contains(gl.canvas)) {
+      gl.canvas.after(canvas);
+    } else {
+      console.warn("Can't draw dots over the map, so using Google's markers");
+      setTimeout(onUnavailable);
+    }
+  };
+  overlay.onDraw = ({ transformer }) => {
+    if (!context) {
+      return;
+    }
+    const newLevel = getLevel(transformer.getCameraParams().zoom);
+    if (newLevel !== level) {
+      level = newLevel;
+      void updateDrawing();
+    }
+
+    const { clientWidth, clientHeight } = map.getDiv();
+    const ratio = window.devicePixelRatio;
+    const width = Math.round(clientWidth * ratio);
+    const height = Math.round(clientHeight * ratio);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+      canvas.style.width = `${clientWidth}px`;
+      canvas.style.height = `${clientHeight}px`;
+    }
+    context.clearRect(0, 0, width, height);
+
+    const project = (place: google.maps.LatLngAltitudeLiteral): ProjectedPoint => {
+      const matrix = transformer.fromLatLngAltitude(place);
+      return { x: matrix[12] ?? 0, y: matrix[13] ?? 0, w: matrix[15] ?? 0 };
+    };
+    const origin = project(REFERENCES.origin);
+    const right = project(REFERENCES.right);
+    const below = project(REFERENCES.below);
+    for (const { x, y, icon } of drawing) {
+      const get = (axis: keyof ProjectedPoint): number =>
+        origin[axis] + x * (right[axis] - origin[axis]) + y * (below[axis] - origin[axis]);
+      const w = get("w");
+      const left = (get("x") / w / 2 + 0.5) * width - icon.anchor.x * ratio;
+      const top = (0.5 - get("y") / w / 2) * height - icon.anchor.y * ratio;
+      const picture = pictures.get(icon.url);
+      if (
+        picture &&
+        w > 0 && // Not behind the camera
+        left < width &&
+        top < height &&
+        left > -picture.width &&
+        top > -picture.height
+      ) {
+        context.drawImage(picture, Math.round(left), Math.round(top)); // Keeps words sharp
+      }
+    }
+  };
+  overlay.setMap(map);
+
+  return {
+    show: (newDots) => {
+      dots = newDots;
+      void updateDrawing();
+    },
+    remove: () => overlay.setMap(null),
+  };
+}
+
+async function drawPicture({ url, scaledSize }: MarkerIcon): Promise<HTMLCanvasElement> {
+  const image = document.createElement("img");
+  image.src = url;
+  await image.decode();
+  const picture = document.createElement("canvas");
+  picture.width = Math.round(scaledSize.width * window.devicePixelRatio);
+  picture.height = Math.round(scaledSize.height * window.devicePixelRatio);
+  picture.getContext("2d")?.drawImage(image, 0, 0, picture.width, picture.height);
+  return picture;
+}
+
+/**
+ * Draws dots with Google's markers. Clicks go through them to the map, like with the canvas.
+ */
+function createMarkerDrawer(map: google.maps.Map): DotDrawer {
+  let dots: Dots | null = null;
+  let markers: readonly google.maps.Marker[] = [];
+  let level: number | null = null;
+
+  const removeMarkers = (): void => markers.forEach((marker) => marker.setMap(null));
+  const zoomListener = map.addListener("zoom_changed", () => {
+    const newLevel = getLevel(map.getZoom() ?? 0);
+    if (dots && newLevel !== level) {
+      level = newLevel;
+      const looks = dots.getLooks(level);
+      markers.forEach((marker, index) => marker.setIcon(looks[index]?.icon));
+    }
+  });
+
+  return {
+    show: (newDots) => {
+      dots = newDots;
+      level = getLevel(map.getZoom() ?? 0);
+      const looks = dots.getLooks(level);
+      removeMarkers();
+      markers = dots.places.map(
+        ({ position, isOpen }, index) =>
+          new google.maps.Marker({
+            map,
+            position,
+            icon: looks[index]?.icon ?? null,
+            zIndex: isOpen ? 2 : 1, // Open rinks on top
+            clickable: false,
+          })
+      );
+    },
+    remove: () => {
+      zoomListener.remove();
+      removeMarkers();
+    },
+  };
+}

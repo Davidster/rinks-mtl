@@ -40,21 +40,28 @@ export interface StatusWords {
   readonly closed: string;
 }
 
-/** The marker options that depend on the zoom level and on the other places */
-export interface MarkerLook {
-  readonly icon: google.maps.Icon;
-  /** Where popups point to, from the place itself */
-  readonly anchorPoint: google.maps.Point;
-}
-
-type WordSide = "left" | "right" | null;
-
 interface Box {
   readonly left: number;
   readonly right: number;
   readonly top: number;
   readonly bottom: number;
 }
+
+export interface MarkerIcon extends google.maps.Icon {
+  readonly anchor: google.maps.Point;
+  readonly scaledSize: google.maps.Size;
+}
+
+/** How a place is drawn, which depends on the zoom level and on the other places */
+export interface MarkerLook {
+  readonly icon: MarkerIcon;
+  /** Radius of the dot, with its white outline */
+  readonly radius: number;
+  /** Where the word is from the place itself, if it has one */
+  readonly wordBox: Box | null;
+}
+
+type WordSide = "left" | "right" | null;
 
 /**
  * Gets how each place looks at a whole zoom level. This doesn't depend on which part of the map is
@@ -74,10 +81,29 @@ export function getMarkerLooks(
 }
 
 /**
+ * Gets how far a point is from a place's dot or word, in pixels: 0 if it's on one of them.
+ * @param point - Where it is from the place itself
+ */
+export function getDistanceToLook(
+  { radius, wordBox }: MarkerLook,
+  { x, y }: { readonly x: number; readonly y: number }
+): number {
+  const toDot = Math.max(0, Math.hypot(x, y) - radius);
+  if (!wordBox) {
+    return toDot;
+  }
+  const toWord = Math.hypot(
+    Math.max(wordBox.left - x, 0, x - wordBox.right),
+    Math.max(wordBox.top - y, 0, y - wordBox.bottom)
+  );
+  return Math.min(toDot, toWord);
+}
+
+/**
  * Gets the radius of a place's dot, with its white outline. Dots are smaller when zoomed out, so
  * that crowded areas stay readable, and closed ones are always smaller than open ones.
  */
-function getDotRadius(level: number, isOpen: boolean): number {
+export function getDotRadius(level: number, isOpen: boolean): number {
   if (level <= 11) {
     return isOpen ? 9 : 6;
   }
@@ -207,7 +233,13 @@ function getMarkerLook(level: number, isOpen: boolean, word: string, side: WordS
         scaledSize: new google.maps.Size(width, height),
         anchor: new google.maps.Point(x, y),
       },
-      anchorPoint: new google.maps.Point(0, -radius),
+      radius,
+      wordBox: side && {
+        left: side === "left" ? -wordSpace : radius,
+        right: side === "left" ? -radius : wordSpace,
+        top: -WORD_HEIGHT / 2,
+        bottom: WORD_HEIGHT / 2,
+      },
     };
     lookCache.set(key, look);
   }
