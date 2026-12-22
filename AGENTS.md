@@ -19,8 +19,35 @@ exact command prefixes, so keep every command simple:
   - Type-check (src and scripts, writes nothing): `npx tsc -p tsconfig.eslint.json`
   - Lint: `npm run lint`
   - Format: `npx prettier --write <files>`
-- Browser tests: keep one reusable puppeteer script outside the repo that takes
-  arguments, rather than writing a new one each time.
+  - Tests: `npm test`, `npm run test:browser` and `npm run test:perf`
+
+## Tests
+
+Pushing to master deploys to the live site, and nothing else runs the tests. So
+**before every push, run these, and only push if they all pass:** the type-check,
+the lint, `npm test` and `npm run test:browser`.
+
+- `npm test` (4 s): `tests/unit`, and `tests/page`, which runs the real page in a
+  simulated browser with a fake Google Maps. Also run it after every change.
+- `npm run test:browser` (6 s): `tests/browser`, which checks in Chrome and WebKit
+  that everything fits and can be seen. Google Maps is blocked.
+- `npm run test:perf` (30 s): `tests/perf`, which checks on the real Google Maps
+  that the dots work, that the map moves smoothly, and that the dots move with it.
+  **Ask the user before running it, and only do so after changing how the dots are
+  drawn.** Each run loads 5 maps with the site's own Google key, from the same
+  10,000 free ones per month that visitors use. Run it when the computer isn't busy.
+
+About them:
+
+- Always run these exact commands, without arguments, so that the user doesn't
+  have to approve anything. They print little when everything passes.
+- The last two use the dev server on port 8080.
+- No other test may contact Google, since the tests shouldn't cost money.
+- `npm test` has to stay this fast. Add tests there unless they need a real
+  browser: how something looks, touch gestures, or what Google does.
+- Tests use `tests/data`, which the city's pages were saved to on the date in
+  `savedOn.ts`. They never request anything from the city or Google.
+- When you fix a bug, first add a test that fails because of it.
 
 ## The map's dots: test both ways of drawing them
 
@@ -30,26 +57,12 @@ exact command prefixes, so keep every command simple:
 - **Fallback:** Google's own markers, for devices that only get Google's raster
   map, or if the canvas can't be added to the map.
 
-Almost nobody sees the fallback, so nobody will notice if it breaks. There are
-no automated tests. After changing `dotLayer.ts`, `rinkMarkers.ts`, or how
-`map.ts` handles dots and popups, check all three of these in a browser:
+Almost nobody sees the fallback, so nobody will notice if it breaks. The tests
+check it in both of those cases (`raster` and `no-canvas`), so after changing
+`dotLayer.ts`, `rinkMarkers.ts`, or how `map.ts` handles dots and popups, also ask
+to run `npm run test:perf`.
 
-1. The normal page.
-2. The raster map: have the test script wrap `google.maps.Map` so that it gets
-   `renderingType: "RASTER"`.
-3. The canvas failing: have the test script wrap
-   `google.maps.WebGLOverlayView` so that `onContextRestored` gets a `gl` whose
-   `canvas` is an empty object.
-
-In each one, check that:
-
-- all the dots show;
-- tapping a dot, its word, or just beside it opens the right popup;
-- tapping far from any dot opens nothing;
-- filtering removes dots and closes the popup.
-
-For the canvas, also check that dots stay on their spots during fast pinches,
-with the CPU slowed down too. They drifted when they were placed with
+The dots drifted during fast pinches when they were placed with
 `map.getCenter()` and `map.getZoom()`, which are late while zooming. Use the
 camera that `onDraw` gets.
 

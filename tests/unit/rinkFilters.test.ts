@@ -1,0 +1,255 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import savedRinks from "../data/rinks.json" with { type: "json" };
+import {
+  createSearchIndex,
+  filterRinks,
+  filtersFromQuery,
+  filtersToQuery,
+  getLocationKey,
+  groupByLocation,
+  simplifyForSearch,
+  type FilterState,
+  type Rink,
+} from "../../src/public/rinkFilters.js";
+import { SAVED_ON, setNow } from "./fakeCity.js";
+
+const RINKS: readonly Rink[] = savedRinks.fr;
+const INDEX = createSearchIndex(RINKS);
+
+const NO_FILTERS: FilterState = {
+  showOpenOnly: false,
+  showMultipleRinks: false,
+  selectedTypes: [],
+  searchTerm: "",
+  lastUpdatedFilter: "all",
+};
+
+function filter(filters: Partial<FilterState>, rinks = RINKS): readonly Rink[] {
+  const index = rinks === RINKS ? INDEX : createSearchIndex(rinks);
+  return filterRinks(rinks, { ...NO_FILTERS, ...filters }, index).map(({ rink }) => rink);
+}
+
+function makeRink(details: Partial<Rink>): Rink {
+  return {
+    type: "Patinoire avec bandes",
+    iceStatus: "Fermé",
+    lastUpdatedRaw: "",
+    lastUpdated: null,
+    isOpen: false,
+    name: "Parc Test",
+    hyperlink: "",
+    address: "1, rue Test",
+    ...details,
+  };
+}
+
+test("without filters, shows every rink: open ones first, then the latest updates", () => {
+  const shown = filter({});
+  assert.equal(shown.length, 226);
+  assert.equal(new Set(shown).size, 226);
+  const openCount = RINKS.filter((rink) => rink.isOpen).length;
+  assert.ok(shown.slice(0, openCount).every((rink) => rink.isOpen));
+  for (const group of [shown.slice(0, openCount), shown.slice(openCount)]) {
+    const dates = group.map((rink) => rink.lastUpdated ?? "");
+    assert.deepEqual(dates, [...dates].sort().reverse());
+  }
+});
+
+test("remembers where each rink is in the original list", () => {
+  for (const { rink, index } of filterRinks(RINKS, NO_FILTERS, INDEX)) {
+    assert.equal(RINKS[index], rink);
+  }
+});
+
+test("filters open rinks", () => {
+  const expected = RINKS.filter((rink) => rink.isOpen);
+  assert.deepEqual(new Set(filter({ showOpenOnly: true })), new Set(expected));
+});
+
+test("filters types, by the city's exact label", () => {
+  for (const type of new Set(RINKS.map((rink) => rink.type))) {
+    const expected = RINKS.filter((rink) => rink.type === type);
+    assert.deepEqual(new Set(filter({ selectedTypes: [type] })), new Set(expected), type);
+  }
+  const two = ["Anneau de glace", "Sentier glacé"];
+  const shown = filter({ selectedTypes: two });
+  assert.deepEqual(new Set(shown.map((rink) => rink.type)), new Set(two));
+  assert.equal(filter({ selectedTypes: ["Patinoire"] }).length, 0);
+});
+
+test("filters by when rinks were last updated", (t) => {
+  setNow(t, SAVED_ON);
+  const windows = { "4h": 4, "12h": 12, "24h": 24, "7d": 7 * 24 } as const;
+  let previousCount = 0;
+  for (const lastUpdatedFilter of ["4h", "12h", "24h", "7d"] as const) {
+    const oldest = SAVED_ON.getTime() - windows[lastUpdatedFilter] * 60 * 60 * 1000;
+    const expected = RINKS.filter((rink) => Date.parse(rink.lastUpdated ?? "") >= oldest);
+    assert.deepEqual(new Set(filter({ lastUpdatedFilter })), new Set(expected), lastUpdatedFilter);
+    assert.ok(expected.length >= previousCount);
+    previousCount = expected.length;
+  }
+  assert.ok(previousCount > 0 && previousCount < RINKS.length);
+
+  const exactly = makeRink({ lastUpdated: "2026-12-22T16:00:00.000Z" });
+  const justBefore = makeRink({ lastUpdated: "2026-12-22T15:59:59.999Z" });
+  assert.deepEqual(filter({ lastUpdatedFilter: "4h" }, [exactly, justBefore]), [exactly]);
+});
+
+test("filters places with several rinks, counting only those that match the other filters", () => {
+  const shown = filter({ showMultipleRinks: true });
+  assert.ok(shown.length > 0 && shown.length < RINKS.length);
+  for (const group of groupByLocation(shown).values()) {
+    assert.ok(group.length > 1);
+  }
+
+  const here = { lat: 45.5, lng: -73.6 };
+  const open = makeRink({ ...here, isOpen: true });
+  const closed = makeRink({ ...here });
+  const elsewhere = makeRink({ lat: 45.6, lng: -73.6, isOpen: true });
+  const nowhere = [makeRink({}), makeRink({})];
+  const rinks = [open, closed, elsewhere, ...nowhere];
+  assert.deepEqual(filter({ showMultipleRinks: true }, rinks), [open, closed]);
+  assert.deepEqual(filter({ showMultipleRinks: true, showOpenOnly: true }, rinks), []);
+});
+
+test("filters add up", (t) => {
+  setNow(t, SAVED_ON);
+  const types = ["Patinoire avec bandes"];
+  const both = filter({ selectedTypes: types, lastUpdatedFilter: "24h", searchTerm: "parc" });
+  const recent = new Set(filter({ lastUpdatedFilter: "24h" }));
+  const found = new Set(filter({ searchTerm: "parc" }));
+  const expected = filter({ selectedTypes: types }).filter((r) => recent.has(r) && found.has(r));
+  assert.ok(expected.length > 0);
+  assert.deepEqual(new Set(both), new Set(expected));
+});
+
+test("search ignores accents, capitals, hyphens and curly apostrophes", () => {
+  const names = (searchTerm: string) => new Set(filter({ searchTerm }).map((rink) => rink.name));
+  assert.ok(names("francois perrault").has("Parc François-Perrault"));
+  for (const [typed, written] of [
+    ["francois perrault", "François-Perrault"],
+    ["FRANÇOIS PERRAULT", "François-Perrault"],
+    ["carre d’hibernia", "Carré d'Hibernia"],
+    ["mont royal", "Mont-Royal"],
+  ] as const) {
+    assert.ok(names(written).size > 0, written);
+    assert.deepEqual(names(typed), names(written), typed);
+  }
+});
+
+test("search finds every rink by its whole name or address, and by its type", () => {
+  // Takes turns, and searches only once for what rinks share, since each search takes a few ms
+  const texts = RINKS.map((rink, index) => (index % 2 === 0 ? rink.name : rink.address));
+  for (const text of new Set([...texts, ...RINKS.map((rink) => rink.type)])) {
+    const found = new Set(filter({ searchTerm: text }));
+    const missing = RINKS.filter(
+      (rink) => [rink.name, rink.address, rink.type].includes(text) && !found.has(rink)
+    );
+    assert.deepEqual(missing, [], text);
+  }
+});
+
+test("search finds words in the middle and forgives a typo", () => {
+  assert.ok(filter({ searchTerm: "fontaine" }).some((rink) => /Fontaine/.test(rink.name)));
+  assert.ok(filter({ searchTerm: "maisonneuv" }).length > 0);
+  assert.ok(filter({ searchTerm: "maisoneuve" }).length > 0);
+  assert.deepEqual(filter({ searchTerm: "zzzzzz" }), []);
+});
+
+test("search shows equally good matches with the open rinks first", () => {
+  const closed = makeRink({ name: "Parc Jarry", lastUpdated: "2026-12-22T00:00:00.000Z" });
+  const open = makeRink({ name: "Parc Jarry", isOpen: true });
+  assert.deepEqual(filter({ searchTerm: "jarry" }, [closed, open]), [open, closed]);
+});
+
+test("search survives special characters", () => {
+  for (const searchTerm of [
+    "(",
+    "[a",
+    "\\",
+    "*",
+    "'",
+    '"',
+    "=x",
+    "!x",
+    "^x",
+    "🏒",
+    "  ",
+    "%",
+    "œ",
+  ]) {
+    assert.doesNotThrow(() => filter({ searchTerm }), searchTerm);
+  }
+});
+
+test("simplified text keeps every character in its place", () => {
+  assert.equal(simplifyForSearch("Parc François-Perrault"), "parc francois perrault");
+  assert.equal(simplifyForSearch("Parc Franc\u0327ois"), "parc francois", "Separate accent");
+  for (const { name, address, type } of RINKS) {
+    for (const text of [name, address, type]) {
+      assert.equal(simplifyForSearch(text).length, text.normalize().length, text);
+    }
+  }
+});
+
+test("rinks at the same place are grouped, in order", () => {
+  const groups = groupByLocation(RINKS);
+  assert.equal(groups.size, 145);
+  assert.equal([...groups.values()].flat().length, 226);
+  for (const [key, group] of groups) {
+    assert.ok(group.every((rink) => getLocationKey(rink) === key));
+    const positions = group.map((rink) => RINKS.indexOf(rink));
+    assert.deepEqual(
+      positions,
+      [...positions].sort((a, b) => a - b)
+    );
+  }
+  assert.equal(getLocationKey(makeRink({})), null);
+  assert.equal(getLocationKey(makeRink({ lat: 0, lng: 0 })), "0.000000,0.000000");
+  assert.equal(groupByLocation([makeRink({})]).size, 0);
+});
+
+test("a link brings back exactly the same filters", () => {
+  const types = [...new Set(RINKS.map((rink) => rink.type))];
+  for (const showOpenOnly of [true, false]) {
+    for (const showMultipleRinks of [true, false]) {
+      for (const lastUpdatedFilter of ["all", "4h", "12h", "24h", "7d"] as const) {
+        for (const searchTerm of ["", "parc", "d'Hibernia & co", "é+%20 #?=,", "🏒"]) {
+          for (const selectedTypes of [[], types.slice(0, 1), types.slice(0, 5)]) {
+            const filters: FilterState = {
+              showOpenOnly,
+              showMultipleRinks,
+              lastUpdatedFilter,
+              searchTerm,
+              selectedTypes,
+            };
+            assert.deepEqual(filtersFromQuery(filtersToQuery(filters, types.length)), filters);
+          }
+        }
+      }
+    }
+  }
+});
+
+test("links are as short as they can be", () => {
+  assert.equal(filtersToQuery(NO_FILTERS, 3), "");
+  assert.equal(filtersToQuery({ ...NO_FILTERS, showOpenOnly: true }, 3), "?open=true");
+  assert.equal(filtersToQuery({ ...NO_FILTERS, selectedTypes: ["a", "b", "c"] }, 3), "");
+  assert.equal(
+    filtersToQuery({ ...NO_FILTERS, lastUpdatedFilter: "4h", searchTerm: "x y" }, 3),
+    "?search=x+y&updated=4h"
+  );
+});
+
+test("links that make no sense turn nothing on", () => {
+  for (const query of [
+    "",
+    "?",
+    "?open=1&multiple=yes&updated=5h&types=,%20,",
+    "?x=y",
+    "?%E0%A4%A",
+  ]) {
+    assert.deepEqual(filtersFromQuery(query), NO_FILTERS, query);
+  }
+});
