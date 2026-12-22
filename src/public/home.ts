@@ -160,9 +160,42 @@ function initUpdatedTimes(): void {
 }
 
 /**
+ * Centers the text typed in the mobile search bar on its capitals, like the rest of the bar. Fonts
+ * place their letters higher or lower in a line, and CSS can't correct that inside an input, so this
+ * measures the font and tells the CSS how far to move the text.
+ */
+function initSearchTextAlignment(): void {
+  const input = document.getElementById("mobile-search-input");
+  const context = document.createElement("canvas").getContext("2d");
+  if (!input || !context) {
+    return;
+  }
+
+  const align = (): void => {
+    const { fontSize, fontFamily } = window.getComputedStyle(input);
+    const measuredSize = 1000; // Small text is measured in whole pixels, which is too rough
+    context.font = `${measuredSize}px ${fontFamily}`;
+    const { fontBoundingBoxAscent, fontBoundingBoxDescent, actualBoundingBoxAscent } =
+      context.measureText("H");
+    const scale = parseFloat(fontSize) / measuredSize;
+    // How far the baseline is below the middle of the line, and should be. Browsers round the
+    // font's ascent and descent when they lay out a line.
+    const baseline =
+      (Math.round(fontBoundingBoxAscent * scale) - Math.round(fontBoundingBoxDescent * scale)) / 2;
+    const centeredBaseline = (actualBoundingBoxAscent * scale) / 2;
+    // Browsers place the line itself with some rounding, so smaller corrections aren't reliable
+    const shift = Math.round(centeredBaseline - baseline);
+    document.documentElement.style.setProperty("--search-text-shift", `${shift}px`);
+  };
+  align();
+  window.addEventListener("resize", align); // The mobile layout has a different font size
+}
+
+/**
  * Initializes all home page functionality.
  */
 function init(): void {
+  initSearchTextAlignment();
   initLanguagePicker();
   initAboutSheet();
   initChipMenus();

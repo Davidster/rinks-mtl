@@ -1030,6 +1030,8 @@ export function homePage(lang: Language = "fr"): string {
         border-radius: 14px;
         background: none;
         font-size: 16px; /* iPhones zoom the page in on inputs with smaller text */
+        /* Centers the letters of the typed text; measured in public/home.ts */
+        transform: translateY(var(--search-text-shift, 0px));
       }
       .app-header .search-box input:not(:placeholder-shown) {
         padding-right: 40px; /* Clear of the clear button */
