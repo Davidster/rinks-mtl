@@ -1,5 +1,6 @@
 import * as cheerio from "cheerio";
 import type { Rink } from "../types/rink.js";
+import { fromMontrealTime } from "./montrealTime.js";
 
 const MONTREAL_RINKS_URL_EN = "https://montreal.ca/en/outdoor-skating-rinks-conditions";
 const MONTREAL_RINKS_URL_FR = "https://montreal.ca/conditions-des-patinoires-exterieures";
@@ -111,12 +112,8 @@ function parseLastUpdated(timestampText: string, isFrench: boolean): Date | null
     }
   }
 
-  // Create date from an ISO string with explicit Montreal timezone offset (EST, UTC-5)
-  // Skating rinks are only relevant in winter, so we always use EST offset
-  const buildDate = (year: number): Date =>
-    new Date(
-      `${year}-${String(monthNum + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00-05:00`
-    );
+  // The page shows Montreal clock time: standard time, or daylight saving time from March
+  const buildDate = (year: number): Date => fromMontrealTime(year, monthNum, day, hour, minute);
 
   // The page omits the year. An update can't be in the future, so if the current year gives a
   // future date it must be from last year. The one-day margin allows for clock/timezone differences.
