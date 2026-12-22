@@ -1084,7 +1084,9 @@ export function homePage(lang: Language = "fr"): string {
         width: 20px;
         height: 20px;
       }
-      /* One row of chips that scrolls sideways */
+      /* One row of chips that scrolls sideways. The part that scrolls must not be the part with the
+         position and z-index: Safari would clip the chip menus to it, even though they are fixed
+         (https://bugs.webkit.org/show_bug.cgi?id=160953). */
       .mobile-chips {
         display: block;
         position: fixed;
@@ -1092,14 +1094,17 @@ export function homePage(lang: Language = "fr"): string {
         left: 0;
         right: 0;
         z-index: 30;
+      }
+      .mobile-chips-scroller {
         padding: 5px 12px;
         overflow-x: auto;
         scrollbar-width: none;
       }
-      .mobile-chips::-webkit-scrollbar {
+      .mobile-chips-scroller::-webkit-scrollbar {
         display: none;
       }
       .mobile-chips .filter-chips {
+        position: static;
         flex-wrap: nowrap;
         width: max-content;
         margin: 0;
@@ -1272,7 +1277,9 @@ export function homePage(lang: Language = "fr"): string {
       </div>
     </header>
     <div class="mobile-chips" id="mobile-chips">
-      ${filterChipsHtml("mobile-", t)}
+      <div class="mobile-chips-scroller">
+        ${filterChipsHtml("mobile-", t)}
+      </div>
     </div>
     <div class="main-content">
       <div class="about-overlay" id="about-overlay">
