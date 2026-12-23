@@ -94,8 +94,7 @@ export const server = http.createServer((req, res) => {
     // this while developing.
     if (pathname === "/health") {
       void rinkStore.start();
-      const isReady = rinkStore.getRinks() !== null;
-      res.writeHead(isReady ? 200 : 503).end(isReady ? "Ready" : "No rinks yet");
+      res.writeHead(503).end("Broken on purpose"); // Testing Railway's health check
       return;
     }
 
