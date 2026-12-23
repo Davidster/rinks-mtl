@@ -18,6 +18,8 @@ const STATUS_REPEAT_MS = 30 * 1000;
 
 const rinkStore = createRinkStore(getGeocodedRinks);
 
+let openPageCount = 0; // Connected to /api/updates
+
 /**
  * Extracts the client IP address from the request.
  * Checks X-Forwarded-For header first (for proxied requests), then falls back to remoteAddress.
@@ -82,9 +84,20 @@ export const server = http.createServer((req, res) => {
       sendStatus();
       // Proxies close connections that look unused
       const repeat = setInterval(sendStatus, STATUS_REPEAT_MS);
+
+      // To see how many people use the site, and for how long. Pages leave when they are hidden.
+      const connectedAt = Date.now();
+      const logPage = (event: string): void =>
+        console.info(
+          `[LIVE] ${event} - Open pages: ${openPageCount} - IP: ${clientIp} - User-Agent: ${userAgent}`
+        );
+      openPageCount++;
+      logPage("Connected");
       res.on("close", () => {
         clearInterval(repeat);
         unsubscribe();
+        openPageCount--;
+        logPage(`Left after ${Math.round((Date.now() - connectedAt) / 1000)} s`);
       });
       return;
     }

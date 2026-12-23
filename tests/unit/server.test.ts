@@ -187,6 +187,12 @@ test("lists every rink with its location, and tells pages about new ones", async
   const noRinks = { version: null, ageMs: null, isCityDown: true };
   assert.deepEqual(JSON.parse(failed.body), { rinks: null, ...noRinks });
   assert.equal((await get("/health")).status, 503);
+  const logs: string[] = [];
+  t.mock.method(console, "info", (line: string) => {
+    if (line.startsWith("[LIVE]")) {
+      logs.push(line);
+    }
+  });
   const updates = await followUpdates();
   assert.equal(updates.headers["content-type"], "text/event-stream");
   assert.deepEqual(await updates.next(), noRinks);
@@ -211,5 +217,14 @@ test("lists every rink with its location, and tells pages about new ones", async
   // As lines of text, so that only the ones that differ are shown
   const toLines = (rinks: unknown) => JSON.stringify(rinks).split("},");
   assert.deepEqual(toLines(response.rinks), toLines(savedRinks));
+
+  // Logs how many pages are open, and for how long
   updates.close();
+  for (let i = 0; i < 1000 && logs.length < 2; i++) {
+    await new Promise((resolve) => setImmediate(resolve)); // Until the server notices
+  }
+  assert.deepEqual(logs, [
+    "[LIVE] Connected - Open pages: 1 - IP: 127.0.0.1 - User-Agent: unknown",
+    "[LIVE] Left after 60 s - Open pages: 0 - IP: 127.0.0.1 - User-Agent: unknown",
+  ]);
 });

@@ -60,9 +60,12 @@ About them:
   listens to it, and only downloads `/api/rinks` again if the rinks changed.
 - `src/public/freshness.ts` says how old the rinks are, and warns after 2 hours. It
   only blames the city's site if the server says that this is the reason.
-- `/health` returns 200 once there are rinks, for Railway's health check. It has to
-  be turned on in Railway's settings, not in `railway.json`, which Railway stops
-  reading on 2027-01-01.
+- `/health` returns 200 once there are rinks. Railway's health check uses it: a new
+  version only goes live once it returns 200 (tested on 2026-12-22). It is turned on
+  in Railway's settings, not in `railway.json`, which Railway stops reading on
+  2027-01-01.
+- The `[LIVE]` logs say when pages connect to `/api/updates` and leave, and how many
+  are open. Railway keeps logs for 7 days.
 
 ## The map's dots: test both ways of drawing them
 
