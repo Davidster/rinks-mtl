@@ -118,6 +118,23 @@ test("still returns the known addresses when Google fails", async (t) => {
   });
 });
 
+test("only asks again a day later about an address that Google can't find", async (t) => {
+  let answer = () => Response.json({ status: "ZERO_RESULTS", results: [] });
+  const { requests } = fakeGoogle(t, () => Promise.resolve(answer()));
+  const start = Date.now();
+  let now = start;
+  t.mock.method(Date, "now", () => now);
+  await geocode(t, ["known", "nowhere"]);
+  assert.equal(requests.length, 1);
+  now = start + 23 * 60 * 60 * 1000;
+  assert.deepEqual((await geocode(t, ["known", "nowhere"])).found, ["known"]);
+  assert.equal(requests.length, 1);
+  now = start + 24 * 60 * 60 * 1000;
+  answer = () => found();
+  assert.deepEqual((await geocode(t, ["known", "nowhere"])).found, ["known", "nowhere"]);
+  assert.equal(requests.length, 2);
+});
+
 test("one address that fails doesn't stop the others", async (t) => {
   fakeGoogle(t, (url) =>
     url.searchParams.get("address")?.startsWith("bad")
@@ -147,5 +164,6 @@ test("starts over if its file is broken", async (t) => {
   const { writeFileSync } = await import("node:fs");
   writeFileSync("rinks_geocoding.json", "{ broken");
   fakeGoogle(t, () => Promise.resolve(found()));
-  assert.deepEqual((await geocode(t, ["new"])).found, ["new"]);
+  // Not "new", which Google couldn't find in another test
+  assert.deepEqual((await geocode(t, ["address"])).found, ["address"]);
 });

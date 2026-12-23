@@ -6,13 +6,17 @@ import { dirname } from "path";
 import { homePage } from "./pages/home.js";
 import { env } from "./env.js";
 import { getGeocodedRinks } from "./services/rinkGeocoding.js";
+import { createRinkStore } from "./services/rinkStore.js";
 import { isValidLanguage } from "./pages/translations.js";
-
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 /** The only folder whose files anyone can download */
 const PUBLIC_FOLDER = join(__dirname, "..", "dist", "public");
+
+const STATUS_REPEAT_MS = 30 * 1000;
+
+const rinkStore = createRinkStore(getGeocodedRinks);
 
 /**
  * Extracts the client IP address from the request.
@@ -56,25 +60,43 @@ export const server = http.createServer((req, res) => {
   const handleRequest = async () => {
     // API endpoint for rinks data
     if (pathname === "/api/rinks") {
-      try {
-        const geocodedRinks = await getGeocodedRinks();
-        console.info(`[API] [v2] /api/rinks - IP: ${clientIp} - User-Agent: ${userAgent}`);
-        const responseData = {
-          rinks: {
-            // TypeScript incorrectly flags these as unsafe, but they're correctly typed
-            en: geocodedRinks.rinksEn,
-            fr: geocodedRinks.rinksFr,
-          },
-        };
-        const responseBody = JSON.stringify(responseData);
-        res.writeHead(200, { "Content-Type": "application/json" }).end(responseBody);
-        return;
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        console.error(`[API] /api/rinks - Error - IP: ${clientIp}`, errorMessage);
-        res.writeHead(500).end(JSON.stringify({ error: "Internal Server Error" }));
-        return;
-      }
+      await rinkStore.start(); // Only waits if the server has just started
+      console.info(`[API] [v2] /api/rinks - IP: ${clientIp} - User-Agent: ${userAgent}`);
+      const responseBody = JSON.stringify({
+        rinks: rinkStore.getRinks(),
+        ...rinkStore.getStatus(),
+      });
+      res
+        .writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" })
+        .end(responseBody);
+      return;
+    }
+
+    // Tells open pages about every refresh, over a connection that stays open (server-sent events)
+    if (pathname === "/api/updates") {
+      res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+      const sendStatus = (): void => {
+        res.write(`data: ${JSON.stringify(rinkStore.getStatus())}\n\n`);
+      };
+      const unsubscribe = rinkStore.subscribe(sendStatus);
+      sendStatus();
+      // Proxies close connections that look unused
+      const repeat = setInterval(sendStatus, STATUS_REPEAT_MS);
+      res.on("close", () => {
+        clearInterval(repeat);
+        unsubscribe();
+      });
+      return;
+    }
+
+    // For Railway's health check, if it is on in the service's settings: visitors only get a new
+    // version once this returns 200. It also makes the new version load the rinks. Nothing asks for
+    // this while developing.
+    if (pathname === "/health") {
+      void rinkStore.start();
+      const isReady = rinkStore.getRinks() !== null;
+      res.writeHead(isReady ? 200 : 503).end(isReady ? "Ready" : "No rinks yet");
+      return;
     }
 
     // Favicon

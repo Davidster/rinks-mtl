@@ -74,6 +74,7 @@ export class Site {
   readonly chips: Locator;
   readonly rinks: Locator;
   readonly summary: Locator;
+  readonly warning: Locator;
 
   constructor(
     readonly page: Page,
@@ -82,23 +83,40 @@ export class Site {
     this.search = page.locator(isMobile ? "#mobile-search-input" : "#search-input");
     this.chips = page.locator(isMobile ? "#mobile-chips" : ".sidebar .filter-chips");
     this.rinks = page.locator(`${isMobile ? "#mobile-rinks-list" : "#rinks-list"} .rink`);
-    this.summary = page.locator(`${isMobile ? "#mobile-list" : ".sidebar"} .results-summary`);
+    const list = isMobile ? "#mobile-list" : ".sidebar";
+    this.summary = page.locator(`${list} .results-summary`);
+    this.warning = page.locator(`${list} .data-warning`);
   }
 
   /**
    * Opens the site with the saved rinks, as if they had just been saved.
    * @param drawing - How the map draws the dots, or null to block Google Maps. Google has a monthly
    *   limit, so this only loads it for tests that need it.
+   * @param data - How old the server's rinks are, or null if it has none
    */
-  async open(path: string, drawing: Drawing | null): Promise<void> {
+  async open(
+    path: string,
+    drawing: Drawing | null,
+    { ageMs = 0, isCityDown = false }: { ageMs?: number | null; isCityDown?: boolean } = {}
+  ): Promise<void> {
     const age = Date.now() - SAVED_ON.getTime();
-    const body = JSON.stringify({ rinks: savedRinks }, (key, value: unknown) =>
-      key === "lastUpdated" && typeof value === "string"
-        ? new Date(Date.parse(value) + age).toISOString()
-        : value
+    const hasRinks = ageMs !== null;
+    const status = { version: hasRinks ? "1" : null, ageMs, isCityDown };
+    const body = JSON.stringify(
+      { rinks: hasRinks ? savedRinks : null, ...status },
+      (key, value: unknown) =>
+        key === "lastUpdated" && typeof value === "string"
+          ? new Date(Date.parse(value) + age).toISOString()
+          : value
     );
     await this.page.route("**/api/rinks", (route) =>
       route.fulfill({ contentType: "application/json", body })
+    );
+    await this.page.route("**/api/updates", (route) =>
+      route.fulfill({
+        contentType: "text/event-stream",
+        body: `data: ${JSON.stringify(status)}\n\n`,
+      })
     );
     await this.page.route("https://esm.sh/fuse.js*", (route) =>
       route.fulfill({
@@ -113,7 +131,7 @@ export class Site {
       await this.page.route(/googleapis\.com|gstatic\.com/, (route) => route.abort());
     }
     await this.page.goto(path);
-    await expect(this.rinks).toHaveCount(savedRinks.fr.length);
+    await expect(this.rinks).toHaveCount(hasRinks ? savedRinks.fr.length : 0);
     if (drawing) {
       await this.page.waitForFunction(
         () =>

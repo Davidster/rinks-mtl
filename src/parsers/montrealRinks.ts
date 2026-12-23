@@ -5,16 +5,11 @@ import { fromMontrealTime } from "./montrealTime.js";
 const MONTREAL_RINKS_URL_EN = "https://montreal.ca/en/outdoor-skating-rinks-conditions";
 const MONTREAL_RINKS_URL_FR = "https://montreal.ca/conditions-des-patinoires-exterieures";
 
-const CACHE_DURATION_MS = 5 * 60 * 1000; // 5 minutes
+const PAGE_TIME_LIMIT_MS = 20 * 1000;
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
-interface CacheEntry {
-  readonly rinksEn: readonly Rink[];
-  readonly rinksFr: readonly Rink[];
-  readonly timestamp: number;
-}
-
-let cache: CacheEntry | null = null;
+/** The city's site didn't answer, or answered with an error */
+export class CityUnreachableError extends Error {}
 
 /**
  * Month name to number mapping (English).
@@ -220,18 +215,9 @@ function parseRinksPage(html: string, isFrench: boolean, baseUrl: string): Rink[
         address: address || "Unknown",
       });
     } else {
-      console.warn("Failed to parse rink:");
-      console.warn("address", address);
-      console.warn("name", name);
-      console.warn("hyperlink", hyperlink);
-      console.warn("lastUpdatedRaw", lastUpdatedRaw);
-      console.warn("lastUpdated", lastUpdated);
-      console.warn("badgeText", badgeText);
-      console.warn("isOpen", determineIsOpen(badgeText, isFrench));
-      console.warn("type", type);
-      console.warn("iceStatus", iceStatus);
-      console.warn("name", name);
-      console.warn("hyperlink", hyperlink);
+      // The city lists some rinks as "Not available", without a date
+      const missing = iceStatus ? "date" : "status";
+      console.warn(`[FETCH] Skipped ${name || hyperlink}: no ${missing} (${badgeText || type})`);
     }
   });
 
@@ -243,24 +229,33 @@ function parseRinksPage(html: string, isFrench: boolean, baseUrl: string): Rink[
  */
 async function fetchRinksPage(baseUrl: string, page: number): Promise<string> {
   const url = `${baseUrl}?page=${page}`;
-  const response = await fetch(url);
-
-  if (!response.ok) {
-    throw new Error(`Failed to fetch ${url}: ${response.status} ${response.statusText}`);
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(PAGE_TIME_LIMIT_MS) });
+    if (!response.ok) {
+      throw new Error(`${response.status} ${response.statusText}`);
+    }
+    return await response.text();
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new CityUnreachableError(`Failed to fetch ${url}: ${reason}`, { cause: error });
   }
-
-  return response.text();
 }
 
 /**
  * Determines the number of result pages from the first page's heading:
- * "1 to 20 of 227 results" (English) or "1 à 20 sur 227 résultats" (French).
- * Throws if the heading is missing, so a site change doesn't silently truncate the results.
+ * "1 to 20 of 227 results" (English) or "1 à 20 sur 227 résultats" (French). It is 0 if the page
+ * says that there are no results. Throws if the page says neither, so a site change doesn't silently
+ * truncate the results.
  */
 function parsePageCount(firstPageHtml: string, baseUrl: string): number {
-  const text = cheerio.load(firstPageHtml)("h2").text();
-  const match = text.match(/1 (?:to|à) (\d+) (?:of|sur) (\d+) (?:result|résultat)/i);
+  const $ = cheerio.load(firstPageHtml);
+  const match = $("h2")
+    .text()
+    .match(/1 (?:to|à) (\d+) (?:of|sur) (\d+) (?:result|résultat)/i);
   if (!match) {
+    if (/no results|aucun résultat/i.test($(".empty-state").text())) {
+      return 0;
+    }
     throw new Error(`Could not find the total number of results on ${baseUrl}`);
   }
 
@@ -275,31 +270,31 @@ function parsePageCount(firstPageHtml: string, baseUrl: string): number {
 async function fetchAllRinks(baseUrl: string, isFrench: boolean): Promise<Rink[]> {
   const firstPage = await fetchRinksPage(baseUrl, 1);
   const pageCount = parsePageCount(firstPage, baseUrl);
+  if (pageCount === 0) {
+    return [];
+  }
   const otherPages = await Promise.all(
     Array.from({ length: pageCount - 1 }, (_, index) => fetchRinksPage(baseUrl, index + 2))
   );
-  return [firstPage, ...otherPages].flatMap((html) => parseRinksPage(html, isFrench, baseUrl));
+  const rinks = [firstPage, ...otherPages].flatMap((html) =>
+    parseRinksPage(html, isFrench, baseUrl)
+  );
+  if (rinks.length === 0) {
+    // Not the same as having no results: the site must have changed how it shows them
+    throw new Error(`Could not read any of the results on ${baseUrl}`);
+  }
+  return rinks;
 }
 
 /**
- * Fetches and parses the Montreal skating rinks pages (both English and French).
- * Uses an in-memory cache to avoid scraping more than once every 5 minutes.
+ * Fetches and parses the Montreal skating rinks pages (both English and French). Throws a
+ * CityUnreachableError if they can't be fetched, or another error if they can't be understood.
  * @returns Object with separate arrays for English and French rinks
  */
 export async function parseMontrealRinks(): Promise<{
   readonly rinksEn: readonly Rink[];
   readonly rinksFr: readonly Rink[];
 }> {
-  // Check cache
-  const now = Date.now();
-  if (cache && now - cache.timestamp < CACHE_DURATION_MS) {
-    return {
-      rinksEn: cache.rinksEn,
-      rinksFr: cache.rinksFr,
-    };
-  }
-
-  // Cache expired or doesn't exist, fetch fresh data from both pages
   console.info(`[FETCH] Re-fetching Montreal rinks site (EN): ${MONTREAL_RINKS_URL_EN}`);
   console.info(`[FETCH] Re-fetching Montreal rinks site (FR): ${MONTREAL_RINKS_URL_FR}`);
 
@@ -307,13 +302,6 @@ export async function parseMontrealRinks(): Promise<{
     fetchAllRinks(MONTREAL_RINKS_URL_EN, false),
     fetchAllRinks(MONTREAL_RINKS_URL_FR, true),
   ]);
-
-  // Update cache with fresh data
-  cache = {
-    rinksEn,
-    rinksFr,
-    timestamp: Date.now(),
-  };
 
   console.info(
     `[FETCH] Successfully parsed ${rinksEn.length} English rinks and ${rinksFr.length} French rinks from Montreal site`

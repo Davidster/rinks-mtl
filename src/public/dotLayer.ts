@@ -256,7 +256,7 @@ function createCanvasDrawer(map: google.maps.Map, onUnavailable: () => void): Do
       gl.canvas.after(canvas);
     } else {
       console.warn("Can't draw dots over the map, so using Google's markers");
-      setTimeout(onUnavailable);
+      setTimeout(onUnavailable, 0);
     }
   };
   overlay.onDraw = ({ transformer }) => {

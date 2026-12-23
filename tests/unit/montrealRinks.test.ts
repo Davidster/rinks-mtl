@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import type * as MontrealRinks from "../../src/parsers/montrealRinks.js";
+import { CityUnreachableError, parseMontrealRinks } from "../../src/parsers/montrealRinks.js";
 import type { Rink } from "../../src/types/rink.js";
 import {
   fakeCity,
@@ -14,28 +14,18 @@ import {
 
 hideLogs();
 
-let copyCount = 0;
-
-/** Gets a new copy of the parser, since it remembers the last rinks for a few minutes */
-async function getParser(): Promise<typeof MontrealRinks> {
-  copyCount++;
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-  return import(`../../src/parsers/montrealRinks.js?copy=${copyCount}`);
-}
-
-/** Parses one rink with this HTML from the French page */
+/** Parses one rink with this HTML from the French page, or returns undefined if it is skipped */
 async function parseFrench(t: TestContext, html: string): Promise<Rink | undefined> {
   t.mock.reset();
-  fakeCity(t, { en: [], fr: [html] });
-  const { parseMontrealRinks } = await getParser();
-  return (await parseMontrealRinks()).rinksFr[0];
+  fakeCity(t, { en: [], fr: [html, rinkHtml({ name: "Another one" })] });
+  const { rinksFr } = await parseMontrealRinks();
+  return rinksFr.length > 1 ? rinksFr[0] : undefined;
 }
 
 test("reads every rink on the city's saved pages", async (t) => {
   setNow(t, SAVED_ON);
   const listings = { en: getSavedListing("en"), fr: getSavedListing("fr") };
   const requests = fakeCity(t, listings);
-  const { parseMontrealRinks } = await getParser();
   const { rinksEn, rinksFr } = await parseMontrealRinks();
 
   // Of the 227 listed, one has no status or date ("Not available")
@@ -103,7 +93,6 @@ test("understands the city's dates", async (t) => {
       for (const spaced of [text, text.replace(/ (?=janv|févr|août|déc|h|\d)/g, "&nbsp;")]) {
         const items = [rinkHtml({ updated: `${prefix}<!-- --> <!-- -->${spaced}` })];
         fakeCity(t, { en: [], fr: [], [lang]: items });
-        const { parseMontrealRinks } = await getParser();
         const { rinksEn, rinksFr } = await parseMontrealRinks();
         const rink = (lang === "fr" ? rinksFr : rinksEn)[0];
         assert.equal(rink?.lastUpdated?.toISOString(), expected, spaced);
@@ -146,7 +135,6 @@ test("one bad rink doesn't lose the others", async (t) => {
     en: [],
     fr: [rinkHtml({ name: "A" }), "<li class='list-element'>???</li>", rinkHtml({ name: "B" })],
   });
-  const { parseMontrealRinks } = await getParser();
   const { rinksFr } = await parseMontrealRinks();
   assert.deepEqual(
     rinksFr.map((rink) => rink.name),
@@ -161,7 +149,16 @@ test("fails instead of showing part of the rinks", async (t) => {
     t.mock.method(globalThis, "fetch", () =>
       Promise.resolve(new Response("<h2>Oops</h2>" + items.join("")))
     );
-    await assert.rejects((await getParser()).parseMontrealRinks(), /total number of results/);
+    await assert.rejects(parseMontrealRinks(), (error: Error) => {
+      assert.match(error.message, /total number of results/);
+      assert.ok(!(error instanceof CityUnreachableError));
+      return true;
+    });
+  });
+
+  await t.test("when none of the results can be read", async (t) => {
+    fakeCity(t, { en: ["<li>New design</li>"], fr: ["<li>New design</li>"] });
+    await assert.rejects(parseMontrealRinks(), /any of the results/);
   });
 
   await t.test("when one of the pages has an error", async (t) => {
@@ -174,21 +171,33 @@ test("fails instead of showing part of the rinks", async (t) => {
           : new Response(listingPage(lang, items, page))
       );
     });
-    await assert.rejects((await getParser()).parseMontrealRinks(), /page=3: 503/);
+    await assert.rejects(parseMontrealRinks(), (error: Error) => {
+      assert.match(error.message, /page=3: 503/);
+      assert.ok(error instanceof CityUnreachableError);
+      return true;
+    });
+  });
+
+  await t.test("when the city's site doesn't answer", async (t) => {
+    const timeLimits: number[] = [];
+    t.mock.method(AbortSignal, "timeout", (ms: number) => {
+      timeLimits.push(ms);
+      return AbortSignal.abort();
+    });
+    t.mock.method(globalThis, "fetch", (_input: string, init?: RequestInit) =>
+      Promise.reject(new Error(init?.signal?.aborted ? "Too slow" : "No time limit"))
+    );
+    await assert.rejects(parseMontrealRinks(), (error: Error) => {
+      assert.match(error.message, /Too slow/);
+      assert.ok(error instanceof CityUnreachableError);
+      return true;
+    });
+    assert.deepEqual(timeLimits, [20_000, 20_000]);
   });
 });
 
-test("asks the city again after 5 minutes, but not before", async (t) => {
-  setNow(t, SAVED_ON);
-  const requests = fakeCity(t, { en: [rinkHtml()], fr: [rinkHtml()] });
-  const { parseMontrealRinks } = await getParser();
-
-  await parseMontrealRinks();
+test("the city can have no rinks at all", async (t) => {
+  const requests = fakeCity(t, { en: [], fr: [] });
+  assert.deepEqual(await parseMontrealRinks(), { rinksEn: [], rinksFr: [] });
   assert.equal(requests.length, 2);
-  t.mock.timers.tick(4 * 60 * 1000);
-  await parseMontrealRinks();
-  assert.equal(requests.length, 2);
-  t.mock.timers.tick(2 * 60 * 1000);
-  await parseMontrealRinks();
-  assert.equal(requests.length, 4);
 });

@@ -104,8 +104,3 @@ test("phone: the list opens and closes by pressing, with Escape, or by pulling i
   await site.pressKey("Escape");
   expectOpen(false);
 });
-
-test("shows an empty list if the rinks can't be loaded", async (t) => {
-  const site = await open(t, { isBroken: true });
-  assert.equal(site.rinks.length, 0);
-});

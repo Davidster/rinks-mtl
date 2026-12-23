@@ -49,6 +49,21 @@ About them:
   `savedOn.ts`. They never request anything from the city or Google.
 - When you fix a bug, first add a test that fails because of it.
 
+## Where the rinks come from
+
+- `src/services/rinkStore.ts` keeps a copy of the city's rinks in memory and
+  refreshes it in the background: every 10 minutes while someone has the site
+  open, every hour otherwise. If that fails, it keeps the old copy and tries again
+  after 1, 2, 4... up to 30 minutes. Requests never wait for the city's site,
+  except the first ones after the server starts.
+- `/api/updates` tells open pages about every refresh. `src/public/liveRinks.ts`
+  listens to it, and only downloads `/api/rinks` again if the rinks changed.
+- `src/public/freshness.ts` says how old the rinks are, and warns after 2 hours. It
+  only blames the city's site if the server says that this is the reason.
+- `/health` returns 200 once there are rinks, for Railway's health check. It has to
+  be turned on in Railway's settings, not in `railway.json`, which Railway stops
+  reading on 2027-01-01.
+
 ## The map's dots: test both ways of drawing them
 
 `src/public/dotLayer.ts` draws the rinks' dots in one of two ways:

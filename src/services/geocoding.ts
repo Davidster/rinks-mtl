@@ -4,8 +4,14 @@ import type { GeocodingCache, GeocodingData } from "../types/geocoding.js";
 
 const GEOCODING_CACHE_FILE = "rinks_geocoding.json";
 
-// Visitors wait for new addresses before they see any rink, so all of them together get this long
+// New rinks and conditions aren't shown until this is done, so all new addresses together get this long
 const TIME_LIMIT_MS = 3000;
+
+// Each question costs one of Google's lookups, so addresses that it doesn't know can wait
+const UNKNOWN_ADDRESS_RETRY_MS = 24 * 60 * 60 * 1000;
+
+/** When Google last said that it can't find an address */
+const unknownAddresses = new Map<string, number>();
 
 /**
  * Loads the geocoding cache from the JSON file.
@@ -79,6 +85,9 @@ async function geocodeAddress(address: string, signal: AbortSignal): Promise<Geo
       }>;
     };
 
+    if (data.status === "ZERO_RESULTS") {
+      unknownAddresses.set(address, Date.now());
+    }
     if (data.status !== "OK" || !data.results || data.results.length === 0) {
       console.warn(`Geocoding failed for address: ${address} (status: ${data.status})`);
       return null;
@@ -128,7 +137,7 @@ export async function getGeocodingData(address: string): Promise<GeocodingData |
 
 /**
  * Geocodes multiple addresses, using cache when available. Addresses that fail or that there is no
- * time for are left out, and tried again the next time.
+ * time for are left out, and tried again the next time, or a day later if Google can't find them.
  * @param addresses - Array of addresses to geocode
  * @returns Map of address to geocoding data
  */
@@ -144,7 +153,10 @@ export async function geocodeAddresses(
   for (const address of addresses) {
     if (cache[address]) {
       result.set(address, cache[address]);
-    } else {
+    } else if (
+      Date.now() - (unknownAddresses.get(address) ?? -Infinity) >=
+      UNKNOWN_ADDRESS_RETRY_MS
+    ) {
       addressesToGeocode.push(address);
     }
   }

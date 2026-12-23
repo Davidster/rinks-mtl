@@ -38,8 +38,15 @@ export function rinkHtml({
   return `<li class="list-element col-12"><div class="encart border mb-4"><strong class="h4 mb-2">${type}</strong><div class="encart-body d-flex h-100 flex-column"><div class="list"><div class="list-group-info-item"><div class="list-item " data-reactroot=""><div class="list-item-content"><div class="list-item-label">État de l'installation</div>${updated}<div class="mt-1"><span class="badge badge-danger  ">${badge}</span></div></div></div></div><div class="list-group-info-item"><div class="list-item " data-reactroot=""><div class="list-item-action"><a href="${href}" class="link-has-icon"><div><div class="link-icon-label">${name}</div></div></a></div><div>${address}</div></div></div></div></div></div></li>`;
 }
 
-/** Makes one page of a listing like the city's */
+/** Makes one page of a listing like the city's, which has no heading if there are no results */
 export function listingPage(lang: Language, items: readonly string[], page: number): string {
+  if (items.length === 0) {
+    const message =
+      lang === "fr"
+        ? "Votre recherche ne donne aucun résultat. Essayez d'autres mots ou désactivez les filtres."
+        : "There were no results for your search. Please try other words or remove the filters.";
+    return `<!DOCTYPE html><html><body><div class="empty-state pt-4 mb-8 d-block text-center" id="empty-state"><p>${message}</p></div><h2>Menu</h2></body></html>`;
+  }
   const start = (page - 1) * PAGE_SIZE;
   const shown = items.slice(start, start + PAGE_SIZE);
   const range = [start + 1, start + shown.length, items.length] as const;

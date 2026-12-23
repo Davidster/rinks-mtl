@@ -15,6 +15,8 @@ import {
   type LastUpdatedFilter,
   type Rink,
 } from "./rinkFilters.js";
+import { showFreshness } from "./freshness.js";
+import { followRinks } from "./liveRinks.js";
 import { getDotRadius } from "./rinkMarkers.js";
 import { escapeHtml, highlightText, updatedTimeHtml } from "./rinkText.js";
 import { makeSheetDraggable } from "./sheetDrag.js";
@@ -26,13 +28,6 @@ import {
   showUserLocation,
   type LocationFailure,
 } from "./userLocation.js";
-
-interface RinksResponse {
-  readonly rinks: {
-    readonly en: readonly Rink[];
-    readonly fr: readonly Rink[];
-  };
-}
 
 /** A place on the map with the rinks there that match the filters */
 interface RinkLocation extends DotPlace {
@@ -75,12 +70,15 @@ let shownLocationKey: string | null = null;
 // Location whose rinks are outlined in the lists: the open popup's, or the one being flown to
 let selectedLocationKey: string | null = null;
 let rinks: readonly Rink[] = [];
+// Whether the rinks have loaded. The city can also have none.
+let hasRinks = false;
+// The open popup's HTML, to tell whether new rinks change it
+let popupHtml = "";
 // The list as it was last rendered, for when the page changes between its two layouts
 let listHtml = "";
 let searchTimeout: ReturnType<typeof setTimeout> | null = null;
 let fuse: Fuse<Rink> | null = null;
-let allTypes: readonly string[] = [];
-// Total rinks per type label in the current language; fixed, not affected by other filters
+// Total rinks per type label in the current language, in order; not affected by other filters
 let typeCounts: ReadonlyMap<string, number> = new Map();
 
 /**
@@ -361,6 +359,7 @@ function openInfoWindow(location: RinkLocation, shouldFocus: boolean): void {
   infoWindows.forEach((iw) => iw.close());
 
   const { header, content } = createInfoWindowContent(location.rinks);
+  popupHtml = header.outerHTML + content;
   const isMobile = MOBILE_QUERY.matches;
   const dotRadius = getDotRadius(RINK_FOCUS_ZOOM, location.isOpen);
   const infoWindow = new google.maps.InfoWindow({
@@ -373,9 +372,10 @@ function openInfoWindow(location: RinkLocation, shouldFocus: boolean): void {
   });
   infoWindow.addListener("closeclick", () => setSelectedLocation(null));
   if (isMobile) {
-    infoWindow.addListener("domready", () =>
-      window.requestAnimationFrame(() => panToPopup(header))
-    );
+    const listener = infoWindow.addListener("domready", () => {
+      listener.remove(); // It also happens when updateInfoWindow changes the content
+      window.requestAnimationFrame(() => panToPopup(header));
+    });
   }
   infoWindow.open({ map, shouldFocus });
 
@@ -383,6 +383,29 @@ function openInfoWindow(location: RinkLocation, shouldFocus: boolean): void {
   infoWindows = [infoWindow];
   shownLocationKey = location.key;
   setSelectedLocation(location.key);
+}
+
+/**
+ * Updates the open info window, if there is one, after its location's rinks may have changed. Closes
+ * it if they are gone.
+ */
+function updateInfoWindow(): void {
+  const infoWindow = infoWindows.find((iw) => iw.isOpen);
+  if (!infoWindow) {
+    return;
+  }
+  const location = locations.find(({ key }) => key === shownLocationKey);
+  if (!location) {
+    infoWindow.close();
+    setSelectedLocation(null);
+    return;
+  }
+  const { header, content } = createInfoWindowContent(location.rinks);
+  if (header.outerHTML + content !== popupHtml) {
+    popupHtml = header.outerHTML + content;
+    infoWindow.setHeaderContent(header);
+    infoWindow.setContent(content);
+  }
 }
 
 /**
@@ -480,14 +503,19 @@ function handleRinksListClick(event: Event): void {
 /**
  * Shows the locations of filtered rinks on the map, each as one dot.
  */
-function renderDots(filteredRinks: readonly FilteredRink[]): void {
+function renderDots(
+  filteredRinks: readonly FilteredRink[],
+  { keepPopup }: { readonly keepPopup: boolean }
+): void {
   if (!dotLayer) {
     return;
   }
 
-  // The popup's rinks may be filtered out now
-  infoWindows.forEach((iw) => iw.close());
-  infoWindows = [];
+  if (!keepPopup) {
+    // The popup's rinks may be filtered out now
+    infoWindows.forEach((iw) => iw.close());
+    infoWindows = [];
+  }
 
   const locationGroups = groupByLocation(filteredRinks.map(({ rink }) => rink));
   locations = Array.from(locationGroups).flatMap(([locationKey, rinksAtLocation]) => {
@@ -501,15 +529,14 @@ function renderDots(filteredRinks: readonly FilteredRink[]): void {
         rinks: rinksAtLocation,
         position: { lat: firstRink.lat, lng: firstRink.lng },
         isOpen: rinksAtLocation.some((r) => r.isOpen),
-        title:
-          rinksAtLocation.length > 1
-            ? `${rinksAtLocation.length} rinks: ${rinksAtLocation.map((r) => r.name).join(", ")}`
-            : firstRink.name,
+        // Rinks are named after their park, so those at one place often have the same name
+        title: [...new Set(rinksAtLocation.map((r) => r.name))].join(", "),
       },
     ];
   });
   // These are in the list's order, so its first rinks are the first to get a word next to their dot
   dotLayer.setPlaces(locations);
+  updateInfoWindow();
 }
 
 /**
@@ -547,24 +574,27 @@ function generateNoMatchesHtml(searchTerm: string): string {
 }
 
 /**
- * Gets current filter state from the DOM.
+ * Gets the types whose checkboxes are checked.
+ */
+function getSelectedTypes(): readonly string[] {
+  return Array.from(
+    document.querySelectorAll<HTMLInputElement>('#type-filter input[type="checkbox"]:checked')
+  ).map((cb) => cb.value);
+}
+
+/**
+ * Gets current filter state from the DOM, or null if there is nothing to filter yet.
  */
 function getFilterState(): FilterState | null {
   const checkbox = document.getElementById("show-open-only") as HTMLInputElement;
   const multipleRinksCheckbox = document.getElementById("show-multiple-rinks") as HTMLInputElement;
   const searchInput = document.getElementById("search-input") as HTMLInputElement;
   const mobileSearchInput = document.getElementById("mobile-search-input") as HTMLInputElement;
-  const typeCheckboxesContainer = document.getElementById("type-filter");
   const lastUpdatedSelect = document.getElementById("last-updated-filter") as HTMLSelectElement;
 
-  if (!checkbox || !multipleRinksCheckbox || !typeCheckboxesContainer || rinks.length === 0) {
+  if (!checkbox || !multipleRinksCheckbox || !hasRinks) {
     return null;
   }
-
-  // Get selected types from checkboxes
-  const selectedTypes = Array.from(
-    typeCheckboxesContainer.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked')
-  ).map((cb) => cb.value);
 
   const lastUpdatedFilter = (lastUpdatedSelect?.value || "all") as LastUpdatedFilter;
 
@@ -574,7 +604,7 @@ function getFilterState(): FilterState | null {
   return {
     showOpenOnly: checkbox.checked,
     showMultipleRinks: multipleRinksCheckbox.checked,
-    selectedTypes,
+    selectedTypes: getSelectedTypes(),
     searchTerm,
     lastUpdatedFilter,
   };
@@ -595,7 +625,7 @@ function populateTypeCheckboxes(
     return;
   }
   container.innerHTML = "";
-  allTypes.forEach((type) => {
+  typeCounts.forEach((rinkCount, type) => {
     const label = document.createElement("label");
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
@@ -608,7 +638,7 @@ function populateTypeCheckboxes(
     text.textContent = type;
     const count = document.createElement("span");
     count.className = "type-count";
-    count.textContent = ` (${typeCounts.get(type) ?? 0})`;
+    count.textContent = ` (${rinkCount})`;
     text.appendChild(count);
 
     label.appendChild(checkbox);
@@ -698,8 +728,9 @@ function renderList(): void {
 
 /**
  * Renders the entire page: filters rinks and updates both the list and the map's dots.
+ * @param keepPopup - Whether to update the open popup, rather than close it
  */
-function render(): void {
+function render({ keepPopup = false }: { readonly keepPopup?: boolean } = {}): void {
   const filterState = getFilterState();
   if (!filterState) {
     return;
@@ -710,7 +741,7 @@ function render(): void {
   updateMaintenanceMenus();
 
   // Update URL with current filter state
-  const query = filtersToQuery(filterState, allTypes.length);
+  const query = filtersToQuery(filterState, typeCounts.size);
   window.history.replaceState({}, "", window.location.pathname + query);
 
   const filteredRinks = filterRinks(rinks, filterState, fuse);
@@ -722,7 +753,7 @@ function render(): void {
   updateResultsSummaries(filteredRinks);
 
   if (map) {
-    renderDots(filteredRinks);
+    renderDots(filteredRinks, { keepPopup });
   }
 }
 
@@ -836,7 +867,9 @@ function isMobileListOpen(): boolean {
  * stay usable above it.
  */
 function setMobileListOpen(isOpen: boolean): void {
-  if (isOpen === isMobileListOpen()) {
+  // Without rinks, the sheet is only a warning (see freshness.ts)
+  const isEmpty = document.body.classList.contains("no-rinks");
+  if (isOpen === isMobileListOpen() || (isOpen && isEmpty)) {
     return;
   }
   const toggle = document.getElementById("list-toggle");
@@ -967,257 +1000,293 @@ function syncFiltersFromMobile(): void {
 }
 
 /**
- * Initializes the application by fetching rinks data and setting up the map.
+ * Counts rinks per type, using the city's exact labels. The labels are sorted for display:
+ * localeCompare keeps lowercase labels next to capitalized ones and handles French accents.
  */
-async function init(): Promise<void> {
-  try {
-    // Ask now, so that the answer may be ready by the time the map is
-    const initialLocation = requestUserLocation();
+function countTypes(allRinks: readonly Rink[]): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  allRinks.forEach((rink) => {
+    counts.set(rink.type, (counts.get(rink.type) ?? 0) + 1);
+  });
+  const currentLang = getCurrentLanguage();
+  return new Map([...counts].sort(([a], [b]) => a.localeCompare(b, currentLang)));
+}
 
-    // Fetch rinks data from API
-    const response = await fetch("/api/rinks");
-    if (!response.ok) {
-      throw new Error(`Failed to fetch rinks: ${response.status} ${response.statusText}`);
-    }
+/**
+ * Shows new rinks: the first ones, or changed ones while the page is open. Then the filters, the
+ * open popup and the place in the list stay as they are.
+ */
+function setRinks(newRinks: readonly Rink[]): void {
+  const isFirst = !hasRinks;
+  const focusedCard = document.activeElement?.closest<HTMLElement>(".rinks-list .rink");
+  const focusedRink = focusedCard ? rinks[Number(focusedCard.dataset.rinkIndex)] : undefined;
+  const scrollers = Array.from(document.querySelectorAll(".rinks-list-container"));
+  const scrollPositions = scrollers.map((scroller) => scroller.scrollTop);
 
-    const data = (await response.json()) as RinksResponse;
-    const currentLang = getCurrentLanguage();
-    rinks = data.rinks[currentLang] ?? data.rinks.en;
+  rinks = newRinks;
+  hasRinks = true;
+  fuse = createSearchIndex(rinks);
 
-    // Count rinks per type, using the city's exact labels, and sort the labels for display.
-    // localeCompare keeps lowercase labels next to capitalized ones and handles French accents.
-    const counts = new Map<string, number>();
-    rinks.forEach((rink) => {
-      counts.set(rink.type, (counts.get(rink.type) ?? 0) + 1);
-    });
-    typeCounts = counts;
-    allTypes = Array.from(counts.keys()).sort((a, b) => a.localeCompare(b, currentLang));
-
-    fuse = createSearchIndex(rinks);
-
-    // Read filter state from URL
-    const urlParams = filtersFromQuery(window.location.search);
-
-    // Populate the rinks list immediately (before map is ready)
-    applyFilter();
-
-    // Populate type filter checkboxes
-    populateTypeCheckboxes("type-filter", "type-checkbox-", urlParams.selectedTypes, applyFilter);
-
-    // Set up other filter controls
-    const checkbox = document.getElementById("show-open-only") as HTMLInputElement;
-    const multipleRinksCheckbox = document.getElementById(
-      "show-multiple-rinks"
-    ) as HTMLInputElement;
-    const searchInput = document.getElementById("search-input") as HTMLInputElement;
-
-    if (checkbox) {
-      checkbox.checked = urlParams.showOpenOnly;
-      checkbox.addEventListener("change", applyFilter);
-    }
-
-    if (multipleRinksCheckbox) {
-      multipleRinksCheckbox.checked = urlParams.showMultipleRinks;
-      multipleRinksCheckbox.addEventListener("change", applyFilter);
-    }
-
-    if (searchInput) {
-      searchInput.value = urlParams.searchTerm;
-      searchInput.addEventListener("input", handleSearch);
-    }
-
-    // Set up last updated filter
-    const lastUpdatedSelect = document.getElementById("last-updated-filter") as HTMLSelectElement;
-    if (lastUpdatedSelect) {
-      lastUpdatedSelect.value = urlParams.lastUpdatedFilter;
-      lastUpdatedSelect.addEventListener("change", applyFilter);
-    }
-
-    // Set up clear button
-    const clearButton = document.getElementById("search-clear");
-    if (clearButton) {
-      clearButton.addEventListener("click", clearSearch);
-      updateClearButton();
-    }
-
-    // Zoom to a rink when it is clicked in the desktop or mobile list
-    document.querySelectorAll(".rinks-list").forEach((list) => {
-      list.addEventListener("click", handleRinksListClick);
-    });
-
-    // Set up the mobile list sheet
-    const mobileList = document.getElementById("mobile-list");
-    const mobileListSheet = document.getElementById("mobile-list-sheet");
-    const mobileListHeader = document.getElementById("mobile-list-header");
-    if (mobileListSheet && mobileListHeader) {
-      // The whole header is a button, not just the arrow in it
-      mobileListHeader.addEventListener("click", () => setMobileListOpen(!isMobileListOpen()));
-      makeSheetDraggable({
-        sheet: mobileListSheet,
-        isOpen: isMobileListOpen,
-        setOpen: setMobileListOpen,
-        getPeekHeight: () => mobileListHeader.offsetTop + mobileListHeader.offsetHeight,
-      });
-    }
-    mobileList?.addEventListener("click", (e) => {
-      // Tapping the map above the open sheet closes it
-      if (e.target === mobileList) {
-        setMobileListOpen(false);
-      }
-    });
-    document.addEventListener(
-      "keydown",
-      (e) => {
-        // Escape first closes what is open over the sheet. This runs before that (capture).
-        if (
-          e.key === "Escape" &&
-          !document.querySelector(".about-overlay.open, .chip-menu[open]")
-        ) {
-          setMobileListOpen(false);
-        }
-      },
-      { capture: true }
-    );
-    MOBILE_QUERY.addEventListener("change", () => {
-      setMobileListOpen(false);
-      renderList();
-      setSelectedLocation(selectedLocationKey); // May have changed since the list's HTML was made
-      map?.setOptions(getMapControls());
-    });
-
-    const openCount = document.getElementById("mobile-open-count");
-    if (openCount) {
-      openCount.textContent = ` (${rinks.filter((rink) => rink.isOpen).length})`;
-    }
-
-    // Set up mobile filter controls to sync with desktop
-    const mobileCheckbox = document.getElementById("mobile-show-open-only") as HTMLInputElement;
-    const mobileMultipleCheckbox = document.getElementById(
-      "mobile-show-multiple-rinks"
-    ) as HTMLInputElement;
-    const mobileSearchInput = document.getElementById("mobile-search-input") as HTMLInputElement;
-    const mobileSearchClear = document.getElementById("mobile-search-clear");
-
-    if (mobileCheckbox) {
-      mobileCheckbox.addEventListener("change", () => {
-        syncFiltersFromMobile();
-      });
-    }
-
-    if (mobileMultipleCheckbox) {
-      mobileMultipleCheckbox.addEventListener("change", () => {
-        syncFiltersFromMobile();
-      });
-    }
-
-    // Populate mobile type filter checkboxes
+  const oldTypeCounts = typeCounts;
+  typeCounts = countTypes(rinks);
+  if (JSON.stringify([...typeCounts]) !== JSON.stringify([...oldTypeCounts])) {
+    // The first time, the link's types are still waiting for their checkboxes
+    const selectedTypes = isFirst
+      ? filtersFromQuery(window.location.search).selectedTypes
+      : getSelectedTypes();
+    populateTypeCheckboxes("type-filter", "type-checkbox-", selectedTypes, applyFilter);
     populateTypeCheckboxes(
       "mobile-type-filter",
       "mobile-type-checkbox-",
-      urlParams.selectedTypes,
+      selectedTypes,
       syncFiltersFromMobile
     );
-    // The first render ran before the checkboxes existed, so show any types selected in the URL
-    updateTypeFilterSummaries();
+  }
+  const openCount = document.getElementById("mobile-open-count");
+  if (openCount) {
+    openCount.textContent = ` (${rinks.filter((rink) => rink.isOpen).length})`;
+  }
 
+  render({ keepPopup: true });
+
+  scrollers.forEach((scroller, index) => (scroller.scrollTop = scrollPositions[index] ?? 0));
+  if (focusedRink) {
+    const newIndex = rinks.findIndex(
+      ({ name, type, address }) =>
+        name === focusedRink.name && type === focusedRink.type && address === focusedRink.address
+    );
+    document
+      .querySelector<HTMLElement>(`.rink[data-rink-index="${newIndex}"] .rink-name :is(a, button)`)
+      ?.focus({ preventScroll: true });
+  }
+}
+
+/**
+ * Sets up the filters and the search, on computers and on phones, with what the link says.
+ */
+function setUpFilters(): void {
+  const urlParams = filtersFromQuery(window.location.search);
+
+  const checkbox = document.getElementById("show-open-only") as HTMLInputElement;
+  const multipleRinksCheckbox = document.getElementById("show-multiple-rinks") as HTMLInputElement;
+  const searchInput = document.getElementById("search-input") as HTMLInputElement;
+
+  if (checkbox) {
+    checkbox.checked = urlParams.showOpenOnly;
+    checkbox.addEventListener("change", applyFilter);
+  }
+
+  if (multipleRinksCheckbox) {
+    multipleRinksCheckbox.checked = urlParams.showMultipleRinks;
+    multipleRinksCheckbox.addEventListener("change", applyFilter);
+  }
+
+  if (searchInput) {
+    searchInput.value = urlParams.searchTerm;
+    searchInput.addEventListener("input", handleSearch);
+  }
+
+  // Set up last updated filter
+  const lastUpdatedSelect = document.getElementById("last-updated-filter") as HTMLSelectElement;
+  if (lastUpdatedSelect) {
+    lastUpdatedSelect.value = urlParams.lastUpdatedFilter;
+    lastUpdatedSelect.addEventListener("change", applyFilter);
+  }
+
+  // Set up clear buttons
+  document.getElementById("search-clear")?.addEventListener("click", clearSearch);
+  document.getElementById("mobile-search-clear")?.addEventListener("click", clearSearch);
+
+  // Set up mobile filter controls to sync with desktop
+  for (const id of [
+    "mobile-show-open-only",
+    "mobile-show-multiple-rinks",
+    "mobile-last-updated-filter",
+  ]) {
+    document.getElementById(id)?.addEventListener("change", syncFiltersFromMobile);
+  }
+
+  const mobileSearchInput = document.getElementById("mobile-search-input") as HTMLInputElement;
+  if (mobileSearchInput) {
+    mobileSearchInput.value = urlParams.searchTerm;
+    mobileSearchInput.addEventListener("input", () => {
+      updateClearButton(); // Update clear button immediately when typing
+      setMobileListOpen(true);
+      handleSearch();
+    });
+    // The results are in the list, so searching opens it
+    mobileSearchInput.addEventListener("click", () => setMobileListOpen(true));
+    mobileSearchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        mobileSearchInput.blur(); // Hides the phone's keyboard, which covers the results
+      }
+    });
+  }
+
+  syncFiltersToMobile();
+  updateMaintenanceMenus();
+  updateClearButton();
+
+  // Handle browser back/forward navigation
+  window.addEventListener("popstate", () => {
+    const urlParams = filtersFromQuery(window.location.search);
+    if (checkbox) {
+      checkbox.checked = urlParams.showOpenOnly;
+    }
+    if (multipleRinksCheckbox) {
+      multipleRinksCheckbox.checked = urlParams.showMultipleRinks;
+    }
+    if (lastUpdatedSelect) {
+      lastUpdatedSelect.value = urlParams.lastUpdatedFilter;
+    }
+    // Update type checkboxes
+    const typeCheckboxesContainer = document.getElementById("type-filter");
+    if (typeCheckboxesContainer) {
+      const checkboxes = Array.from(
+        typeCheckboxesContainer.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+      );
+      checkboxes.forEach((cb) => {
+        cb.checked = urlParams.selectedTypes.includes(cb.value);
+      });
+    }
+    if (searchInput) {
+      searchInput.value = urlParams.searchTerm;
+    }
     if (mobileSearchInput) {
       mobileSearchInput.value = urlParams.searchTerm;
-      updateClearButton();
-      mobileSearchInput.addEventListener("input", () => {
-        updateClearButton(); // Update clear button immediately when typing
-        setMobileListOpen(true);
-        handleSearch();
-      });
-      // The results are in the list, so searching opens it
-      mobileSearchInput.addEventListener("click", () => setMobileListOpen(true));
-      mobileSearchInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          mobileSearchInput.blur(); // Hides the phone's keyboard, which covers the results
-        }
-      });
     }
+    updateClearButton();
+    applyFilter();
+  });
+}
 
-    const mobileLastUpdatedSelect = document.getElementById(
-      "mobile-last-updated-filter"
-    ) as HTMLSelectElement;
-    if (mobileLastUpdatedSelect) {
-      mobileLastUpdatedSelect.value = urlParams.lastUpdatedFilter;
-      mobileLastUpdatedSelect.addEventListener("change", () => {
-        syncFiltersFromMobile();
-      });
+/**
+ * Gets the height of what shows of the mobile list sheet while it is closed: the warning, if there
+ * is one, and the header. It is 0 on computers.
+ */
+function getPeekHeight(): number {
+  const header = document.getElementById("mobile-list-header");
+  const warnings = document.getElementById("mobile-data-warnings");
+  // The header is hidden while there are no rinks
+  const last = header && header.offsetHeight > 0 ? header : warnings;
+  return last ? last.offsetTop + last.offsetHeight : 0;
+}
+
+/**
+ * Tells the styles about getPeekHeight, since the map ends above it.
+ */
+function updatePeekHeight(): void {
+  const height = getPeekHeight();
+  const { style } = document.documentElement;
+  if (height > 0) {
+    style.setProperty("--peek-height", `${height}px`);
+  } else {
+    style.removeProperty("--peek-height");
+  }
+}
+
+/**
+ * Sets up the rinks list, and on phones the sheet that it is in.
+ */
+function setUpList(): void {
+  // Zoom to a rink when it is clicked in the desktop or mobile list
+  document.querySelectorAll(".rinks-list").forEach((list) => {
+    list.addEventListener("click", handleRinksListClick);
+  });
+
+  // Set up the mobile list sheet
+  const mobileList = document.getElementById("mobile-list");
+  const mobileListSheet = document.getElementById("mobile-list-sheet");
+  if (mobileListSheet) {
+    // The whole header is a button, not just the arrow in it
+    for (const id of ["mobile-list-header", "mobile-data-warnings"]) {
+      document
+        .getElementById(id)
+        ?.addEventListener("click", () => setMobileListOpen(!isMobileListOpen()));
     }
-    // Both selects now hold the URL's value; show it on the maintenance chips
-    updateMaintenanceMenus();
-
-    if (mobileSearchClear) {
-      mobileSearchClear.addEventListener("click", clearSearch);
-    }
-
-    // Handle browser back/forward navigation
-    window.addEventListener("popstate", () => {
-      const urlParams = filtersFromQuery(window.location.search);
-      if (checkbox) {
-        checkbox.checked = urlParams.showOpenOnly;
-      }
-      if (multipleRinksCheckbox) {
-        multipleRinksCheckbox.checked = urlParams.showMultipleRinks;
-      }
-      if (lastUpdatedSelect) {
-        lastUpdatedSelect.value = urlParams.lastUpdatedFilter;
-      }
-      // Update type checkboxes
-      const typeCheckboxesContainer = document.getElementById("type-filter");
-      if (typeCheckboxesContainer) {
-        const checkboxes = Array.from(
-          typeCheckboxesContainer.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
-        );
-        checkboxes.forEach((cb) => {
-          cb.checked = urlParams.selectedTypes.includes(cb.value);
-        });
-      }
-      if (searchInput) {
-        searchInput.value = urlParams.searchTerm;
-      }
-      if (mobileSearchInput) {
-        mobileSearchInput.value = urlParams.searchTerm;
-      }
-      updateClearButton();
-      applyFilter();
+    makeSheetDraggable({
+      sheet: mobileListSheet,
+      isOpen: isMobileListOpen,
+      setOpen: setMobileListOpen,
+      getPeekHeight,
     });
-
-    // Initialize map when Google Maps is ready
-    // Filters are applied to the dots right away
-    const startMap = (): void => {
-      initMap();
-      void initialLocation.then(showNeighborhood);
-
-      const locateButton = document.getElementById("locate-button");
-      if (locateButton && canRequestUserLocation()) {
-        locateButton.hidden = false;
-        locateButton.addEventListener("click", () => void handleLocateClick(locateButton));
-      }
-    };
-    if (typeof google !== "undefined" && google.maps) {
-      startMap();
-    } else {
-      // Google Maps may never load, for example if it is blocked, so apply the URL's filters already
-      render();
-      window.addEventListener("load", () => {
-        if (typeof google !== "undefined" && google.maps) {
-          startMap();
-        }
-      });
+  }
+  mobileList?.addEventListener("click", (e) => {
+    // Tapping the map above the open sheet closes it
+    if (e.target === mobileList) {
+      setMobileListOpen(false);
     }
-  } catch (error) {
-    console.error("Error initializing map:", error);
+  });
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      // Escape first closes what is open over the sheet. This runs before that (capture).
+      if (e.key === "Escape" && !document.querySelector(".about-overlay.open, .chip-menu[open]")) {
+        setMobileListOpen(false);
+      }
+    },
+    { capture: true }
+  );
+  window.addEventListener("resize", updatePeekHeight); // The warning can wrap differently
+  MOBILE_QUERY.addEventListener("change", () => {
+    setMobileListOpen(false);
+    renderList();
+    setSelectedLocation(selectedLocationKey); // May have changed since the list's HTML was made
+    map?.setOptions(getMapControls());
+  });
+}
+
+/**
+ * Initializes the application. The map doesn't wait for the rinks, nor the rinks for the map, so each
+ * works without the other.
+ */
+function init(): void {
+  // Ask now, so that the answer may be ready by the time the map is
+  const initialLocation = requestUserLocation();
+
+  setUpFilters();
+  setUpList();
+  const firstRinks = new Promise<void>((resolve) => {
+    followRinks({
+      onRinks: (rinksByLanguage) => {
+        setRinks(rinksByLanguage[getCurrentLanguage()]);
+        resolve();
+      },
+      onFreshness: (freshness) => {
+        showFreshness(freshness, getT());
+        updatePeekHeight();
+      },
+    });
+  });
+
+  // Initialize map when Google Maps is ready
+  const startMap = (): void => {
+    initMap();
+    void Promise.all([initialLocation, firstRinks]).then(([location]) =>
+      showNeighborhood(location)
+    );
+
+    const locateButton = document.getElementById("locate-button");
+    if (locateButton && canRequestUserLocation()) {
+      locateButton.hidden = false;
+      locateButton.addEventListener("click", () => void handleLocateClick(locateButton));
+    }
+  };
+  if (typeof google !== "undefined" && google.maps) {
+    startMap();
+  } else {
+    // Google Maps may never load, for example if it is blocked
+    window.addEventListener("load", () => {
+      if (typeof google !== "undefined" && google.maps) {
+        startMap();
+      }
+    });
   }
 }
 
 // Start initialization when DOM is ready
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", () => {
-    void init();
-  });
+  document.addEventListener("DOMContentLoaded", init);
 } else {
-  void init();
+  init();
 }

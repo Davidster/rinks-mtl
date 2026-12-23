@@ -218,6 +218,7 @@ export function homePage(lang: Language = "fr"): string {
       color: #2c3e50;
       font-size: 18px;
       line-height: 1.25;
+      text-box: trim-both cap alphabetic; /* Centers the capitals themselves on the icon */
     }
     .main-content {
       grid-column: 2;
@@ -361,6 +362,26 @@ export function homePage(lang: Language = "fr"): string {
       line-height: 1.55;
       color: #3d4a56;
     }
+    .sheet-freshness {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding-top: 16px;
+      border-top: 1px solid #e3e7ea;
+      color: #5a6570;
+      font-size: 13px;
+    }
+    .sheet-freshness:has(p:empty) {
+      display: none;
+    }
+    .sheet-freshness svg {
+      flex-shrink: 0;
+    }
+    .sheet-freshness p {
+      margin: 0;
+      line-height: 1.2;
+      text-box: trim-both cap alphabetic; /* Centers the capitals themselves on the icon */
+    }
     .info-button {
       display: flex;
       align-items: center;
@@ -390,10 +411,15 @@ export function homePage(lang: Language = "fr"): string {
       color: #5f6b76;
     }
     .language-picker a {
-      padding: 4px;
+      padding: 8px 4px;
       color: #5f6b76;
       text-decoration: none;
       transition: color 0.2s;
+    }
+    .language-picker a span {
+      display: block;
+      line-height: 1;
+      text-box: trim-both cap alphabetic; /* Centers the capitals themselves on the icon */
     }
     .language-picker a:hover {
       color: #2c3e50;
@@ -403,7 +429,10 @@ export function homePage(lang: Language = "fr"): string {
       font-weight: 600;
     }
     .language-picker .separator {
-      color: #cfd5da;
+      width: 1px;
+      height: 13px;
+      margin: 0 1px;
+      background: #cfd5da;
     }
     .stats {
       background: white;
@@ -676,6 +705,30 @@ export function homePage(lang: Language = "fr"): string {
       color: #5a6570;
       font-size: 13px;
     }
+    /* The warning when the rinks are old or missing (see freshness.ts) */
+    .data-warnings {
+      flex-shrink: 0;
+    }
+    .data-warning {
+      display: flex;
+      gap: 10px;
+      padding: 12px 20px;
+      background: #ffdf8c;
+      color: #4d3600;
+      font-size: 14px;
+      line-height: 1.4;
+    }
+    .data-warning svg {
+      flex-shrink: 0;
+    }
+    .data-warning p {
+      margin: 0;
+    }
+    /* The warning says it all, and there is nothing to count */
+    .no-rinks .results-summary,
+    .no-rinks .mobile-list-header {
+      display: none;
+    }
     .results-summary strong {
       color: #2c3e50;
     }
@@ -932,8 +985,11 @@ export function homePage(lang: Language = "fr"): string {
     }
     /* Mobile responsive styles. The width is also in map.ts (MOBILE_QUERY). */
     @media (max-width: 768px) {
+      html {
+        /* What shows of the list sheet while it is closed. More with a warning (see map.ts). */
+        --peek-height: 64px;
+      }
       html, body {
-        --peek-height: 64px; /* What shows of the list sheet while it is closed */
         overflow: hidden;
         height: 100vh;
         height: 100dvh; /* Use dynamic viewport height for mobile browsers */
@@ -1062,11 +1118,6 @@ export function homePage(lang: Language = "fr"): string {
       .language-picker .info-button {
         padding-right: 8px;
       }
-      .language-picker a span {
-        display: block;
-        line-height: 1;
-        text-box: trim-both cap alphabetic; /* Centers the capitals themselves on the icon */
-      }
       .language-picker .info-button svg {
         width: 20px;
         height: 20px;
@@ -1150,12 +1201,26 @@ export function homePage(lang: Language = "fr"): string {
       .list-open .mobile-list-sheet {
         transform: translateY(0);
       }
-      /* With the handle above it, as tall as the part that shows while the sheet is closed */
+      .mobile-list .data-warning {
+        margin-top: 8px;
+        padding: 10px 16px;
+      }
+      /* Without rinks, there is nothing to open. Hiding the handle also stops it from being pulled. */
+      .no-rinks .mobile-list .sheet-handle {
+        display: none;
+      }
+      .no-rinks .mobile-list-sheet {
+        background: #ffdf8c;
+      }
+      .no-rinks .mobile-list .data-warning {
+        margin-top: 0;
+        padding-bottom: 16px;
+      }
       .mobile-list-header {
         display: flex;
         align-items: center;
         flex-shrink: 0;
-        height: calc(var(--peek-height) - 12px);
+        height: 52px; /* With the handle above it, as tall as --peek-height */
         padding: 0 16px 4px;
         border-bottom: 1px solid #eceff1;
       }
@@ -1249,7 +1314,7 @@ export function homePage(lang: Language = "fr"): string {
       </div>
       <div class="language-picker">
         <a href="/fr" class="language-link ${lang === "fr" ? "active" : ""}" data-lang="fr" lang="fr"${lang === "fr" ? ' aria-current="page"' : ""}><span>FR</span></a>
-        <span class="separator" aria-hidden="true">|</span>
+        <span class="separator"></span>
         <a href="/en" class="language-link ${lang === "en" ? "active" : ""}" data-lang="en" lang="en"${lang === "en" ? ' aria-current="page"' : ""}><span>EN</span></a>
         <button type="button" class="info-button" id="info-button" aria-label="${t.aboutThisMap}" aria-controls="about-overlay">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -1282,6 +1347,11 @@ export function homePage(lang: Language = "fr"): string {
           </div>
           <!-- Only shown in the sheet, but always in the page's HTML for search engines -->
           <p class="intro-text">${t.introText}</p>
+          <div class="sheet-freshness">
+            <svg width="15" height="15" viewBox="1.5 1.5 21 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 6.5V12l3.5 2" /></svg>
+            <!-- Filled by freshness.ts -->
+            <p id="data-freshness"></p>
+          </div>
         </div>
       </div>
       ${errorHtml}
@@ -1299,6 +1369,8 @@ export function homePage(lang: Language = "fr"): string {
         ${searchBoxHtml("", t)}
         ${filterChipsHtml("", t)}
       </div>
+      <!-- Filled by freshness.ts. Always there, so that screen readers notice new warnings -->
+      <div class="data-warnings" role="status"></div>
       <p class="results-summary" aria-live="polite"></p>
       <div class="rinks-list-container">
         <div class="rinks-list" id="rinks-list">
@@ -1311,6 +1383,7 @@ export function homePage(lang: Language = "fr"): string {
   <div class="mobile-list" id="mobile-list">
     <div class="mobile-list-sheet" id="mobile-list-sheet">
       <div class="sheet-handle sheet-grip" aria-hidden="true"></div>
+      <div class="data-warnings sheet-grip" id="mobile-data-warnings" role="status"></div>
       <div class="mobile-list-header sheet-grip" id="mobile-list-header">
         <p class="results-summary" aria-live="polite"></p>
         <button type="button" class="sheet-close list-toggle" id="list-toggle" aria-label="${t.rinksList}" aria-controls="mobile-list-scroller" aria-expanded="false">

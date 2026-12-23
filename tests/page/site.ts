@@ -79,8 +79,27 @@ export interface SiteOptions {
   readonly isAnimated?: boolean;
   /** Whether to show all 226 rinks, which is slower */
   readonly hasAllRinks?: boolean;
-  /** Whether the server can't get the rinks */
-  readonly isBroken?: boolean;
+  /** How the server is when the page opens */
+  readonly server?: Partial<FakeServer>;
+}
+
+/** What our server has and says. Tests can change it while the page is open. */
+export interface FakeServer {
+  rinks: { readonly en: readonly Rink[]; readonly fr: readonly Rink[] } | null;
+  /** How long ago the server got the rinks from the city's site */
+  ageMs: number;
+  isCityDown: boolean;
+  /** Whether the page can reach the server */
+  isReachable: boolean;
+}
+
+/** The page's connection to /api/updates */
+class FakeEventSource {
+  static readonly CLOSED = 2;
+  readyState = 0;
+  onmessage: ((event: { readonly data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  close = () => (this.readyState = FakeEventSource.CLOSED);
 }
 
 const PIXEL_RATIO = 2;
@@ -128,12 +147,16 @@ export class Site {
   private readonly contexts = new Map<object, FakeContext>();
   private readonly pictures = new Map<object, Picture>();
   private readonly layoutListeners: (() => void)[] = [];
+  private connections: FakeEventSource[] = [];
+  /** How often the page downloaded the rinks */
+  downloadCount = 0;
 
   private constructor(
     private readonly t: TestContext,
     private readonly window: DOMWindow,
     private isMobile: boolean,
-    private readonly fakeMaps: FakeMaps | null
+    private readonly fakeMaps: FakeMaps | null,
+    private readonly server: FakeServer
   ) {
     this.document = window.document;
   }
@@ -147,7 +170,7 @@ export class Site {
       visitor = "unavailable",
       isAnimated = false,
       hasAllRinks = false,
-      isBroken = false,
+      server = {},
     }: SiteOptions = {}
   ): Promise<Site> {
     t.mock.timers.reset();
@@ -155,14 +178,14 @@ export class Site {
     const lang = path.startsWith("/en") ? "en" : "fr";
     const html = homePage(lang).replace(/<style>[\s\S]*?<\/style>/, ""); // Slow to read, and unused
     const { window } = new JSDOM(html, { url: `http://localhost:8080${path}` });
-    const site = new Site(t, window, isMobile, drawing ? createFakeMaps(drawing) : null);
-    const rinks = hasAllRinks ? savedRinks : pickedRinks;
-    site.fakeBrowser({
-      lang,
-      visitor,
-      isAnimated,
-      response: isBroken ? new Response("{}", { status: 500 }) : Response.json({ rinks }),
+    const site = new Site(t, window, isMobile, drawing ? createFakeMaps(drawing) : null, {
+      rinks: hasAllRinks ? savedRinks : pickedRinks,
+      ageMs: 0,
+      isCityDown: false,
+      isReachable: true,
+      ...server,
     });
+    site.fakeBrowser({ lang, visitor, isAnimated });
 
     siteScripts.runInThisContext();
     await site.settle();
@@ -174,12 +197,7 @@ export class Site {
     lang,
     visitor,
     isAnimated,
-    response,
-  }: Required<Pick<SiteOptions, "visitor" | "isAnimated">> & {
-    readonly lang: string;
-    /** Answers /api/rinks */
-    readonly response: Response;
-  }): void {
+  }: Required<Pick<SiteOptions, "visitor" | "isAnimated">> & { readonly lang: string }): void {
     const { window, isMobile, contexts } = this;
     const define = (target: object, values: object): void => {
       for (const [name, value] of Object.entries(values)) {
@@ -224,6 +242,7 @@ export class Site {
             : onFound({ coords: visitor }),
       },
     });
+    define(window.document, { visibilityState: "visible" });
     define(window.HTMLImageElement.prototype, { decode: () => Promise.resolve() });
     define(window.HTMLCanvasElement.prototype, {
       getContext(this: object) {
@@ -249,18 +268,82 @@ export class Site {
 
     const { AbortController, document, Element, Event, HTMLElement, navigator, Node } = window;
     const { HTMLInputElement, HTMLSelectElement } = window;
+    const connect = (connection: FakeEventSource): void => {
+      this.connections.push(connection);
+      queueMicrotask(() => this.tellPage(connection));
+    };
     define(globalThis, {
       ...{ AbortController, document, Element, Event, HTMLElement, navigator, Node, window },
       ...{ HTMLInputElement, HTMLSelectElement },
       fetch: (url: string) => {
         assert.equal(url, "/api/rinks");
-        return Promise.resolve(response);
+        this.downloadCount++;
+        const { rinks, isReachable } = this.server;
+        return isReachable
+          ? Promise.resolve(Response.json({ rinks, ...this.status }))
+          : Promise.reject(new TypeError("Failed to fetch"));
+      },
+      EventSource: class extends FakeEventSource {
+        constructor(url: string) {
+          super();
+          assert.equal(url, "/api/updates");
+          connect(this);
+        }
       },
       google: this.fakeMaps?.google,
     });
     if (!this.fakeMaps) {
       Reflect.deleteProperty(globalThis, "google"); // The site checks whether it exists
     }
+  }
+
+  private get status(): object {
+    const { rinks, ageMs, isCityDown } = this.server;
+    return {
+      version: rinks && JSON.stringify(rinks),
+      ageMs: rinks && ageMs,
+      isCityDown,
+    };
+  }
+
+  /** Sends the server's status over a connection, or breaks it if the server isn't reachable */
+  private tellPage(connection: FakeEventSource): void {
+    if (connection.readyState === FakeEventSource.CLOSED) {
+      return;
+    }
+    if (this.server.isReachable) {
+      connection.readyState = 1;
+      connection.onmessage?.({ data: JSON.stringify(this.status) });
+    } else {
+      connection.readyState = 0;
+      connection.onerror?.();
+    }
+  }
+
+  /** Changes something about the server, which then tells the page */
+  async updateServer(changes: Partial<FakeServer>): Promise<void> {
+    Object.assign(this.server, changes);
+    this.connections.forEach((connection) => this.tellPage(connection));
+    await this.settle();
+  }
+
+  /** How many connections to the server the page has open */
+  get connectionCount(): number {
+    return this.connections.filter(({ readyState }) => readyState !== FakeEventSource.CLOSED)
+      .length;
+  }
+
+  /** Changes to another tab, or back */
+  async setVisible(isVisible: boolean): Promise<void> {
+    Object.assign(this.document, { visibilityState: isVisible ? "visible" : "hidden" });
+    this.document.dispatchEvent(new this.window.Event("visibilitychange"));
+    await this.settle();
+  }
+
+  /** The warning above the list, or "" */
+  get warning(): string {
+    const list = this.isMobile ? "#mobile-list" : ".sidebar";
+    return this.get(`${list} .data-warnings`).textContent?.trim() ?? "";
   }
 
   /** Lets some time pass, for the site only, and then waits for what it started */

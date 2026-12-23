@@ -28,6 +28,15 @@ export interface ClientTranslations {
   readonly unknown: string;
   readonly locationDenied: string;
   readonly locationUnavailable: string;
+  /** {ago} is like "4 minutes ago", or justNow */
+  readonly dataRefreshed: string;
+  readonly justNow: string;
+  /** The warnings above the list. The city's site is only mentioned if it is the reason. */
+  readonly mayBeOutdated: string;
+  readonly cantLoadRinks: string;
+  readonly cantReachCity: string;
+  readonly lastRefreshed: string;
+  readonly rinksWillAppear: string;
 }
 
 const translations: Record<Language, ClientTranslations> = {
@@ -53,6 +62,13 @@ const translations: Record<Language, ClientTranslations> = {
     locationDenied:
       "L'accès à votre position est bloqué. Autorisez-le dans les paramètres de votre navigateur.",
     locationUnavailable: "Impossible de trouver votre position.",
+    dataRefreshed: "Données actualisées {ago}",
+    justNow: "à l'instant",
+    mayBeOutdated: "Ces conditions pourraient ne plus être à jour.",
+    cantLoadRinks: "Impossible de charger les patinoires pour le moment.",
+    cantReachCity: "Nous n'arrivons pas à joindre le site de la Ville.",
+    lastRefreshed: "Dernière actualisation {ago}.",
+    rinksWillAppear: "Elles s'afficheront ici dès que possible.",
   },
   en: {
     locale: "en-CA",
@@ -75,6 +91,13 @@ const translations: Record<Language, ClientTranslations> = {
     unknown: "Unknown",
     locationDenied: "Location access is blocked. Allow it in your browser's settings.",
     locationUnavailable: "Couldn't find your location.",
+    dataRefreshed: "Data refreshed {ago}",
+    justNow: "just now",
+    mayBeOutdated: "These conditions may be out of date.",
+    cantLoadRinks: "We can't load the rinks right now.",
+    cantReachCity: "We can't reach the city's site.",
+    lastRefreshed: "Last refreshed {ago}.",
+    rinksWillAppear: "They'll appear here as soon as we can.",
   },
 };
 

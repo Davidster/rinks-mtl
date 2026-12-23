@@ -1,0 +1,180 @@
+/**
+ * New rinks that arrive while the page is open, and what the page says when they are old or missing.
+ */
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Rink } from "../../src/public/rinkFilters.js";
+import { CLOSED, OPEN_COUNT, RINKS, Site } from "./site.js";
+
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+
+const OUTDATED = "Ces conditions pourraient ne plus être à jour.";
+const CANT_LOAD = "Impossible de charger les patinoires pour le moment.";
+const CANT_REACH = "Nous n'arrivons pas à joindre le site de la Ville.";
+const WILL_APPEAR = "Elles s'afficheront ici dès que possible.";
+
+/** Makes rinks for the server, the same in both languages */
+function toServer(rinks: readonly Rink[]) {
+  return { rinks: { en: rinks, fr: rinks } };
+}
+
+/** Opens every rink at the closed place that the tests use */
+const REOPENED = RINKS.map((rink) =>
+  rink.name === CLOSED.name ? { ...rink, isOpen: true, iceStatus: "Ouvert" } : rink
+);
+
+for (const isMobile of [false, true]) {
+  test(`${isMobile ? "phone" : "computer"}: shows changes without losing the visitor's place`, async (t) => {
+    const site = await Site.open(t, { isMobile });
+    await site.pressNear(CLOSED);
+    assert.match(site.get(".rink-popup").textContent ?? "", /Fermée/);
+    const camera = site.map.camera;
+    const { downloadCount } = site;
+    const card = site.rinks.find((rink) => rink.classList.contains("selected"));
+    card?.querySelector("button")?.focus();
+    const scroller = site.get(
+      isMobile ? "#mobile-list-scroller" : ".sidebar .rinks-list-container"
+    );
+    scroller.scrollTop = 120;
+
+    await site.updateServer({ ageMs: 0 });
+    assert.equal(site.downloadCount, downloadCount, "Nothing changed, so nothing to download");
+
+    await site.updateServer(toServer(REOPENED));
+    assert.equal(site.downloadCount, downloadCount + 1);
+    assert.match(site.get(".rink-popup").textContent ?? "", /Ouverte/);
+    assert.deepEqual(site.popups, [CLOSED.name]);
+    assert.equal(site.map.camera, camera, "The map doesn't move");
+    const reopenedCount = REOPENED.filter((rink) => rink.isOpen).length;
+    assert.ok(reopenedCount > OPEN_COUNT);
+    assert.match(site.summary, new RegExp(`^${reopenedCount} ouvertes`));
+    assert.equal(site.get("#mobile-open-count").textContent, ` (${reopenedCount})`);
+    assert.equal(scroller.scrollTop, 120);
+    const focused = site.document.activeElement?.closest(".rink");
+    assert.ok(focused?.classList.contains("selected"), "Keeps the keyboard's place");
+
+    // The place disappears from the city's site
+    await site.updateServer(toServer(RINKS.filter((rink) => rink.name !== CLOSED.name)));
+    assert.deepEqual(site.popups, []);
+  });
+}
+
+test("new rinks are filtered like the others", async (t) => {
+  const type = "Anneau de glace";
+  const site = await Site.open(t, { path: `/fr?open=true&types=${type}`, drawing: null });
+  assert.equal(site.rinks.length, 0);
+  await site.updateServer(
+    toServer(RINKS.map((rink) => (rink.type === type ? { ...rink, isOpen: true } : rink)))
+  );
+  assert.equal(site.rinks.length, RINKS.filter((rink) => rink.type === type).length);
+  assert.equal(site.query, `?open=true&types=${type}`.replace(/ /g, "+"));
+  // Another type appears, which changes the menu
+  await site.updateServer(toServer(REOPENED.map((rink, i) => (i ? rink : { ...rink, type: "Z" }))));
+  assert.equal(site.getAll(`#type-filter input:checked`).length, 1);
+  assert.ok(site.document.querySelector('#type-filter input[value="Z"]'));
+});
+
+test("says how old the data is, and warns after 2 hours", async (t) => {
+  const site = await Site.open(t, { drawing: null });
+  const getLine = () => site.get("#data-freshness").textContent;
+  assert.equal(getLine(), "Données actualisées à l'instant");
+  await site.updateServer({ ageMs: 4 * MINUTE_MS });
+  assert.equal(getLine(), "Données actualisées il y a 4 minutes");
+  await site.updateServer({ ageMs: 119.5 * MINUTE_MS, isCityDown: true });
+  assert.equal(getLine(), "Données actualisées il y a 1 heure");
+  assert.equal(site.warning, "");
+
+  await site.settle(MINUTE_MS); // The page counts by itself too
+  assert.equal(site.warning, `${OUTDATED} ${CANT_REACH} Dernière actualisation il y a 2 heures.`);
+  assert.equal(site.rinks.length, RINKS.length, "Still shows the rinks");
+
+  await site.updateServer({ isCityDown: false });
+  await site.updateServer({ ageMs: 50 * HOUR_MS });
+  assert.equal(site.warning, `${OUTDATED} Dernière actualisation il y a 2 jours.`);
+  await site.updateServer({ ageMs: 0 });
+  assert.equal(site.warning, "");
+});
+
+test("only blames the city while the page can reach our server", async (t) => {
+  const site = await Site.open(t, {
+    drawing: null,
+    path: "/en",
+    server: { ageMs: 3 * HOUR_MS, isCityDown: true },
+  });
+  const title = "These conditions may be out of date.";
+  const age = "Last refreshed 3 hours ago.";
+  assert.equal(site.warning, `${title} We can't reach the city's site. ${age}`);
+  await site.updateServer({ isReachable: false });
+  assert.match(site.warning, /city's site/, "Short interruptions don't matter");
+  await site.settle(10_000);
+  assert.equal(site.warning, `${title} ${age}`);
+  await site.updateServer({ isReachable: true });
+  assert.match(site.warning, /city's site/);
+});
+
+for (const isMobile of [false, true]) {
+  test(`${isMobile ? "phone" : "computer"}: without rinks, the map works and the rinks come later`, async (t) => {
+    const type = REOPENED.find((rink) => rink.isOpen)?.type ?? "";
+    const site = await Site.open(t, {
+      isMobile,
+      path: `/fr?open=true&types=${type}`,
+      server: { rinks: null, isCityDown: true },
+    });
+    assert.equal(site.warning, `${CANT_LOAD} ${CANT_REACH} ${WILL_APPEAR}`);
+    assert.equal(site.summary, "");
+    assert.equal(site.get("#data-freshness").textContent, "");
+    assert.equal(site.map.getZoom(), 11);
+    if (isMobile) {
+      await site.press("#mobile-data-warnings");
+      assert.equal(site.isListOpen, false, "There is nothing to open");
+    }
+
+    await site.updateServer({ ...toServer(REOPENED), isCityDown: false });
+    assert.equal(site.warning, "");
+    const expected = REOPENED.filter((rink) => rink.isOpen && rink.type === type);
+    assert.ok(expected.length > 0 && expected.length < RINKS.length);
+    assert.equal(site.rinks.length, expected.length, "Keeps the link's filters");
+    await site.settle(); // The dots' pictures load first
+    assert.ok(site.getCanvasDots().length > 0);
+  });
+}
+
+test("our own server being down isn't the city's fault, and the page recovers", async (t) => {
+  const site = await Site.open(t, { drawing: null, server: { isReachable: false } });
+  assert.equal(site.warning, `${CANT_LOAD} ${WILL_APPEAR}`);
+  await site.updateServer({ isReachable: true });
+  assert.equal(site.warning, "");
+  assert.equal(site.rinks.length, RINKS.length);
+});
+
+test("the city having no rinks isn't an error", async (t) => {
+  const site = await Site.open(t, { server: toServer([]) });
+  assert.equal(site.warning, "");
+  assert.equal(site.summary, "0 ouverte 0 fermée");
+  assert.equal(site.get("#data-freshness").textContent, "Données actualisées à l'instant");
+  await site.updateServer(toServer(RINKS));
+  assert.equal(site.rinks.length, RINKS.length);
+});
+
+test("only stays connected while it is on screen, and doesn't warn before it has asked", async (t) => {
+  const site = await Site.open(t, { drawing: null });
+  assert.equal(site.connectionCount, 1);
+  await site.setVisible(false);
+  assert.equal(site.connectionCount, 0);
+  await site.settle(3 * HOUR_MS);
+  assert.equal(site.warning, "", "The server is probably fine");
+  await site.setVisible(true);
+  assert.equal(site.connectionCount, 1);
+  assert.equal(site.warning, "");
+  assert.equal(site.get("#data-freshness").textContent, "Données actualisées à l'instant");
+
+  await site.setVisible(false);
+  await site.settle(3 * HOUR_MS);
+  await site.updateServer({ isReachable: false });
+  await site.setVisible(true);
+  assert.equal(site.warning, "");
+  await site.settle(10_000);
+  assert.equal(site.warning, `${OUTDATED} Dernière actualisation il y a 3 heures.`);
+});

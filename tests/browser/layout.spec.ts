@@ -36,6 +36,41 @@ async function expectMenuVisible(site: Site, menu: Locator): Promise<void> {
   await expect(panel).toBeHidden();
 }
 
+test("warnings about the data can be seen, and don't cover the map", async ({
+  site,
+  page,
+  isMobile,
+}) => {
+  /** Checks that the map ends where the closed sheet starts, so that Google's logo stays visible */
+  const expectMapAboveSheet = async (): Promise<void> => {
+    const gap = await page.evaluate(() => {
+      const map = document.getElementById("map-container")?.getBoundingClientRect();
+      const sheet = document.getElementById("mobile-list-sheet")?.getBoundingClientRect();
+      return map && sheet ? sheet.top - map.bottom : NaN;
+    });
+    expect(Math.abs(gap)).toBeLessThan(1);
+  };
+
+  await site.open("/fr", null, { ageMs: 3 * 60 * 60 * 1000, isCityDown: true });
+  await expect(site.warning).toBeInViewport({ ratio: 1 });
+  await expect(site.warning).toContainText("il y a 3 heures");
+  await expect(site.summary).toBeInViewport({ ratio: 1 });
+  if (isMobile) {
+    await expect(expectMapAboveSheet).toPass();
+    await site.press(site.warning);
+    await expect(site.rinks.first()).toBeInViewport();
+    await expect(site.warning, "stays above the open list").toBeInViewport({ ratio: 1 });
+  }
+
+  await site.open("/fr", null, { ageMs: null });
+  await expect(site.warning).toBeInViewport({ ratio: 0.99 }); // Its height isn't a whole number
+  await expect(site.warning).toContainText("Impossible");
+  await expect(site.summary).toBeHidden();
+  if (isMobile) {
+    await expect(expectMapAboveSheet).toPass();
+  }
+});
+
 test("everything fits on the screen and can be seen", async ({ site, page, isMobile }) => {
   await site.open("/fr", null);
   const overflow = await page.evaluate(

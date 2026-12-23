@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Camera } from "./fakeMaps.js";
-import { ALL_PLACES, CLOSED, OPEN, PLACES, Site } from "./site.js";
+import { ALL_PLACES, CLOSED, OPEN, PLACES, RINKS, Site } from "./site.js";
 
 const OPEN_PLACES = PLACES.filter((place) => place.isOpen);
 
@@ -62,6 +62,23 @@ test("the mouse shows what can be clicked", async (t) => {
   site.map.hover(CLOSED, 0, 60);
   assert.equal(site.get("#map").title, "");
   assert.equal(site.map.options.draggableCursor, null);
+});
+
+test("hovering a dot shows its park once, even with several rinks", async (t) => {
+  const site = await Site.open(t);
+  const park = RINKS.find(
+    (rink, index) =>
+      rink.lat !== undefined &&
+      RINKS.some(
+        ({ name, lat, lng }, i) =>
+          i > index && name === rink.name && lat === rink.lat && lng === rink.lng
+      )
+  );
+  assert.ok(park?.lat !== undefined && park.lng !== undefined);
+  const position = { lat: park.lat, lng: park.lng };
+  site.map.moveCamera({ center: position, zoom: 15 });
+  site.map.hover(position);
+  assert.equal(site.get("#map").title, park.name);
 });
 
 for (const drawing of ["canvas", "raster", "no-canvas"] as const) {

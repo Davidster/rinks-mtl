@@ -2,18 +2,12 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { connect } from "node:net";
+import { createInterface } from "node:readline";
 import { after, before, test } from "node:test";
 import savedRinks from "../data/rinks.json" with { type: "json" };
 import { env } from "../../src/env.js";
 import { server } from "../../src/server.js";
-import {
-  fakeCity,
-  getSavedListing,
-  hideLogs,
-  SAVED_ON,
-  setNow,
-  useGeocodingCache,
-} from "./fakeCity.js";
+import { fakeCity, getSavedListing, hideLogs, SAVED_ON, useGeocodingCache } from "./fakeCity.js";
 
 hideLogs();
 
@@ -149,28 +143,73 @@ test("survives requests that make no sense", async () => {
   }
 });
 
-test("lists every rink with its location, from the city's pages", async (t) => {
+function parseObject(json: string): Record<string, unknown> {
+  const value: unknown = JSON.parse(json);
+  assert.ok(typeof value === "object" && value !== null);
+  return { ...value };
+}
+
+/** Connects to the updates like a page does */
+async function followUpdates(): Promise<{
+  readonly headers: http.IncomingHttpHeaders;
+  /** Waits for the next message */
+  next(): Promise<Record<string, unknown>>;
+  close(): void;
+}> {
+  const options = { host: "127.0.0.1", port, path: "/api/updates", agent: false };
+  const response = await new Promise<http.IncomingMessage>((resolve, reject) => {
+    http.get(options, resolve).on("error", reject);
+  });
+  const messages = createInterface({ input: response })[Symbol.asyncIterator]();
+  return {
+    headers: response.headers,
+    next: async () => {
+      const { value } = await messages.next();
+      assert.equal((await messages.next()).value, "", "An empty line ends each message");
+      return parseObject(String(value).replace(/^data: /, ""));
+    },
+    close: () => response.destroy(),
+  };
+}
+
+test("lists every rink with its location, and tells pages about new ones", async (t) => {
   const cache: unknown = JSON.parse(readFileSync(new URL("rinks_geocoding.json", ROOT), "utf8"));
   const listings = { en: getSavedListing("en"), fr: getSavedListing("fr") };
+  useGeocodingCache(Object(cache));
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: SAVED_ON });
 
-  await t.test("but fails while the city's site is down", async (t) => {
-    t.mock.method(globalThis, "fetch", () => Promise.reject(new TypeError("fetch failed")));
-    const { status, body } = await get("/api/rinks");
-    assert.equal(status, 500);
-    assert.deepEqual(JSON.parse(body), { error: "Internal Server Error" });
-  });
+  // The city's site is down when the server starts
+  const down = t.mock.method(globalThis, "fetch", () =>
+    Promise.reject(new TypeError("fetch failed"))
+  );
+  const failed = await get("/api/rinks");
+  assert.equal(failed.status, 200);
+  const noRinks = { version: null, ageMs: null, isCityDown: true };
+  assert.deepEqual(JSON.parse(failed.body), { rinks: null, ...noRinks });
+  assert.equal((await get("/health")).status, 503);
+  const updates = await followUpdates();
+  assert.equal(updates.headers["content-type"], "text/event-stream");
+  assert.deepEqual(await updates.next(), noRinks);
 
-  await t.test("and works again once it is back", async (t) => {
-    useGeocodingCache(Object(cache));
-    setNow(t, SAVED_ON);
-    const requests = fakeCity(t, listings);
-    const { status, headers, body } = await get("/api/rinks");
-    assert.equal(status, 200);
-    assert.equal(headers["content-type"], "application/json");
-    // Google isn't needed, since the repo has every address
-    assert.ok(requests.every((url) => url.startsWith("https://montreal.ca/")));
-    // As lines of text, so that only the ones that differ are shown
-    const toLines = (response: unknown) => JSON.stringify(response).split("},");
-    assert.deepEqual(toLines(JSON.parse(body)), toLines({ rinks: savedRinks }));
-  });
+  // It is back when the server tries again
+  down.mock.restore();
+  const requests = fakeCity(t, listings);
+  t.mock.timers.tick(60 * 1000);
+  const { version, ...status } = await updates.next();
+  assert.equal(typeof version, "string");
+  assert.deepEqual(status, { ageMs: 0, isCityDown: false });
+  assert.equal(requests.length, 24);
+  // Google isn't needed, since the repo has every address
+  assert.ok(requests.every((url) => url.startsWith("https://montreal.ca/")));
+  assert.equal((await get("/health")).status, 200);
+
+  const { headers, body } = await get("/api/rinks");
+  assert.equal(headers["content-type"], "application/json");
+  assert.equal(requests.length, 24, "Answers from its copy");
+  const response = parseObject(body);
+  assert.equal(response.version, version);
+  // As lines of text, so that only the ones that differ are shown
+  const toLines = (rinks: unknown) => JSON.stringify(rinks).split("},");
+  assert.deepEqual(toLines(response.rinks), toLines(savedRinks));
+  updates.close();
 });

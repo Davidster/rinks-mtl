@@ -189,6 +189,20 @@ export class FakeInfoWindow extends WithEvents {
     this.trigger("domready");
   }
 
+  /** Replaces what an open popup shows. Google then also triggers domready again. */
+  setHeaderContent(header: HTMLElement): void {
+    this.element?.firstElementChild?.replaceWith(header);
+  }
+
+  setContent(content: string): void {
+    const header = this.element?.firstElementChild;
+    if (this.element && header) {
+      this.element.innerHTML = content;
+      this.element.prepend(header);
+      this.trigger("domready");
+    }
+  }
+
   close(): void {
     this.element?.remove();
     this.isOpen = false;
