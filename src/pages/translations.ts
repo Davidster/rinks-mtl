@@ -44,7 +44,7 @@ const translations: Record<Language, Translations> = {
   fr: {
     lang: "fr",
     htmlLang: "fr",
-    siteTitle: "Patinoires extérieures à Montréal – Carte interactive et entretien récent",
+    siteTitle: "Patinoires extérieures à Montréal : carte et conditions",
     metaDescription:
       "Carte interactive des patinoires extérieures de Montréal avec conditions de glace en temps réel, mises à jour d'entretien récentes et emplacements dans toute la ville. Données provenant du site Web officiel de la Ville de Montréal.",
     introText:
@@ -82,7 +82,7 @@ const translations: Record<Language, Translations> = {
   en: {
     lang: "en",
     htmlLang: "en",
-    siteTitle: "Outdoor Hockey Rinks in Montreal – Live Map & Recent Maintenance",
+    siteTitle: "Montreal Outdoor Skating Rinks: Live Map & Ice Conditions",
     metaDescription:
       "Interactive map of Montreal's outdoor hockey rinks (patinoires extérieures) with real-time ice conditions, recent maintenance updates, and locations across the city. Data sourced from the official City of Montreal website.",
     introText:
