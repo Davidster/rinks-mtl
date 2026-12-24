@@ -108,7 +108,7 @@ test("never serves files from outside the public folder", async () => {
     "/public//../../package.json",
     "/public/..\\..\\package.json",
     "/public/../../src/public/map.ts",
-    "/public/../../node_modules/cheerio/package.json",
+    "/public/../../node_modules/node-html-parser/package.json",
     "/public/%2e%2e/%2e%2e/package.json",
     "/public/..%2f..%2fpackage.json",
     "/public/../../../../../../../../etc/passwd",

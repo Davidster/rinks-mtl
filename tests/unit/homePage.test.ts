@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import * as cheerio from "cheerio";
 import { env } from "../../src/env.js";
 import { homePage } from "../../src/pages/home.js";
 import { getTranslations, isValidLanguage } from "../../src/pages/translations.js";
 import { getClientTranslations } from "../../src/public/translations.js";
+import { JSDOM } from "../page/loadJsdom.js";
 
 env.SITE_URL = "https://example.com";
 env.GOOGLE_MAPS_FRONTEND_API_KEY = "frontend-key";
@@ -14,39 +14,40 @@ env.GOOGLE_MAPS_BACKEND_API_KEY = "backend-key";
 const LANGUAGES = ["fr", "en"] as const;
 
 function getIds(html: string): readonly string[] {
-  const $ = cheerio.load(html);
-  return $("[id]")
-    .toArray()
-    .map((element) => $(element).attr("id") ?? "");
+  const { document } = new JSDOM(html).window;
+  return [...document.querySelectorAll("[id]")].map((element) => element.id);
 }
 
 for (const lang of LANGUAGES) {
   test(`the ${lang} page is complete`, () => {
     const html = homePage(lang);
-    const $ = cheerio.load(html);
+    const { document } = new JSDOM(html).window;
+    const getText = (selector: string) => document.querySelector(selector)?.textContent ?? "";
+    const getAttribute = (selector: string, name: string) =>
+      document.querySelector(selector)?.getAttribute(name);
     const t = getTranslations(lang);
-    assert.equal($("html").attr("lang"), lang);
-    assert.equal($("title").text(), t.siteTitle);
-    assert.equal($("h1").text(), t.welcomeTitle);
-    assert.equal($('link[rel="canonical"]').attr("href"), `https://example.com/${lang}`);
+    assert.equal(document.documentElement.lang, lang);
+    assert.equal(getText("title"), t.siteTitle);
+    assert.equal(getText("h1"), t.welcomeTitle);
+    assert.equal(getAttribute('link[rel="canonical"]', "href"), `https://example.com/${lang}`);
     for (const other of LANGUAGES) {
-      const link = $(`link[rel="alternate"][hreflang="${other}"]`);
-      assert.equal(link.attr("href"), `https://example.com/${other}`);
+      const link = `link[rel="alternate"][hreflang="${other}"]`;
+      assert.equal(getAttribute(link, "href"), `https://example.com/${other}`);
     }
-    assert.equal($('.language-link[aria-current="page"]').attr("data-lang"), lang);
-    assert.doesNotThrow(() => void JSON.parse($('script[type="application/ld+json"]').text()));
-    assert.doesNotThrow(() => void JSON.parse($('script[type="importmap"]').text()));
+    assert.equal(getAttribute('.language-link[aria-current="page"]', "data-lang"), lang);
+    assert.doesNotThrow(() => void JSON.parse(getText('script[type="application/ld+json"]')));
+    assert.doesNotThrow(() => void JSON.parse(getText('script[type="importmap"]')));
 
     assert.doesNotMatch(html, /undefined|\[object |\bNaN\b|\$\{/);
-    $("script, style").remove();
-    assert.doesNotMatch($("body").text(), /[{}]/, "No blanks left to fill in");
+    document.querySelectorAll("script, style").forEach((element) => element.remove());
+    assert.doesNotMatch(getText("body"), /[{}]/, "No blanks left to fill in");
   });
 
   test(`the ${lang} page's buttons and fields all have a name for screen readers`, () => {
-    const $ = cheerio.load(homePage(lang));
-    $("button, input[type='text']").each((_index, element) => {
-      const name = $(element).attr("aria-label") ?? $(element).text().trim();
-      assert.ok(name, $.html(element));
+    const { document } = new JSDOM(homePage(lang)).window;
+    document.querySelectorAll("button, input[type='text']").forEach((element) => {
+      const name = element.getAttribute("aria-label") ?? element.textContent.trim();
+      assert.ok(name, element.outerHTML);
     });
   });
 

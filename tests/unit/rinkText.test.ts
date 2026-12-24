@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import * as cheerio from "cheerio";
 import savedRinks from "../data/rinks.json" with { type: "json" };
 import type { Rink } from "../../src/public/rinkFilters.js";
 import {
@@ -10,6 +9,7 @@ import {
   updatedTimeHtml,
 } from "../../src/public/rinkText.js";
 import { getClientTranslations } from "../../src/public/translations.js";
+import { JSDOM } from "../page/loadJsdom.js";
 import { SAVED_ON, setNow } from "./fakeCity.js";
 
 const FR = getClientTranslations("fr");
@@ -17,6 +17,8 @@ const EN = getClientTranslations("en");
 const [FIRST_RINK] = savedRinks.fr;
 assert.ok(FIRST_RINK);
 const RINK: Rink = FIRST_RINK;
+
+const { body } = new JSDOM().window.document;
 
 /** Formats a date in both languages as seen at some moment, with plain spaces */
 function format(t: TestContext, updated: string, now: string): readonly [string, string] {
@@ -61,13 +63,14 @@ test("shows the city's own text if the date can't be read", () => {
 test("has the full date and time ready for hovering and tapping", (t) => {
   setNow(t, SAVED_ON);
   const rink = { ...RINK, lastUpdated: "2026-12-22T15:06:00.000Z" };
-  const $ = cheerio.load(updatedTimeHtml(rink, FR, { capitalizeFirst: true }));
-  const time = $("time.updated-time");
-  assert.equal(time.attr("datetime"), rink.lastUpdated);
-  assert.match(time.text(), /^Aujourd'hui 10/);
-  assert.equal(time.attr("data-short"), time.text());
-  assert.match(time.attr("data-full") ?? "", /22 décembre 2026/);
-  assert.equal(time.attr("title"), time.attr("data-full"));
+  body.innerHTML = updatedTimeHtml(rink, FR, { capitalizeFirst: true });
+  const time = body.querySelector("time.updated-time");
+  assert.ok(time);
+  assert.equal(time.getAttribute("datetime"), rink.lastUpdated);
+  assert.match(time.textContent, /^Aujourd'hui 10/);
+  assert.equal(time.getAttribute("data-short"), time.textContent);
+  assert.match(time.getAttribute("data-full") ?? "", /22 décembre 2026/);
+  assert.equal(time.getAttribute("title"), time.getAttribute("data-full"));
 });
 
 test("the city's data can't add HTML to the page", () => {
@@ -77,9 +80,9 @@ test("the city's data can't add HTML to the page", () => {
     "&lt;img src=x onerror=&quot;alert(&#39;hi&#39;)&quot;&gt; &amp; co"
   );
   for (const searchTerm of ["", "img", "<", "&", "amp", "quot", '"']) {
-    const $ = cheerio.load(`<p>${highlightText(attack, searchTerm)}</p>`);
-    assert.equal($("img").length, 0, searchTerm);
-    assert.equal($("p").text(), attack, searchTerm);
+    body.innerHTML = highlightText(attack, searchTerm);
+    assert.equal(body.querySelector("img"), null, searchTerm);
+    assert.equal(body.textContent, attack, searchTerm);
   }
 });
 
@@ -100,8 +103,8 @@ test("highlighting never changes the text itself", () => {
   for (const { name, address } of savedRinks.fr) {
     for (const searchTerm of ["e", "parc", "saint", "-", "1", name.slice(2, 6)]) {
       for (const text of [name, address]) {
-        const $ = cheerio.load(`<p>${highlightText(text, searchTerm)}</p>`);
-        assert.equal($("p").text(), text.normalize());
+        body.innerHTML = highlightText(text, searchTerm);
+        assert.equal(body.textContent, text.normalize());
       }
     }
   }

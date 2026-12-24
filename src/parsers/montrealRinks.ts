@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { parse, type HTMLElement } from "node-html-parser";
 import type { Rink } from "../types/rink.js";
 import { fromMontrealTime } from "./montrealTime.js";
 
@@ -133,19 +133,27 @@ function determineIsOpen(badgeText: string, isFrench: boolean): boolean {
 }
 
 /**
+ * Gets the text of every element that matches, joined together. It is empty if none do.
+ */
+function getText(parent: HTMLElement | undefined, selector: string): string {
+  const elements = parent?.querySelectorAll(selector) ?? [];
+  return elements
+    .map((element) => element.textContent)
+    .join("")
+    .trim();
+}
+
+/**
  * Parses a single Montreal rinks page (English or French).
  */
 function parseRinksPage(html: string, isFrench: boolean, baseUrl: string): Rink[] {
-  const $ = cheerio.load(html);
   const rinks: Rink[] = [];
 
   // Each rink is in a li.list-element
-  $("li.list-element").each((_index, element) => {
-    const $element = $(element);
-
+  const elements = parse(html).querySelectorAll("li.list-element");
+  elements.forEach((element) => {
     // Type: strong.h4.mb-2
-    const $typeElement = $element.find("strong.h4.mb-2");
-    const type = $typeElement.text().trim();
+    const type = getText(element, "strong.h4.mb-2");
 
     if (!type) {
       console.warn("Failed to parse rink: No type found");
@@ -154,29 +162,24 @@ function parseRinksPage(html: string, isFrench: boolean, baseUrl: string): Rink[
 
     // Status: First .list-group-info-item > .list-item-content > div (the div after "Facility status" label)
     // The status div is the first div without a class, or we can get the second div child
-    const $firstInfoItem = $element.find(".list-group-info-item").first();
-    const $statusDiv = $firstInfoItem
-      .find(".list-item-content > div")
-      .not(".list-item-label")
-      .not(".mt-1")
-      .first();
-    let iceStatus = $statusDiv.text().trim();
+    const infoItems = element.querySelectorAll(".list-group-info-item");
+    const firstInfoItem = infoItems.at(0);
+    const statusDiv = firstInfoItem?.querySelector(
+      ".list-item-content > div:not(.list-item-label):not(.mt-1)"
+    );
+    let iceStatus = statusDiv?.textContent.trim() ?? "";
 
     // If status is empty, it might be missing - check if there's text directly after the label
     if (!iceStatus) {
-      const $allDivs = $firstInfoItem.find(".list-item-content > div");
-      if ($allDivs.length > 1) {
-        iceStatus = $($allDivs[1]).text().trim();
-      }
+      const allDivs = firstInfoItem?.querySelectorAll(".list-item-content > div");
+      iceStatus = allDivs?.at(1)?.textContent.trim() ?? "";
     }
 
     // Extract badge text to determine open/closed status
-    const $badge = $firstInfoItem.find(".badge");
-    const badgeText = $badge.text().trim();
+    const badgeText = getText(firstInfoItem, ".badge");
 
     // Last updated: Extract from .list-item-content text after "Last updated" or "Mis à jour le"
-    const $listItemContent = $firstInfoItem.find(".list-item-content");
-    const contentText = $listItemContent.text();
+    const contentText = getText(firstInfoItem, ".list-item-content");
     // Match pattern like "Last updated November 7 - 5:19 pm" or "Mis à jour le 4 janvier à 13 h 05" or "Mis à jour le 30 décembre à 6 h 03"
     const lastUpdatedPattern = isFrench
       ? /Mis à jour le\s+(\d+(?:er)?\s+[a-zéèêàùûôîç]+\s+à\s+\d+\s+h\s+\d+)/i
@@ -192,15 +195,16 @@ function parseRinksPage(html: string, isFrench: boolean, baseUrl: string): Rink[
     }
 
     // Name and hyperlink: Second .list-group-info-item > .list-item-action > a
-    const $secondInfoItem = $element.find(".list-group-info-item").last();
-    const $nameLink = $secondInfoItem.find(".list-item-action a");
-    const name = $nameLink.find(".link-icon-label").text().trim() || $nameLink.text().trim();
-    const href = $nameLink.attr("href") || "";
+    const secondInfoItem = infoItems.at(-1);
+    const name =
+      getText(secondInfoItem, ".list-item-action a .link-icon-label") ||
+      getText(secondInfoItem, ".list-item-action a");
+    const href = secondInfoItem?.querySelector(".list-item-action a")?.getAttribute("href") ?? "";
     const hyperlink = href.startsWith("http") ? href : `https://montreal.ca${href}`;
 
     // Address: Second .list-group-info-item > .list-item > div (after the link)
-    const $addressDiv = $secondInfoItem.find(".list-item > div").last();
-    const address = $addressDiv.text().trim();
+    const addressDiv = secondInfoItem?.querySelectorAll(".list-item > div").at(-1);
+    const address = addressDiv?.textContent.trim();
 
     // Only add if we have the minimum required fields
     if (type && iceStatus && lastUpdatedRaw) {
@@ -248,12 +252,10 @@ async function fetchRinksPage(baseUrl: string, page: number): Promise<string> {
  * truncate the results.
  */
 function parsePageCount(firstPageHtml: string, baseUrl: string): number {
-  const $ = cheerio.load(firstPageHtml);
-  const match = $("h2")
-    .text()
-    .match(/1 (?:to|à) (\d+) (?:of|sur) (\d+) (?:result|résultat)/i);
+  const page = parse(firstPageHtml);
+  const match = getText(page, "h2").match(/1 (?:to|à) (\d+) (?:of|sur) (\d+) (?:result|résultat)/i);
   if (!match) {
-    if (/no results|aucun résultat/i.test($(".empty-state").text())) {
+    if (/no results|aucun résultat/i.test(getText(page, ".empty-state"))) {
       return 0;
     }
     throw new Error(`Could not find the total number of results on ${baseUrl}`);
