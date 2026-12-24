@@ -64,6 +64,8 @@ About them:
   version only goes live once it returns 200 (tested on 2026-12-22). It is turned on
   in Railway's settings, not in `railway.json`, which Railway stops reading on
   2027-01-01.
+- `/version` returns the commit that is running, to check that a push is live. It is
+  null while developing.
 - The `[LIVE]` logs say when pages connect to `/api/updates` and leave, and how many
   are open. Railway keeps logs for 7 days.
 
