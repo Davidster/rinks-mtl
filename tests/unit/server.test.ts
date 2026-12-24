@@ -80,6 +80,14 @@ test("tells search engines about both languages", async () => {
   assert.ok(sitemap.body.includes("<loc>https://example.com/en</loc>"));
 });
 
+test("says which commit is running", async () => {
+  env.COMMIT = "9c98081";
+  const { status, headers, body } = await get("/version");
+  assert.equal(status, 200);
+  assert.equal(headers["cache-control"], "no-store");
+  assert.deepEqual(JSON.parse(body), { commit: "9c98081" });
+});
+
 test("serves the favicon", async () => {
   const { status, headers, body } = await get("/favicon.svg");
   assert.equal(status, 200);

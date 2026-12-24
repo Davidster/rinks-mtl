@@ -112,6 +112,13 @@ export const server = http.createServer((req, res) => {
       return;
     }
 
+    if (pathname === "/version") {
+      res
+        .writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" })
+        .end(JSON.stringify({ commit: env.COMMIT }));
+      return;
+    }
+
     // Favicon
     if (pathname === "/favicon.svg" || pathname === "/favicon.ico") {
       try {
