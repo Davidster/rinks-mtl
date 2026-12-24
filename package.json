@@ -16,8 +16,7 @@
     "lint:fix": "eslint . --ext .ts --fix",
     "format": "prettier --write \"src/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\"",
-    "type-check": "tsc --noEmit",
-    "count-visitors": "tsx scripts/countUniqueVisitors.ts"
+    "type-check": "tsc --noEmit"
   },
   "dependencies": {
     "dotenv": "^18.0.10",
