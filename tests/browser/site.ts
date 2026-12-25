@@ -102,20 +102,25 @@ export class Site {
    * Opens the site with the saved rinks, as if they had just been saved.
    * @param drawing - How the map draws the dots, or null to block Google Maps. Google has a monthly
    *   limit, so this only loads it for tests that need it.
-   * @param data - How old the server's rinks are, or null if it has none
+   * @param data - How old the server's rinks are, or null if it has none. Other rinks than the saved
+   *   ones have to be at the same places, and keep their dates.
    */
   async open(
     path: string,
     drawing: Drawing | null,
-    { ageMs = 0, isCityDown = false }: { ageMs?: number | null; isCityDown?: boolean } = {}
+    {
+      ageMs = 0,
+      isCityDown = false,
+      rinks,
+    }: { ageMs?: number | null; isCityDown?: boolean; rinks?: typeof savedRinks } = {}
   ): Promise<void> {
     const age = Date.now() - SAVED_ON.getTime();
     const hasRinks = ageMs !== null;
     const status = { version: hasRinks ? "1" : null, ageMs, isCityDown };
     const body = JSON.stringify(
-      { rinks: hasRinks ? savedRinks : null, ...status },
+      { rinks: hasRinks ? (rinks ?? savedRinks) : null, ...status },
       (key, value: unknown) =>
-        key === "lastUpdated" && typeof value === "string"
+        !rinks && key === "lastUpdated" && typeof value === "string"
           ? new Date(Date.parse(value) + age).toISOString()
           : value
     );

@@ -11,6 +11,7 @@
     "test": "tsx --test --test-reporter=./tests/reporter.ts \"tests/{unit,page}/**/*.test.ts\"",
     "test:browser": "playwright test",
     "test:perf": "playwright test --config playwright.perf.config.ts",
+    "share-pictures": "playwright test --config playwright.pictures.config.ts",
     "generate-env": "cp .env.example .env && echo '.env file created successfully!'",
     "lint": "eslint . --ext .ts",
     "lint:fix": "eslint . --ext .ts --fix",

@@ -52,6 +52,16 @@ About them:
   `savedOn.ts`. They never request anything from the city or Google.
 - When you fix a bug, first add a test that fails because of it.
 
+## The pictures for shared links
+
+`src/public/share-fr.jpg` and `share-en.jpg` show when someone shares a link to the site, and the README
+has the English one. `npm run share-pictures` makes both again, with made-up conditions.
+
+- After changing how the list, the filters or the map look on computers, the pictures are out of date:
+  tell the user, and offer to run it.
+- **Ask the user before running it.** Each run loads 2 maps with the site's own Google key.
+- Look at both pictures before committing them.
+
 ## Where the rinks come from
 
 - `src/services/rinkStore.ts` keeps a copy of the city's rinks in memory and
