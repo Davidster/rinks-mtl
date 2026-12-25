@@ -10,7 +10,12 @@ shared links.
 - [ ] **A page per park.** People search for rinks by park name, like "patinoire parc jarry". Plan it
       before writing code: what a page shows, its address, how people get to it from the map, and how
       much code it adds. Each page needs useful content of its own, or Google may skip it.
-      The French and English pages about the same park have the same position.
+      Keep it simple, without a framework.
+  - Google Search Console, January to early August 2026: 695 clicks, 38,100 impressions, average
+    position 11.8, and 74% of clicks from phones. 151 different searches contain "parc".
+    "patinoire montreal" had 2,175 impressions, at position 9.5.
+  - There are 149 parks with 226 rinks. For 14 parks, the address of the city's page has a different
+    name in French and English, but both pages have the same position.
 - [ ] **Links from other sites**, once the rest is done: Tourisme Montréal's
       [page about where to skate](https://www.mtl.org/fr/experience/ou-patiner-a-montreal), Montreal
       subreddits and hockey groups.
