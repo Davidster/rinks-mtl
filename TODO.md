@@ -28,6 +28,8 @@ shared links.
 - [ ] **Tell the city about the wrong addresses** on its pages, which the site also shows: Parc Poirier
       in French (3215 boulevard LaSalle instead of 900 rue Trudeau), and Complexe sportif Saint-Léonard
       in English (5300 boulevard Lacordaire instead of 5300 boulevard Robert).
+- [ ] **Check Parc Jeanne-Mance's rinks again before next winter.** They were moved behind the tennis
+      courts during construction, so they may go back. Their position is in `parkPositions.ts`.
 - [ ] **New favicon.** It is still the hockey puck, which the map doesn't use anymore.
 - [ ] **ETags**, so that browsers don't download the page, scripts and rinks again when they haven't
       changed.

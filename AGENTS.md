@@ -58,8 +58,19 @@ About them:
   except the first ones after the server starts.
 - `src/services/parkPositions.ts` finds where the rinks are, from the coordinates on the city's page
   about each park. They are saved in `park_positions.json`, so only new parks' pages are read. Don't
-  look up the addresses instead: some are wrong, or differ between French and English. For very big
-  parks, the city's coordinates can be far from the rinks: correct those in `RINKS_IN_BIG_PARKS`.
+  look up the addresses instead: some are wrong, or differ between French and English. The city's
+  coordinates can be far from the rinks, mostly in big parks: correct those in `CORRECTED_POSITIONS`.
+- **Check new parks' positions.** At the start of every session, compare the rinks' `hyperlink`s on
+  https://www.patinoiresmtl.ca/api/rinks with `park_positions.json`, where `checked` is the date that
+  a position was checked. For every park that isn't there or has no date:
+  - Make sure that the dot is in the right park, with a source other than the city: the park or a rink
+    on OpenStreetMap, or the address. In a big park, also look for where the rink is, and read the
+    city's page: rinks are sometimes moved during construction.
+  - If it is good, add `checked` with today's date to both languages' pages in `park_positions.json`.
+    The dev server adds the positions of new parks to that file.
+  - If it isn't, or you can't tell, don't mark it: tell the user.
+  - All 149 parks were checked on 2026-12-24. For about 25 big ones, no source showed exactly where in
+    the park the rink is.
 - `/api/updates` tells open pages about every refresh. `src/public/liveRinks.ts`
   listens to it, and only downloads `/api/rinks` again if the rinks changed.
 - `src/public/freshness.ts` says how old the rinks are, and warns after 2 hours. It

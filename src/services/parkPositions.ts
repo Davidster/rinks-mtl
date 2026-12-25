@@ -22,14 +22,19 @@ const SAME_PLACE_KM = 0.1;
 interface Position {
   readonly lat: number;
   readonly lng: number;
+  /** When it was checked (see AGENTS.md). New ones aren't. */
+  readonly checked?: string;
 }
 
 type Positions = Readonly<Record<string, Position>>;
 
-/** Parks so big that the city's coordinates are far from the rinks, by the end of their address */
-const RINKS_IN_BIG_PARKS: Positions = {
+/** Rinks that are far from the city's coordinates, by the end of their page's address */
+const CORRECTED_POSITIONS: Positions = {
   "parc-du-mont-royal": { lat: 45.49841740000001, lng: -73.59908039999999 },
-  "parc-jeanne-mance": { lat: 45.5177057, lng: -73.5869513 },
+  "parc-jeanne-mance": { lat: 45.51741, lng: -73.58817 },
+  "parc-des-roseraies": { lat: 45.59283, lng: -73.55565 },
+  "patinoire-de-gaspe": { lat: 45.52832, lng: -73.59851 },
+  "de-gaspe-skating-rink": { lat: 45.52832, lng: -73.59851 },
 };
 
 function loadPositions(): Positions {
@@ -132,7 +137,7 @@ export async function getRinksWithPositions(): Promise<RinksByLanguage> {
   const positions = await getPositions([...rinksFr, ...rinksEn].map((rink) => rink.hyperlink));
   const addPosition = (rink: Rink): Rink => {
     const park = rink.hyperlink.split("/").at(-1) ?? "";
-    const position = RINKS_IN_BIG_PARKS[park] ?? positions[rink.hyperlink];
+    const position = CORRECTED_POSITIONS[park] ?? positions[rink.hyperlink];
     return { ...rink, lat: position?.lat, lng: position?.lng };
   };
   return {
