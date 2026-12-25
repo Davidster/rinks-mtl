@@ -63,9 +63,9 @@ About them:
 - **Check new parks' positions.** At the start of every session, compare the rinks' `hyperlink`s on
   https://www.patinoiresmtl.ca/api/rinks with `park_positions.json`, where `checked` is the date that
   a position was checked. For every park that isn't there or has no date:
-  - Make sure that the dot is in the right park, with a source other than the city: the park or a rink
-    on OpenStreetMap, or the address. In a big park, also look for where the rink is, and read the
-    city's page: rinks are sometimes moved during construction.
+  - Make sure that the dot is inside the right park, with a source other than the city: the park or a
+    rink on OpenStreetMap, or the address. Anywhere inside the park is good enough: it doesn't have to
+    be on the ice.
   - If it is good, add `checked` with today's date to both languages' pages in `park_positions.json`.
     The dev server adds the positions of new parks to that file.
   - If it isn't, or you can't tell, don't mark it: tell the user.

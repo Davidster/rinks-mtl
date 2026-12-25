@@ -30,6 +30,8 @@ shared links.
       in English (5300 boulevard Lacordaire instead of 5300 boulevard Robert).
 - [ ] **Check Parc Jeanne-Mance's rinks again before next winter.** They were moved behind the tennis
       courts during construction, so they may go back. Their position is in `parkPositions.ts`.
+- [ ] **Fix dots when someone notices that they're off**, in `CORRECTED_POSITIONS` in
+      `parkPositions.ts`. Anywhere inside the park is fine, so there's no need to go looking for them.
 - [ ] **New favicon.** It is still the hockey puck, which the map doesn't use anymore.
 - [ ] **ETags**, so that browsers don't download the page, scripts and rinks again when they haven't
       changed.
