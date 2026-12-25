@@ -10,6 +10,47 @@ import { countPlaces, getType, OPEN_COUNT, PLACES, RINKS, Site } from "./site.js
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+test("phone: the row of chips slides back to its start when a filter is turned on", async (t) => {
+  const site = await Site.open(t, { isMobile: true, drawing: null });
+  const row = site.get(".mobile-chips-scroller");
+  /** Does something while the row is scrolled, and gets whether it slid back */
+  const slides = async (act: () => Promise<void>): Promise<boolean> => {
+    row.scrollLeft = 200;
+    await act();
+    return row.scrollLeft === 0;
+  };
+  const maintenance = "#mobile-chips .maintenance-menu";
+  const types = "#mobile-chips .type-filter-details";
+  const press = (selector: string) => slides(() => site.press(selector));
+
+  for (const filter of ["#mobile-show-open-only", "#mobile-show-multiple-rinks"]) {
+    assert.ok(await press(filter), `${filter} on`);
+    assert.ok(!(await press(filter)), `${filter} off`);
+  }
+  assert.ok(!(await press("#mobile-near-me")), "It isn't a filter");
+
+  assert.ok(!(await press(`${maintenance} summary`)));
+  assert.ok(await press(`${maintenance} input[value="24h"]`), "Its menu closes");
+  assert.ok(!(await press(`${maintenance} .chip-clear`)));
+
+  // The chip of an open menu keeps its place, which the CSS gives it otherwise
+  const [first, second] = site.getAll(`${types} input`);
+  assert.ok(first && second);
+  assert.ok(!(await press(`${types} summary`)));
+  for (const type of [first, second]) {
+    assert.ok(!(await slides(() => site.press(type))), "People can still be picking types");
+    assert.equal(site.get(types).style.order, "0");
+  }
+  assert.ok(!(await press(`${maintenance} summary`)), "Another menu is open");
+  assert.equal(site.get(types).style.order, "0");
+  assert.ok(await slides(() => site.pressKey("Escape")));
+  assert.equal(site.get(types).style.order, "");
+
+  await site.press(`${types} summary`);
+  assert.equal(site.get(types).style.order, "-1");
+  assert.ok(!(await slides(() => site.pressKey("Escape"))), "It was already on");
+});
+
 for (const isMobile of [false, true]) {
   const chips = isMobile ? "#mobile-chips" : ".sidebar";
   const device = isMobile ? "phone" : "computer";

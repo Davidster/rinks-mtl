@@ -1544,6 +1544,7 @@ export function homePage(
         padding: 5px 12px;
         overflow-x: auto;
         scrollbar-width: none;
+        scroll-behavior: smooth;
       }
       .mobile-chips-scroller::-webkit-scrollbar {
         display: none;
@@ -1553,6 +1554,12 @@ export function homePage(
         flex-wrap: nowrap;
         width: max-content;
         margin: 0;
+      }
+      /* The filters that are on come first, even before "Near me", or they could be out of sight and
+         forgotten. home.ts keeps a menu's chip where it is while the menu is open. */
+      .mobile-chips .chip:not(.near-me-chip):has(.chip-input:checked),
+      .mobile-chips .chip-menu.has-selection {
+        order: -1;
       }
       .mobile-chips .chip {
         box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
@@ -1724,6 +1731,9 @@ export function homePage(
       .about-overlay.open,
       .about-sheet {
         transition: none;
+      }
+      .mobile-chips-scroller {
+        scroll-behavior: auto;
       }
     }
   </style>

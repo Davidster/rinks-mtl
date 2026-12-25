@@ -101,7 +101,8 @@ function initChipMenus(): void {
     }
     openMenus().forEach((menu) => {
       menu.open = false;
-      menu.querySelector("summary")?.focus();
+      // Scrolling to it would stop the row from sliding to its start (see initMobileChips) in Safari
+      menu.querySelector("summary")?.focus({ preventScroll: true });
     });
   });
 
@@ -144,6 +145,48 @@ function initChipMenus(): void {
     select.dispatchEvent(new Event("change", { bubbles: true }));
     menu.open = false;
   });
+}
+
+/**
+ * Slides the phone's row of chips back to its start when a filter is turned on, since the CSS puts
+ * the filters that are on there. While a menu is open, no chip moves: people can still be picking
+ * rink types, and the menu's chip shows how many.
+ */
+function initMobileChips(): void {
+  const row = document.querySelector<HTMLElement>(".mobile-chips-scroller");
+  if (!row) {
+    return;
+  }
+  const menus = Array.from(row.querySelectorAll<HTMLDetailsElement>("details.chip-menu"));
+  const isOn = (menu: HTMLElement): boolean => menu.classList.contains("has-selection");
+  const slideToStart = (): void => {
+    row.scrollLeft = 0;
+  };
+
+  row.addEventListener("change", (e) => {
+    const input = e.target;
+    if (
+      input instanceof HTMLInputElement &&
+      input.matches(".chip:not(.near-me-chip) > .chip-input") &&
+      input.checked
+    ) {
+      slideToStart();
+    }
+  });
+
+  const handleToggle = (): void => {
+    const openMenu = menus.find((menu) => menu.open);
+    if (openMenu) {
+      openMenu.style.order ||= isOn(openMenu) ? "-1" : "0";
+      return;
+    }
+    const wasTurnedOn = menus.some((menu) => menu.style.order === "0" && isOn(menu));
+    menus.forEach((menu) => (menu.style.order = ""));
+    if (wasTurnedOn) {
+      slideToStart();
+    }
+  };
+  menus.forEach((menu) => menu.addEventListener("toggle", handleToggle));
 }
 
 /**
@@ -203,6 +246,7 @@ function init(): void {
   initLanguagePicker();
   initAboutSheet();
   initChipMenus();
+  initMobileChips();
   initUpdatedTimes();
   initClickCounts();
   initCountSwitch();
