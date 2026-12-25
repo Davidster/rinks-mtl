@@ -3,6 +3,7 @@ import { readFileSync, existsSync, statSync } from "fs";
 import { join, extname, sep } from "path";
 import { fileURLToPath } from "url";
 import { dirname } from "path";
+import { gzipSync } from "zlib";
 import { homePage } from "./pages/home.js";
 import { env } from "./env.js";
 import { getGeocodedRinks } from "./services/rinkGeocoding.js";
@@ -50,6 +51,25 @@ function getClientIp(req: http.IncomingMessage): string {
   return req.socket.remoteAddress ?? "unknown";
 }
 
+/**
+ * Sends a file or page, compressed if the browser supports it.
+ */
+function sendCompressed(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  body: string | Uint8Array,
+  headers: http.OutgoingHttpHeaders
+): void {
+  const isSupported = /\bgzip\b/.test(String(req.headers["accept-encoding"]));
+  res
+    .writeHead(200, {
+      ...headers,
+      Vary: "Accept-Encoding",
+      ...(isSupported ? { "Content-Encoding": "gzip" } : {}),
+    })
+    .end(isSupported ? gzipSync(body) : body);
+}
+
 /** The website. Not listening yet: index.ts starts it, and tests start their own. */
 export const server = http.createServer((req, res) => {
   // Not parsed as a URL, since that throws for some nonsense that bots send
@@ -68,9 +88,10 @@ export const server = http.createServer((req, res) => {
         rinks: rinkStore.getRinks(),
         ...rinkStore.getStatus(),
       });
-      res
-        .writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" })
-        .end(responseBody);
+      sendCompressed(req, res, responseBody, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      });
       return;
     }
 
@@ -204,7 +225,7 @@ Sitemap: ${env.SITE_URL}/sitemap.xml
         };
         const contentType = mimeTypes[ext] || "application/octet-stream";
 
-        res.writeHead(200, { "Content-Type": contentType }).end(fileContent);
+        sendCompressed(req, res, fileContent, { "Content-Type": contentType });
         return;
       } catch (error) {
         console.error("Error serving static file:", error);
@@ -234,7 +255,7 @@ Sitemap: ${env.SITE_URL}/sitemap.xml
           rinks.map((rink) => ({ ...rink, lastUpdated: rink.lastUpdated?.toISOString() ?? null }))
         );
         console.info(`[VISIT] [v2] /${lang} - IP: ${clientIp} - User-Agent: ${userAgent}`);
-        res.writeHead(200, { "Content-Type": "text/html" }).end(html);
+        sendCompressed(req, res, html, { "Content-Type": "text/html" });
         return;
       } catch (error) {
         console.error(`[VISIT] /${pathname} - Error - IP: ${clientIp}`, error);

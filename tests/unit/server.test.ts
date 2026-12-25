@@ -65,6 +65,16 @@ test("serves the page in both languages", async () => {
   }
 });
 
+test("compresses the page for browsers that support it", async () => {
+  const plain = await get("/fr");
+  assert.equal(plain.headers["content-encoding"], undefined);
+  const headers = { "Accept-Encoding": "gzip, deflate, br" };
+  const response = await fetch(`http://127.0.0.1:${port}/fr`, { headers });
+  assert.equal(response.headers.get("content-encoding"), "gzip");
+  assert.equal(response.headers.get("vary"), "Accept-Encoding");
+  assert.equal(await response.text(), plain.body);
+});
+
 test("doesn't find what isn't there", async () => {
   for (const path of ["/de", "/fr/", "/api", "/public", "/public/", "/public/nope.js", "*"]) {
     assert.equal((await get(path)).status, 404, path);
