@@ -152,7 +152,7 @@ test.describe("with animations", () => {
     page,
     isMobile,
   }) => {
-    const multiple = site.chips.locator("label").filter({ hasText: "Parcs avec 2+" });
+    const multiple = site.chips.locator("label").filter({ hasText: "2+ patinoires" });
     const maintenance = site.chips.locator(".maintenance-menu > .chip");
     const types = site.chips.locator(".type-filter-details > .chip");
     /** Gets the chips from left to right, or from top to bottom if they are on several lines */
@@ -166,7 +166,7 @@ test.describe("with animations", () => {
           .sort((a, b) => a.box.top - b.box.top || a.box.left - b.box.left)
           .map(({ text }) => text.slice(0, 8).trim())
       );
-    const usual = ["Près de", "Ouvertes", "Entretie", "Parcs av", "Type de"];
+    const usual = ["Près de", "Ouvertes", "Mises à", "2+ patin", "Type de"];
 
     await site.open("/fr", null);
     expect(await getOrder()).toEqual(usual);
@@ -176,7 +176,7 @@ test.describe("with animations", () => {
       return;
     }
     await expect(multiple).toBeInViewport({ ratio: 1 });
-    expect(await getOrder()).toEqual(["Parcs av", "Près de", "Ouvertes", "Entretie", "Type de"]);
+    expect(await getOrder()).toEqual(["2+ patin", "Près de", "Ouvertes", "Mises à", "Type de"]);
 
     await site.press(types);
     await site.press(site.chips.locator(".type-checkboxes label").first());
@@ -184,7 +184,7 @@ test.describe("with animations", () => {
     await page.keyboard.press("Escape");
     await expect(multiple, "slides back to the start").toBeInViewport({ ratio: 1 });
     await expect(types).toBeInViewport({ ratio: 0.7 });
-    expect((await getOrder()).slice(0, 3)).toEqual(["Parcs av", "Type de", "Près de"]);
+    expect((await getOrder()).slice(0, 3)).toEqual(["2+ patin", "Type de", "Près de"]);
     await site.press(multiple);
     expect((await getOrder()).slice(0, 2)).toEqual(["Type de", "Près de"]);
 

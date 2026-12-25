@@ -67,9 +67,6 @@ shared links. The sitemap was accepted on 2026-12-25, with 292 pages.
 
 ## To discuss
 
-- [ ] **Clearer names for two filters?** "Recent maintenance" could be "Recently updated", since the city
-      only says when it updated a rink, and "Parks with 2+ rinks" could be "2+ rinks".
-
 - [ ] **Should the map move when the filters change?** On phones, the list now opens halfway, so the
       matching rinks can end up behind it. Nothing is decided. The first idea was to center and zoom the
       map on the matching rinks. The question is what to do when there are many: "Open now" can match

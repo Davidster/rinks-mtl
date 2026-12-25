@@ -38,6 +38,7 @@ export interface ClientTranslations {
   /** Shown after rinkType when some types are checked; {n} is the count */
   readonly typesSelectedOne: string;
   readonly typesSelectedOther: string;
+  /** Called "updated" on the page, since the city only says when it updated a rink */
   readonly recentMaintenance: string;
   /** The maintenance menu's options, in order. The first one turns the filter off. */
   readonly maintenanceOptions: Readonly<Record<LastUpdatedFilter, string>>;
@@ -86,13 +87,13 @@ const translations: Record<Language, ClientTranslations> = {
     rinkType: "Type de patinoire",
     typesSelectedOne: "{n} sélectionné",
     typesSelectedOther: "{n} sélectionnés",
-    recentMaintenance: "Entretien récent",
+    recentMaintenance: "Mises à jour récemment",
     maintenanceOptions: {
       all: "N'importe quand",
-      "4h": "Entretien il y a moins de 4 h",
-      "12h": "Entretien il y a moins de 12 h",
-      "24h": "Entretien il y a moins de 24 h",
-      "7d": "Entretien il y a moins de 7 jours",
+      "4h": "Mises à jour il y a moins de 4 h",
+      "12h": "Mises à jour il y a moins de 12 h",
+      "24h": "Mises à jour il y a moins de 24 h",
+      "7d": "Mises à jour il y a moins de 7 jours",
     },
     noMatchesWithFilters: "Aucun résultat avec vos filtres.",
     showHiddenOne: "Afficher {n} patinoire masquée",
@@ -134,13 +135,13 @@ const translations: Record<Language, ClientTranslations> = {
     rinkType: "Rink type",
     typesSelectedOne: "{n} selected",
     typesSelectedOther: "{n} selected",
-    recentMaintenance: "Recent maintenance",
+    recentMaintenance: "Recently updated",
     maintenanceOptions: {
       all: "Any time",
-      "4h": "Maintained in last 4 h",
-      "12h": "Maintained in last 12 h",
-      "24h": "Maintained in last 24 h",
-      "7d": "Maintained in last 7 days",
+      "4h": "Updated in last 4 h",
+      "12h": "Updated in last 12 h",
+      "24h": "Updated in last 24 h",
+      "7d": "Updated in last 7 days",
     },
     noMatchesWithFilters: "No matches with your filters on.",
     showHiddenOne: "Show {n} hidden rink",

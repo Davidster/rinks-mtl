@@ -83,7 +83,7 @@ for (const isMobile of [false, true]) {
     assert.ok(site.get(maintenance).hasAttribute("open"));
     await site.press(`${maintenance} input[value="24h"]`);
     assert.ok(!site.get(maintenance).hasAttribute("open"), "Closes once something is picked");
-    assert.equal(getMaintenance(), "Entretien il y a moins de 24 h");
+    assert.equal(getMaintenance(), "Mises à jour il y a moins de 24 h");
     assert.equal(site.query, "?updated=24h");
     const recentCount = countPlaces(
       RINKS.filter(
@@ -94,7 +94,7 @@ for (const isMobile of [false, true]) {
     assert.equal(site.cards.length, recentCount);
     await site.press(`${maintenance} .chip-clear`);
     assert.equal(site.cards.length, PLACES.length);
-    assert.equal(getMaintenance(), "Entretien récent");
+    assert.equal(getMaintenance(), "Mises à jour récemment");
     assert.ok(!site.get(maintenance).hasAttribute("open"));
 
     const types = `${chips} .type-filter-details`;
