@@ -1,0 +1,142 @@
+/**
+ * Finds where the rinks are. The city's page about each park has its coordinates, which are the same
+ * in both languages. The addresses in its listing aren't: some are wrong, or just a street's name.
+ */
+
+import { existsSync, readFileSync, writeFileSync } from "fs";
+import { parseMontrealRinks } from "../parsers/montrealRinks.js";
+import { distanceKm } from "../public/userLocation.js";
+import type { Rink } from "../types/rink.js";
+import type { RinksByLanguage } from "./rinkStore.js";
+
+/** The positions found so far, by the address of the city's page. In the repo, so all are known. */
+const POSITIONS_FILE = "park_positions.json";
+
+// New rinks and conditions aren't shown until this is done, so all new parks together get this long
+const TIME_LIMIT_MS = 3000;
+const PAGES_AT_ONCE = 5;
+
+// Some parks' refrigerated rinks have a page of their own. Different parks are over 250 m apart.
+const SAME_PLACE_KM = 0.1;
+
+interface Position {
+  readonly lat: number;
+  readonly lng: number;
+}
+
+type Positions = Readonly<Record<string, Position>>;
+
+/** Parks so big that the city's coordinates are far from the rinks, by the end of their address */
+const RINKS_IN_BIG_PARKS: Positions = {
+  "parc-du-mont-royal": { lat: 45.49841740000001, lng: -73.59908039999999 },
+  "parc-jeanne-mance": { lat: 45.5177057, lng: -73.5869513 },
+};
+
+function loadPositions(): Positions {
+  if (!existsSync(POSITIONS_FILE)) {
+    return {};
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+    return JSON.parse(readFileSync(POSITIONS_FILE, "utf8")) as Positions;
+  } catch (error) {
+    console.error("Error loading the parks' positions:", error);
+    return {};
+  }
+}
+
+function savePositions(positions: Positions): void {
+  const sorted = Object.entries(positions).sort(([a], [b]) => a.localeCompare(b));
+  try {
+    writeFileSync(POSITIONS_FILE, `${JSON.stringify(Object.fromEntries(sorted), null, 2)}\n`);
+  } catch (error) {
+    console.error("Error saving the parks' positions:", error);
+  }
+}
+
+/**
+ * Reads the coordinates on the city's page about a park. Null if it has none around Montreal.
+ */
+function parsePosition(html: string): Position | null {
+  const [, lat, lng] =
+    html.match(/"geo":\s*\{[^}]*"latitude":\s*"?(-?[\d.]+)"?,\s*"longitude":\s*"?(-?[\d.]+)/) ?? [];
+  const position = { lat: Number(lat), lng: Number(lng) };
+  const isAroundMontreal =
+    Math.abs(position.lat - 45.55) < 0.25 && Math.abs(position.lng + 73.7) < 0.4;
+  return isAroundMontreal ? position : null;
+}
+
+async function fetchPosition(url: string, signal: AbortSignal): Promise<Position | null> {
+  try {
+    const response = await fetch(url, { signal });
+    if (!response.ok) {
+      throw new Error(`${response.status} ${response.statusText}`);
+    }
+    const position = parsePosition(await response.text());
+    console.info(`[POSITION] ${url}: ${position ? "found" : "the page has no coordinates"}`);
+    return position;
+  } catch (error) {
+    console.error(`[POSITION] Failed to fetch ${url}:`, error);
+    return null;
+  }
+}
+
+/**
+ * Finds the positions of parks. The ones that fail or that there is no time for are left out, and
+ * tried again the next time.
+ * @param urls - The city's pages about the parks
+ */
+export async function getPositions(urls: readonly string[]): Promise<Positions> {
+  const known = loadPositions();
+  const newUrls = [...new Set(urls)].filter((url) => !known[url]);
+  const found: Record<string, Position> = {};
+  const signal = AbortSignal.timeout(TIME_LIMIT_MS);
+  for (let i = 0; i < newUrls.length && !signal.aborted; i += PAGES_AT_ONCE) {
+    await Promise.all(
+      newUrls.slice(i, i + PAGES_AT_ONCE).map(async (url) => {
+        const position = await fetchPosition(url, signal);
+        if (position) {
+          found[url] = position;
+        }
+      })
+    );
+  }
+  const positions = { ...known, ...found };
+  if (Object.keys(found).length > 0) {
+    savePositions(positions);
+  }
+  return positions;
+}
+
+/**
+ * Moves rinks that are almost at the same place to the same position, so that they share a dot. The
+ * result doesn't depend on the rinks' order, which differs between the languages.
+ */
+function mergeClosePlaces(rinks: readonly Rink[]): readonly Rink[] {
+  const positions = rinks
+    .flatMap(({ lat, lng }) => (lat !== undefined && lng !== undefined ? [{ lat, lng }] : []))
+    .sort((a, b) => a.lat - b.lat || a.lng - b.lng);
+  return rinks.map((rink) => {
+    const { lat, lng } = rink;
+    return lat !== undefined && lng !== undefined
+      ? { ...rink, ...positions.find((place) => distanceKm(place, { lat, lng }) <= SAME_PLACE_KM) }
+      : rink;
+  });
+}
+
+/**
+ * Fetches the rinks in both languages, with their positions.
+ */
+export async function getRinksWithPositions(): Promise<RinksByLanguage> {
+  const { rinksEn, rinksFr } = await parseMontrealRinks();
+  const positions = await getPositions([...rinksFr, ...rinksEn].map((rink) => rink.hyperlink));
+  const addPosition = (rink: Rink): Rink => {
+    const park = rink.hyperlink.split("/").at(-1) ?? "";
+    const position = RINKS_IN_BIG_PARKS[park] ?? positions[rink.hyperlink];
+    return { ...rink, lat: position?.lat, lng: position?.lng };
+  };
+  return {
+    en: mergeClosePlaces(rinksEn.map(addPosition)),
+    fr: mergeClosePlaces(rinksFr.map(addPosition)),
+  };
+}

@@ -1,5 +1,5 @@
 /**
- * A fake version of the city's website, and of Google's address lookups, for code that uses fetch.
+ * A fake version of the city's website, for code that uses fetch.
  */
 
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -94,14 +94,14 @@ export function hideLogs(): void {
 
 let cacheFolder: string | undefined;
 
-/** Moves to a temporary folder whose geocoding cache has these places, since the code writes to it */
-export function useGeocodingCache(cache: object): void {
+/** Moves to a temporary folder whose file has these positions, since the code writes to it */
+export function useParkPositions(positions: object): void {
   cacheFolder ??= mkdtempSync(join(tmpdir(), "rinks-mtl-test-"));
   process.chdir(cacheFolder);
-  writeFileSync("rinks_geocoding.json", JSON.stringify(cache));
+  writeFileSync("park_positions.json", JSON.stringify(positions));
 }
 
-/** Reads the geocoding cache in the current folder */
-export function readGeocodingCache(): unknown {
-  return JSON.parse(readFileSync("rinks_geocoding.json", "utf8"));
+/** Reads the positions in the current folder */
+export function readParkPositions(): unknown {
+  return JSON.parse(readFileSync("park_positions.json", "utf8"));
 }

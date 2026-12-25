@@ -1,0 +1,1194 @@
+{
+  "https://montreal.ca/en/places/3045-3051-boul-saint-joseph": {
+    "lat": 45.433713,
+    "lng": -73.690603
+  },
+  "https://montreal.ca/en/places/arena-mont-royal": {
+    "lat": 45.533107478139,
+    "lng": -73.571538337934
+  },
+  "https://montreal.ca/en/places/bleu-blanc-bouge-refrigerated-outdoor-skating-rink-cdn-ndg": {
+    "lat": 45.472361694944,
+    "lng": -73.638805090156
+  },
+  "https://montreal.ca/en/places/carre-dhibernia": {
+    "lat": 45.4790790625069,
+    "lng": -73.56431178891286
+  },
+  "https://montreal.ca/en/places/complexe-sportif-saint-leonard": {
+    "lat": 45.585966388796,
+    "lng": -73.599227992029
+  },
+  "https://montreal.ca/en/places/de-gaspe-skating-rink": {
+    "lat": 45.528411611352,
+    "lng": -73.599156107252
+  },
+  "https://montreal.ca/en/places/espace-faubourg-quebec": {
+    "lat": 45.513050943993,
+    "lng": -73.550759922771
+  },
+  "https://montreal.ca/en/places/parc-alexander": {
+    "lat": 45.475164109995,
+    "lng": -73.855912685394
+  },
+  "https://montreal.ca/en/places/parc-andre-lavallee": {
+    "lat": 45.552473471864,
+    "lng": -73.568583872396
+  },
+  "https://montreal.ca/en/places/parc-baldwin": {
+    "lat": 45.536911230574,
+    "lng": -73.567328453064
+  },
+  "https://montreal.ca/en/places/parc-beaubien": {
+    "lat": 45.553426794776,
+    "lng": -73.591607809067
+  },
+  "https://montreal.ca/en/places/parc-beaubien-outremont": {
+    "lat": 45.516198456334,
+    "lng": -73.609443192694
+  },
+  "https://montreal.ca/en/places/parc-beauclerk": {
+    "lat": 45.58093725239,
+    "lng": -73.520363467474
+  },
+  "https://montreal.ca/en/places/parc-beaudet": {
+    "lat": 45.509512350171,
+    "lng": -73.676435351372
+  },
+  "https://montreal.ca/en/places/parc-beaulac": {
+    "lat": 45.519992400352,
+    "lng": -73.677749633789
+  },
+  "https://montreal.ca/en/places/parc-berthe-louard": {
+    "lat": 45.559297,
+    "lng": -73.642326
+  },
+  "https://montreal.ca/en/places/parc-beurling": {
+    "lat": 45.448103984189,
+    "lng": -73.584859371185
+  },
+  "https://montreal.ca/en/places/parc-brook": {
+    "lat": 45.510052,
+    "lng": -73.842982
+  },
+  "https://montreal.ca/en/places/parc-carignan": {
+    "lat": 45.4434070226,
+    "lng": -73.701996803284
+  },
+  "https://montreal.ca/en/places/parc-chamberland": {
+    "lat": 45.502751197888,
+    "lng": -73.689301954673
+  },
+  "https://montreal.ca/en/places/parc-champdore": {
+    "lat": 45.568498642788,
+    "lng": -73.635534412243
+  },
+  "https://montreal.ca/en/places/parc-charleroi": {
+    "lat": 45.599481108655,
+    "lng": -73.623437326394
+  },
+  "https://montreal.ca/en/places/parc-cousineau": {
+    "lat": 45.521811550277,
+    "lng": -73.691203594208
+  },
+  "https://montreal.ca/en/places/parc-da-ma-baie": {
+    "lat": 45.504909952658,
+    "lng": -73.783918403936
+  },
+  "https://montreal.ca/en/places/parc-dan-hanganu-parc-elgar": {
+    "lat": 45.457873013624,
+    "lng": -73.548510074615
+  },
+  "https://montreal.ca/en/places/parc-daniel-johnson": {
+    "lat": 45.650289315102,
+    "lng": -73.500302474938
+  },
+  "https://montreal.ca/en/places/parc-de-beausejour": {
+    "lat": 45.527479475196,
+    "lng": -73.731642034941
+  },
+  "https://montreal.ca/en/places/parc-de-bordeaux": {
+    "lat": 45.541557992485,
+    "lng": -73.699238413418
+  },
+  "https://montreal.ca/en/places/parc-de-gaspe": {
+    "lat": 45.533229,
+    "lng": -73.609048
+  },
+  "https://montreal.ca/en/places/parc-de-la-bruere": {
+    "lat": 45.59456964656017,
+    "lng": -73.519094216172
+  },
+  "https://montreal.ca/en/places/parc-de-la-fontaine": {
+    "lat": 45.463776510284,
+    "lng": -73.544095158577
+  },
+  "https://montreal.ca/en/places/parc-de-la-louisiane": {
+    "lat": 45.56850761213,
+    "lng": -73.571919754138
+  },
+  "https://montreal.ca/en/places/parc-de-la-reine-elizabeth": {
+    "lat": 45.438540286925,
+    "lng": -73.592787981033
+  },
+  "https://montreal.ca/en/places/parc-de-la-rive-boisee": {
+    "lat": 45.499004028056,
+    "lng": -73.853327035904
+  },
+  "https://montreal.ca/en/places/parc-de-lorimier": {
+    "lat": 45.537508321993,
+    "lng": -73.580810292774
+  },
+  "https://montreal.ca/en/places/parc-de-louisbourg": {
+    "lat": 45.528431920912,
+    "lng": -73.707616416437
+  },
+  "https://montreal.ca/en/places/parc-de-mesy-bleu-blanc-bouge-skating-rink": {
+    "lat": 45.529590199558,
+    "lng": -73.717043738804
+  },
+  "https://montreal.ca/en/places/parc-de-montmartre": {
+    "lat": 45.675827952974,
+    "lng": -73.49738423153
+  },
+  "https://montreal.ca/en/places/parc-de-normanville": {
+    "lat": 45.546088,
+    "lng": -73.616128
+  },
+  "https://montreal.ca/en/places/parc-de-saint-aloysius": {
+    "lat": 45.54570634817213,
+    "lng": -73.54053914505978
+  },
+  "https://montreal.ca/en/places/parc-de-spalding": {
+    "lat": 45.602992930566,
+    "lng": -73.552727976518
+  },
+  "https://montreal.ca/en/places/parc-de-talcy": {
+    "lat": 45.60715940140716,
+    "lng": -73.55947223208065
+  },
+  "https://montreal.ca/en/places/parc-de-vimy": {
+    "lat": 45.511202831106,
+    "lng": -73.617569345547
+  },
+  "https://montreal.ca/en/places/parc-decelles": {
+    "lat": 45.514081092628,
+    "lng": -73.677606584105
+  },
+  "https://montreal.ca/en/places/parc-delorme": {
+    "lat": 45.590565320023,
+    "lng": -73.588410615921
+  },
+  "https://montreal.ca/en/places/parc-des-cageux": {
+    "lat": 45.672093669399,
+    "lng": -73.542249798775
+  },
+  "https://montreal.ca/en/places/parc-des-faubourgs": {
+    "lat": 45.52669,
+    "lng": -73.55629
+  },
+  "https://montreal.ca/en/places/parc-des-hirondelles": {
+    "lat": 45.575502581512,
+    "lng": -73.642548322678
+  },
+  "https://montreal.ca/en/places/parc-des-rapides": {
+    "lat": 45.426043,
+    "lng": -73.596136
+  },
+  "https://montreal.ca/en/places/parc-des-roseraies": {
+    "lat": 45.594668333308,
+    "lng": -73.555407986619
+  },
+  "https://montreal.ca/en/places/parc-des-veterans": {
+    "lat": 45.524343,
+    "lng": -73.555249
+  },
+  "https://montreal.ca/en/places/parc-dixie": {
+    "lat": 45.443333233645,
+    "lng": -73.718287032405
+  },
+  "https://montreal.ca/en/places/parc-don-bosco": {
+    "lat": 45.644393187419,
+    "lng": -73.58855009079
+  },
+  "https://montreal.ca/en/places/parc-du-bois-franc": {
+    "lat": 45.515790089518,
+    "lng": -73.70894908905
+  },
+  "https://montreal.ca/en/places/parc-du-mont-royal": {
+    "lat": 45.504031916622,
+    "lng": -73.587141674004
+  },
+  "https://montreal.ca/en/places/parc-du-pelican": {
+    "lat": 45.544011,
+    "lng": -73.574206
+  },
+  "https://montreal.ca/en/places/parc-du-pere-marquette": {
+    "lat": 45.539278671812,
+    "lng": -73.595716994642
+  },
+  "https://montreal.ca/en/places/parc-du-sault-au-recollet": {
+    "lat": 45.57041299846762,
+    "lng": -73.65323755254612
+  },
+  "https://montreal.ca/en/places/parc-duquette": {
+    "lat": 45.465927994869,
+    "lng": -73.574823897586
+  },
+  "https://montreal.ca/en/places/parc-ecole-laurier-macdonald": {
+    "lat": 45.577541970972,
+    "lng": -73.587511134049
+  },
+  "https://montreal.ca/en/places/parc-ecole-saint-henri": {
+    "lat": 45.478280774751,
+    "lng": -73.588829789303
+  },
+  "https://montreal.ca/en/places/parc-eugene-dostie": {
+    "lat": 45.487472830648,
+    "lng": -73.883760565954
+  },
+  "https://montreal.ca/en/places/parc-ferland": {
+    "lat": 45.596508720344,
+    "lng": -73.599250848475
+  },
+  "https://montreal.ca/en/places/parc-francois-perrault": {
+    "lat": 45.562329,
+    "lng": -73.600682
+  },
+  "https://montreal.ca/en/places/parc-francois-perrault-bleu-blanc-bouge-refrigerated-rink": {
+    "lat": 45.562443811003,
+    "lng": -73.600403324958
+  },
+  "https://montreal.ca/en/places/parc-gedeon-de-catalogne": {
+    "lat": 45.471961140444,
+    "lng": -73.583113498514
+  },
+  "https://montreal.ca/en/places/parc-georges-saint-pierre": {
+    "lat": 45.46852820672,
+    "lng": -73.607840538025
+  },
+  "https://montreal.ca/en/places/parc-gerard-vaillancourt": {
+    "lat": 45.666516753222,
+    "lng": -73.502561244377
+  },
+  "https://montreal.ca/en/places/parc-germaine-casaubon": {
+    "lat": 45.693848796837,
+    "lng": -73.492893419241
+  },
+  "https://montreal.ca/en/places/parc-gohier": {
+    "lat": 45.507956619338,
+    "lng": -73.681541311156
+  },
+  "https://montreal.ca/en/places/parc-grier": {
+    "lat": 45.457982,
+    "lng": -73.884154
+  },
+  "https://montreal.ca/en/places/parc-hans-selye": {
+    "lat": 45.63075886585,
+    "lng": -73.602261866194
+  },
+  "https://montreal.ca/en/places/parc-hayward-bleu-blanc-bouge-refrigerated-outdoor-skating-rink": {
+    "lat": 45.423135600542,
+    "lng": -73.647698163986
+  },
+  "https://montreal.ca/en/places/parc-henri-julien": {
+    "lat": 45.547443,
+    "lng": -73.650029
+  },
+  "https://montreal.ca/en/places/parc-houde": {
+    "lat": 45.501011851909,
+    "lng": -73.680721521378
+  },
+  "https://montreal.ca/en/places/parc-howard": {
+    "lat": 45.53392396333,
+    "lng": -73.642542261955
+  },
+  "https://montreal.ca/en/places/parc-ignace-bourget": {
+    "lat": 45.457439,
+    "lng": -73.604741
+  },
+  "https://montreal.ca/en/places/parc-jarry": {
+    "lat": 45.533891058995,
+    "lng": -73.626816909753
+  },
+  "https://montreal.ca/en/places/parc-jean-amyot": {
+    "lat": 45.575986,
+    "lng": -73.539661
+  },
+  "https://montreal.ca/en/places/parc-jean-brillant-0": {
+    "lat": 45.497263104102,
+    "lng": -73.619846105576
+  },
+  "https://montreal.ca/en/places/parc-jeanne-mance": {
+    "lat": 45.514806411613,
+    "lng": -73.583156355118
+  },
+  "https://montreal.ca/en/places/parc-joseph-pare": {
+    "lat": 45.574661472009,
+    "lng": -73.57093334198
+  },
+  "https://montreal.ca/en/places/parc-kirkland": {
+    "lat": 45.445894804976,
+    "lng": -73.650128245353
+  },
+  "https://montreal.ca/en/places/parc-la-fontaine": {
+    "lat": 45.525857972299,
+    "lng": -73.569182348954
+  },
+  "https://montreal.ca/en/places/parc-lacordaire": {
+    "lat": 45.616264,
+    "lng": -73.632118
+  },
+  "https://montreal.ca/en/places/parc-ladauversiere": {
+    "lat": 45.581506192613,
+    "lng": -73.582681561797
+  },
+  "https://montreal.ca/en/places/parc-lalancette": {
+    "lat": 45.548474051757665,
+    "lng": -73.54860545370428
+  },
+  "https://montreal.ca/en/places/parc-lasalle": {
+    "lat": 45.438456119445,
+    "lng": -73.673955747358
+  },
+  "https://montreal.ca/en/places/parc-le-ber": {
+    "lat": 45.477481297194,
+    "lng": -73.554361904211
+  },
+  "https://montreal.ca/en/places/parc-le-carignan": {
+    "lat": 45.609886308215,
+    "lng": -73.615820907243
+  },
+  "https://montreal.ca/en/places/parc-le-carignan-bleu-blanc-bouge-skating-rink": {
+    "lat": 45.609780813681,
+    "lng": -73.615172701422
+  },
+  "https://montreal.ca/en/places/parc-lefebvre": {
+    "lat": 45.435295,
+    "lng": -73.635418
+  },
+  "https://montreal.ca/en/places/parc-leroux": {
+    "lat": 45.434220011841,
+    "lng": -73.595187341456
+  },
+  "https://montreal.ca/en/places/parc-liebert": {
+    "lat": 45.59718763117793,
+    "lng": -73.52737990249686
+  },
+  "https://montreal.ca/en/places/parc-lucie-bruneau": {
+    "lat": 45.604072,
+    "lng": -73.583457
+  },
+  "https://montreal.ca/en/places/parc-luigi-pirandello": {
+    "lat": 45.577657,
+    "lng": -73.606628
+  },
+  "https://montreal.ca/en/places/parc-macdonald": {
+    "lat": 45.483664749089,
+    "lng": -73.636336326599
+  },
+  "https://montreal.ca/en/places/parc-mackenzie-king": {
+    "lat": 45.489907764395,
+    "lng": -73.633739948273
+  },
+  "https://montreal.ca/en/places/parc-maisonneuve": {
+    "lat": 45.561555058338,
+    "lng": -73.555215597153
+  },
+  "https://montreal.ca/en/places/parc-maria-goretti": {
+    "lat": 45.691782237128,
+    "lng": -73.487066331568
+  },
+  "https://montreal.ca/en/places/parc-martin-luther-king": {
+    "lat": 45.503993,
+    "lng": -73.632022
+  },
+  "https://montreal.ca/en/places/parc-michel-menard": {
+    "lat": 45.446952106827,
+    "lng": -73.680468236991
+  },
+  "https://montreal.ca/en/places/parc-molson": {
+    "lat": 45.548979809369,
+    "lng": -73.591608270918
+  },
+  "https://montreal.ca/en/places/parc-nicolas-tillemont": {
+    "lat": 45.554688931291,
+    "lng": -73.612411022186
+  },
+  "https://montreal.ca/en/places/parc-nicolas-viel": {
+    "lat": 45.551232,
+    "lng": -73.677203
+  },
+  "https://montreal.ca/en/places/parc-noel-nord": {
+    "lat": 45.517342863207,
+    "lng": -73.728684919125
+  },
+  "https://montreal.ca/en/places/parc-notre-dame-de-grace": {
+    "lat": 45.472399829884,
+    "lng": -73.614128356644
+  },
+  "https://montreal.ca/en/places/parc-oakwood": {
+    "lat": 45.513098641516,
+    "lng": -73.600679039955
+  },
+  "https://montreal.ca/en/places/parc-oscar": {
+    "lat": 45.582161,
+    "lng": -73.648399
+  },
+  "https://montreal.ca/en/places/parc-outremont": {
+    "lat": 45.518616881505,
+    "lng": -73.604896784849
+  },
+  "https://montreal.ca/en/places/parc-ovila-legare": {
+    "lat": 45.581433017558,
+    "lng": -73.62437897341
+  },
+  "https://montreal.ca/en/places/parc-painter": {
+    "lat": 45.529222850616,
+    "lng": -73.675952553749
+  },
+  "https://montreal.ca/en/places/parc-pehr-kalm": {
+    "lat": 45.663934868701,
+    "lng": -73.552028870461
+  },
+  "https://montreal.ca/en/places/parc-petit": {
+    "lat": 45.520127328586,
+    "lng": -73.695637026884
+  },
+  "https://montreal.ca/en/places/parc-philippe-laheurte": {
+    "lat": 45.506467206441,
+    "lng": -73.716459274292
+  },
+  "https://montreal.ca/en/places/parc-pie-xii": {
+    "lat": 45.588287235175,
+    "lng": -73.607235591333
+  },
+  "https://montreal.ca/en/places/parc-pierre-bedard": {
+    "lat": 45.57779933710066,
+    "lng": -73.55488850831753
+  },
+  "https://montreal.ca/en/places/parc-pierre-bernard": {
+    "lat": 45.60536990204681,
+    "lng": -73.5250721616496
+  },
+  "https://montreal.ca/en/places/parc-poirier": {
+    "lat": 45.514616640037,
+    "lng": -73.662757276475
+  },
+  "https://montreal.ca/en/places/parc-pratt": {
+    "lat": 45.514030889473,
+    "lng": -73.618580102921
+  },
+  "https://montreal.ca/en/places/parc-riverside": {
+    "lat": 45.420065,
+    "lng": -73.613181
+  },
+  "https://montreal.ca/en/places/parc-robert-sauve": {
+    "lat": 45.481108229535,
+    "lng": -73.866319822644
+  },
+  "https://montreal.ca/en/places/parc-roger-rousseau": {
+    "lat": 45.61682,
+    "lng": -73.549869
+  },
+  "https://montreal.ca/en/places/parc-rosewood": {
+    "lat": 45.449762224558015,
+    "lng": -73.65249875660513
+  },
+  "https://montreal.ca/en/places/parc-rougemont": {
+    "lat": 45.56951454960989,
+    "lng": -73.52765451412695
+  },
+  "https://montreal.ca/en/places/parc-saint-alphonse": {
+    "lat": 45.548723587971,
+    "lng": -73.638520994598
+  },
+  "https://montreal.ca/en/places/parc-saint-andre-apotre": {
+    "lat": 45.54684635411,
+    "lng": -73.672299176892
+  },
+  "https://montreal.ca/en/places/parc-saint-jean-baptiste": {
+    "lat": 45.640538671516,
+    "lng": -73.499186675988
+  },
+  "https://montreal.ca/en/places/parc-saint-paul-de-la-croix": {
+    "lat": 45.560278757575,
+    "lng": -73.652772765942
+  },
+  "https://montreal.ca/en/places/parc-saint-simon-apotre": {
+    "lat": 45.540063062173,
+    "lng": -73.649015617032
+  },
+  "https://montreal.ca/en/places/parc-saint-viateur": {
+    "lat": 45.520643,
+    "lng": -73.606697
+  },
+  "https://montreal.ca/en/places/parc-saint-victor": {
+    "lat": 45.606749413491,
+    "lng": -73.517399142211
+  },
+  "https://montreal.ca/en/places/parc-sainte-bernadette": {
+    "lat": 45.561416,
+    "lng": -73.588146
+  },
+  "https://montreal.ca/en/places/parc-sainte-lucie": {
+    "lat": 45.57538,
+    "lng": -73.626194
+  },
+  "https://montreal.ca/en/places/parc-sauve": {
+    "lat": 45.599944111370206,
+    "lng": -73.63617265192866
+  },
+  "https://montreal.ca/en/places/parc-sir-wilfrid-laurier": {
+    "lat": 45.53213,
+    "lng": -73.58781
+  },
+  "https://montreal.ca/en/places/parc-theodore": {
+    "lat": 45.56101119933126,
+    "lng": -73.54372213586221
+  },
+  "https://montreal.ca/en/places/parc-thomas-chapais": {
+    "lat": 45.60825656382559,
+    "lng": -73.5369783386123
+  },
+  "https://montreal.ca/en/places/parc-trenholme": {
+    "lat": 45.46069,
+    "lng": -73.631611
+  },
+  "https://montreal.ca/en/places/parc-villeray": {
+    "lat": 45.548362938305,
+    "lng": -73.621509075165
+  },
+  "https://montreal.ca/en/places/parc-walter-stewart": {
+    "lat": 45.532641532524,
+    "lng": -73.556581504189
+  },
+  "https://montreal.ca/en/places/parc-walter-stewart-snow-park": {
+    "lat": 45.533111909407154,
+    "lng": -73.55640377242428
+  },
+  "https://montreal.ca/en/places/parc-william-bowie": {
+    "lat": 45.458080650164,
+    "lng": -73.649896126524
+  },
+  "https://montreal.ca/en/places/parc-william-hurst": {
+    "lat": 45.469593546612,
+    "lng": -73.630914852687
+  },
+  "https://montreal.ca/en/places/parc-willibrord": {
+    "lat": 45.459162085299674,
+    "lng": -73.57449102517978
+  },
+  "https://montreal.ca/en/places/parc-willibrord-bleu-blanc-bouge-outdoor-skating-rink": {
+    "lat": 45.45898376183939,
+    "lng": -73.575080435876
+  },
+  "https://montreal.ca/en/places/parc-yves-theriault": {
+    "lat": 45.679436197239,
+    "lng": -73.504261565241
+  },
+  "https://montreal.ca/en/places/roxboro-park": {
+    "lat": 45.50626928812,
+    "lng": -73.803316334671
+  },
+  "https://montreal.ca/en/places/toussaint-louverture-park": {
+    "lat": 45.512548,
+    "lng": -73.564659
+  },
+  "https://montreal.ca/lieux/arena-mont-royal": {
+    "lat": 45.533107478139,
+    "lng": -73.571538337934
+  },
+  "https://montreal.ca/lieux/carre-dhibernia": {
+    "lat": 45.4790790625069,
+    "lng": -73.56431178891286
+  },
+  "https://montreal.ca/lieux/complexe-sportif-saint-leonard": {
+    "lat": 45.585966388796,
+    "lng": -73.599227992029
+  },
+  "https://montreal.ca/lieux/espace-faubourg-quebec": {
+    "lat": 45.513050943993,
+    "lng": -73.550759922771
+  },
+  "https://montreal.ca/lieux/le-3045-3051-boul-saint-joseph": {
+    "lat": 45.433713,
+    "lng": -73.690603
+  },
+  "https://montreal.ca/lieux/parc-alexander": {
+    "lat": 45.475164109995,
+    "lng": -73.855912685394
+  },
+  "https://montreal.ca/lieux/parc-andre-lavallee": {
+    "lat": 45.552473471864,
+    "lng": -73.568583872396
+  },
+  "https://montreal.ca/lieux/parc-baldwin": {
+    "lat": 45.536911230574,
+    "lng": -73.567328453064
+  },
+  "https://montreal.ca/lieux/parc-beaubien": {
+    "lat": 45.553426794776,
+    "lng": -73.591607809067
+  },
+  "https://montreal.ca/lieux/parc-beaubien-outremont": {
+    "lat": 45.516198456334,
+    "lng": -73.609443192694
+  },
+  "https://montreal.ca/lieux/parc-beauclerk": {
+    "lat": 45.58093725239,
+    "lng": -73.520363467474
+  },
+  "https://montreal.ca/lieux/parc-beaudet": {
+    "lat": 45.509512350171,
+    "lng": -73.676435351372
+  },
+  "https://montreal.ca/lieux/parc-beaulac": {
+    "lat": 45.519992400352,
+    "lng": -73.677749633789
+  },
+  "https://montreal.ca/lieux/parc-berthe-louard": {
+    "lat": 45.559297,
+    "lng": -73.642326
+  },
+  "https://montreal.ca/lieux/parc-beurling": {
+    "lat": 45.448103984189,
+    "lng": -73.584859371185
+  },
+  "https://montreal.ca/lieux/parc-brook": {
+    "lat": 45.510052,
+    "lng": -73.842982
+  },
+  "https://montreal.ca/lieux/parc-carignan": {
+    "lat": 45.4434070226,
+    "lng": -73.701996803284
+  },
+  "https://montreal.ca/lieux/parc-chamberland": {
+    "lat": 45.502751197888,
+    "lng": -73.689301954673
+  },
+  "https://montreal.ca/lieux/parc-champdore": {
+    "lat": 45.568498642788,
+    "lng": -73.635534412243
+  },
+  "https://montreal.ca/lieux/parc-charleroi": {
+    "lat": 45.599481108655,
+    "lng": -73.623437326394
+  },
+  "https://montreal.ca/lieux/parc-cousineau": {
+    "lat": 45.521811550277,
+    "lng": -73.691203594208
+  },
+  "https://montreal.ca/lieux/parc-da-ma-baie": {
+    "lat": 45.504909952658,
+    "lng": -73.783918403936
+  },
+  "https://montreal.ca/lieux/parc-dan-hanganu": {
+    "lat": 45.457873013624,
+    "lng": -73.548510074615
+  },
+  "https://montreal.ca/lieux/parc-daniel-johnson": {
+    "lat": 45.650289315102,
+    "lng": -73.500302474938
+  },
+  "https://montreal.ca/lieux/parc-de-beausejour": {
+    "lat": 45.527479475196,
+    "lng": -73.731642034941
+  },
+  "https://montreal.ca/lieux/parc-de-bordeaux": {
+    "lat": 45.541557992485,
+    "lng": -73.699238413418
+  },
+  "https://montreal.ca/lieux/parc-de-gaspe": {
+    "lat": 45.533229,
+    "lng": -73.609048
+  },
+  "https://montreal.ca/lieux/parc-de-la-bruere": {
+    "lat": 45.59456964656017,
+    "lng": -73.519094216172
+  },
+  "https://montreal.ca/lieux/parc-de-la-fontaine": {
+    "lat": 45.463776510284,
+    "lng": -73.544095158577
+  },
+  "https://montreal.ca/lieux/parc-de-la-louisiane": {
+    "lat": 45.56850761213,
+    "lng": -73.571919754138
+  },
+  "https://montreal.ca/lieux/parc-de-la-reine-elizabeth": {
+    "lat": 45.438540286925,
+    "lng": -73.592787981033
+  },
+  "https://montreal.ca/lieux/parc-de-la-rive-boisee": {
+    "lat": 45.499004028056,
+    "lng": -73.853327035904
+  },
+  "https://montreal.ca/lieux/parc-de-lorimier": {
+    "lat": 45.537508321993,
+    "lng": -73.580810292774
+  },
+  "https://montreal.ca/lieux/parc-de-louisbourg": {
+    "lat": 45.528431920912,
+    "lng": -73.707616416437
+  },
+  "https://montreal.ca/lieux/parc-de-montmartre": {
+    "lat": 45.675827952974,
+    "lng": -73.49738423153
+  },
+  "https://montreal.ca/lieux/parc-de-normanville": {
+    "lat": 45.546088,
+    "lng": -73.616128
+  },
+  "https://montreal.ca/lieux/parc-de-roxboro": {
+    "lat": 45.50626928812,
+    "lng": -73.803316334671
+  },
+  "https://montreal.ca/lieux/parc-de-saint-aloysius": {
+    "lat": 45.54570634817213,
+    "lng": -73.54053914505978
+  },
+  "https://montreal.ca/lieux/parc-de-talcy": {
+    "lat": 45.60715940140716,
+    "lng": -73.55947223208065
+  },
+  "https://montreal.ca/lieux/parc-decelles": {
+    "lat": 45.514081092628,
+    "lng": -73.677606584105
+  },
+  "https://montreal.ca/lieux/parc-delorme": {
+    "lat": 45.590565320023,
+    "lng": -73.588410615921
+  },
+  "https://montreal.ca/lieux/parc-des-cageux": {
+    "lat": 45.672093669399,
+    "lng": -73.542249798775
+  },
+  "https://montreal.ca/lieux/parc-des-faubourgs": {
+    "lat": 45.52669,
+    "lng": -73.55629
+  },
+  "https://montreal.ca/lieux/parc-des-hirondelles": {
+    "lat": 45.575502581512,
+    "lng": -73.642548322678
+  },
+  "https://montreal.ca/lieux/parc-des-rapides": {
+    "lat": 45.426043,
+    "lng": -73.596136
+  },
+  "https://montreal.ca/lieux/parc-des-roseraies": {
+    "lat": 45.594668333308,
+    "lng": -73.555407986619
+  },
+  "https://montreal.ca/lieux/parc-des-veterans": {
+    "lat": 45.524343,
+    "lng": -73.555249
+  },
+  "https://montreal.ca/lieux/parc-dixie": {
+    "lat": 45.443333233645,
+    "lng": -73.718287032405
+  },
+  "https://montreal.ca/lieux/parc-don-bosco": {
+    "lat": 45.644393187419,
+    "lng": -73.58855009079
+  },
+  "https://montreal.ca/lieux/parc-du-bois-franc": {
+    "lat": 45.515790089518,
+    "lng": -73.70894908905
+  },
+  "https://montreal.ca/lieux/parc-du-mont-royal": {
+    "lat": 45.504031916622,
+    "lng": -73.587141674004
+  },
+  "https://montreal.ca/lieux/parc-du-pelican": {
+    "lat": 45.544011,
+    "lng": -73.574206
+  },
+  "https://montreal.ca/lieux/parc-du-pere-marquette": {
+    "lat": 45.539278671812,
+    "lng": -73.595716994642
+  },
+  "https://montreal.ca/lieux/parc-du-sault-au-recollet": {
+    "lat": 45.57041299846762,
+    "lng": -73.65323755254612
+  },
+  "https://montreal.ca/lieux/parc-duquette": {
+    "lat": 45.465927994869,
+    "lng": -73.574823897586
+  },
+  "https://montreal.ca/lieux/parc-ecole-de-spalding": {
+    "lat": 45.602992930566,
+    "lng": -73.552727976518
+  },
+  "https://montreal.ca/lieux/parc-ecole-laurier-macdonald": {
+    "lat": 45.577541970972,
+    "lng": -73.587511134049
+  },
+  "https://montreal.ca/lieux/parc-ecole-saint-henri": {
+    "lat": 45.478280774751,
+    "lng": -73.588829789303
+  },
+  "https://montreal.ca/lieux/parc-eugene-dostie": {
+    "lat": 45.487472830648,
+    "lng": -73.883760565954
+  },
+  "https://montreal.ca/lieux/parc-ferland": {
+    "lat": 45.596508720344,
+    "lng": -73.599250848475
+  },
+  "https://montreal.ca/lieux/parc-francois-perrault": {
+    "lat": 45.562329,
+    "lng": -73.600682
+  },
+  "https://montreal.ca/lieux/parc-gedeon-de-catalogne": {
+    "lat": 45.471961140444,
+    "lng": -73.583113498514
+  },
+  "https://montreal.ca/lieux/parc-georges-saint-pierre": {
+    "lat": 45.46852820672,
+    "lng": -73.607840538025
+  },
+  "https://montreal.ca/lieux/parc-gerard-vaillancourt": {
+    "lat": 45.666516753222,
+    "lng": -73.502561244377
+  },
+  "https://montreal.ca/lieux/parc-germaine-casaubon": {
+    "lat": 45.693848796837,
+    "lng": -73.492893419241
+  },
+  "https://montreal.ca/lieux/parc-gohier": {
+    "lat": 45.507956619338,
+    "lng": -73.681541311156
+  },
+  "https://montreal.ca/lieux/parc-grier": {
+    "lat": 45.457982,
+    "lng": -73.884154
+  },
+  "https://montreal.ca/lieux/parc-hans-selye": {
+    "lat": 45.63075886585,
+    "lng": -73.602261866194
+  },
+  "https://montreal.ca/lieux/parc-henri-julien": {
+    "lat": 45.547443,
+    "lng": -73.650029
+  },
+  "https://montreal.ca/lieux/parc-houde": {
+    "lat": 45.501011851909,
+    "lng": -73.680721521378
+  },
+  "https://montreal.ca/lieux/parc-howard": {
+    "lat": 45.53392396333,
+    "lng": -73.642542261955
+  },
+  "https://montreal.ca/lieux/parc-ignace-bourget": {
+    "lat": 45.457439,
+    "lng": -73.604741
+  },
+  "https://montreal.ca/lieux/parc-jacques-parizeau": {
+    "lat": 45.511202831106,
+    "lng": -73.617569345547
+  },
+  "https://montreal.ca/lieux/parc-jarry": {
+    "lat": 45.533891058995,
+    "lng": -73.626816909753
+  },
+  "https://montreal.ca/lieux/parc-jean-amyot": {
+    "lat": 45.575986,
+    "lng": -73.539661
+  },
+  "https://montreal.ca/lieux/parc-jean-brillant-0": {
+    "lat": 45.497263104102,
+    "lng": -73.619846105576
+  },
+  "https://montreal.ca/lieux/parc-jeanne-mance": {
+    "lat": 45.514806411613,
+    "lng": -73.583156355118
+  },
+  "https://montreal.ca/lieux/parc-joseph-pare": {
+    "lat": 45.574661472009,
+    "lng": -73.57093334198
+  },
+  "https://montreal.ca/lieux/parc-kirkland": {
+    "lat": 45.445894804976,
+    "lng": -73.650128245353
+  },
+  "https://montreal.ca/lieux/parc-la-fontaine": {
+    "lat": 45.525857972299,
+    "lng": -73.569182348954
+  },
+  "https://montreal.ca/lieux/parc-lacordaire": {
+    "lat": 45.616264,
+    "lng": -73.632118
+  },
+  "https://montreal.ca/lieux/parc-ladauversiere": {
+    "lat": 45.581506192613,
+    "lng": -73.582681561797
+  },
+  "https://montreal.ca/lieux/parc-lalancette": {
+    "lat": 45.548474051757665,
+    "lng": -73.54860545370428
+  },
+  "https://montreal.ca/lieux/parc-lasalle": {
+    "lat": 45.438456119445,
+    "lng": -73.673955747358
+  },
+  "https://montreal.ca/lieux/parc-le-ber": {
+    "lat": 45.477481297194,
+    "lng": -73.554361904211
+  },
+  "https://montreal.ca/lieux/parc-le-carignan": {
+    "lat": 45.609886308215,
+    "lng": -73.615820907243
+  },
+  "https://montreal.ca/lieux/parc-lefebvre": {
+    "lat": 45.435295,
+    "lng": -73.635418
+  },
+  "https://montreal.ca/lieux/parc-leroux": {
+    "lat": 45.434220011841,
+    "lng": -73.595187341456
+  },
+  "https://montreal.ca/lieux/parc-liebert": {
+    "lat": 45.59718763117793,
+    "lng": -73.52737990249686
+  },
+  "https://montreal.ca/lieux/parc-lucie-bruneau": {
+    "lat": 45.604072,
+    "lng": -73.583457
+  },
+  "https://montreal.ca/lieux/parc-luigi-pirandello": {
+    "lat": 45.577657,
+    "lng": -73.606628
+  },
+  "https://montreal.ca/lieux/parc-macdonald": {
+    "lat": 45.483664749089,
+    "lng": -73.636336326599
+  },
+  "https://montreal.ca/lieux/parc-mackenzie-king": {
+    "lat": 45.489907764395,
+    "lng": -73.633739948273
+  },
+  "https://montreal.ca/lieux/parc-maisonneuve": {
+    "lat": 45.561555058338,
+    "lng": -73.555215597153
+  },
+  "https://montreal.ca/lieux/parc-maria-goretti": {
+    "lat": 45.691782237128,
+    "lng": -73.487066331568
+  },
+  "https://montreal.ca/lieux/parc-martin-luther-king": {
+    "lat": 45.503993,
+    "lng": -73.632022
+  },
+  "https://montreal.ca/lieux/parc-michel-menard": {
+    "lat": 45.446952106827,
+    "lng": -73.680468236991
+  },
+  "https://montreal.ca/lieux/parc-molson": {
+    "lat": 45.548979809369,
+    "lng": -73.591608270918
+  },
+  "https://montreal.ca/lieux/parc-neige-walter-stewart": {
+    "lat": 45.533111909407154,
+    "lng": -73.55640377242428
+  },
+  "https://montreal.ca/lieux/parc-nicolas-tillemont": {
+    "lat": 45.554688931291,
+    "lng": -73.612411022186
+  },
+  "https://montreal.ca/lieux/parc-nicolas-viel": {
+    "lat": 45.551232,
+    "lng": -73.677203
+  },
+  "https://montreal.ca/lieux/parc-noel-nord": {
+    "lat": 45.517342863207,
+    "lng": -73.728684919125
+  },
+  "https://montreal.ca/lieux/parc-notre-dame-de-grace": {
+    "lat": 45.472399829884,
+    "lng": -73.614128356644
+  },
+  "https://montreal.ca/lieux/parc-oakwood": {
+    "lat": 45.513098641516,
+    "lng": -73.600679039955
+  },
+  "https://montreal.ca/lieux/parc-oscar": {
+    "lat": 45.582161,
+    "lng": -73.648399
+  },
+  "https://montreal.ca/lieux/parc-outremont": {
+    "lat": 45.518616881505,
+    "lng": -73.604896784849
+  },
+  "https://montreal.ca/lieux/parc-ovila-legare": {
+    "lat": 45.581433017558,
+    "lng": -73.62437897341
+  },
+  "https://montreal.ca/lieux/parc-painter": {
+    "lat": 45.529222850616,
+    "lng": -73.675952553749
+  },
+  "https://montreal.ca/lieux/parc-pehr-kalm": {
+    "lat": 45.663934868701,
+    "lng": -73.552028870461
+  },
+  "https://montreal.ca/lieux/parc-petit": {
+    "lat": 45.520127328586,
+    "lng": -73.695637026884
+  },
+  "https://montreal.ca/lieux/parc-philippe-laheurte": {
+    "lat": 45.506467206441,
+    "lng": -73.716459274292
+  },
+  "https://montreal.ca/lieux/parc-pie-xii": {
+    "lat": 45.588287235175,
+    "lng": -73.607235591333
+  },
+  "https://montreal.ca/lieux/parc-pierre-bedard": {
+    "lat": 45.57779933710066,
+    "lng": -73.55488850831753
+  },
+  "https://montreal.ca/lieux/parc-pierre-bernard": {
+    "lat": 45.60536990204681,
+    "lng": -73.5250721616496
+  },
+  "https://montreal.ca/lieux/parc-poirier": {
+    "lat": 45.514616640037,
+    "lng": -73.662757276475
+  },
+  "https://montreal.ca/lieux/parc-pratt": {
+    "lat": 45.514030889473,
+    "lng": -73.618580102921
+  },
+  "https://montreal.ca/lieux/parc-riverside": {
+    "lat": 45.420065,
+    "lng": -73.613181
+  },
+  "https://montreal.ca/lieux/parc-robert-sauve": {
+    "lat": 45.481108229535,
+    "lng": -73.866319822644
+  },
+  "https://montreal.ca/lieux/parc-roger-rousseau": {
+    "lat": 45.61682,
+    "lng": -73.549869
+  },
+  "https://montreal.ca/lieux/parc-rosewood": {
+    "lat": 45.449762224558015,
+    "lng": -73.65249875660513
+  },
+  "https://montreal.ca/lieux/parc-rougemont": {
+    "lat": 45.56951454960989,
+    "lng": -73.52765451412695
+  },
+  "https://montreal.ca/lieux/parc-saint-alphonse": {
+    "lat": 45.548723587971,
+    "lng": -73.638520994598
+  },
+  "https://montreal.ca/lieux/parc-saint-andre-apotre": {
+    "lat": 45.54684635411,
+    "lng": -73.672299176892
+  },
+  "https://montreal.ca/lieux/parc-saint-jean-baptiste": {
+    "lat": 45.640538671516,
+    "lng": -73.499186675988
+  },
+  "https://montreal.ca/lieux/parc-saint-paul-de-la-croix": {
+    "lat": 45.560278757575,
+    "lng": -73.652772765942
+  },
+  "https://montreal.ca/lieux/parc-saint-simon-apotre": {
+    "lat": 45.540063062173,
+    "lng": -73.649015617032
+  },
+  "https://montreal.ca/lieux/parc-saint-viateur": {
+    "lat": 45.520643,
+    "lng": -73.606697
+  },
+  "https://montreal.ca/lieux/parc-saint-victor": {
+    "lat": 45.606749413491,
+    "lng": -73.517399142211
+  },
+  "https://montreal.ca/lieux/parc-sainte-bernadette": {
+    "lat": 45.561416,
+    "lng": -73.588146
+  },
+  "https://montreal.ca/lieux/parc-sainte-lucie": {
+    "lat": 45.57538,
+    "lng": -73.626194
+  },
+  "https://montreal.ca/lieux/parc-sauve": {
+    "lat": 45.599944111370206,
+    "lng": -73.63617265192866
+  },
+  "https://montreal.ca/lieux/parc-sir-wilfrid-laurier": {
+    "lat": 45.53213,
+    "lng": -73.58781
+  },
+  "https://montreal.ca/lieux/parc-theodore": {
+    "lat": 45.56101119933126,
+    "lng": -73.54372213586221
+  },
+  "https://montreal.ca/lieux/parc-thomas-chapais": {
+    "lat": 45.60825656382559,
+    "lng": -73.5369783386123
+  },
+  "https://montreal.ca/lieux/parc-toussaint-louverture": {
+    "lat": 45.512548,
+    "lng": -73.564659
+  },
+  "https://montreal.ca/lieux/parc-trenholme": {
+    "lat": 45.46069,
+    "lng": -73.631611
+  },
+  "https://montreal.ca/lieux/parc-villeray": {
+    "lat": 45.548362938305,
+    "lng": -73.621509075165
+  },
+  "https://montreal.ca/lieux/parc-walter-stewart": {
+    "lat": 45.532641532524,
+    "lng": -73.556581504189
+  },
+  "https://montreal.ca/lieux/parc-william-bowie": {
+    "lat": 45.458080650164,
+    "lng": -73.649896126524
+  },
+  "https://montreal.ca/lieux/parc-william-hurst": {
+    "lat": 45.469593546612,
+    "lng": -73.630914852687
+  },
+  "https://montreal.ca/lieux/parc-willibrord": {
+    "lat": 45.459162085299674,
+    "lng": -73.57449102517978
+  },
+  "https://montreal.ca/lieux/parc-yves-theriault": {
+    "lat": 45.679436197239,
+    "lng": -73.504261565241
+  },
+  "https://montreal.ca/lieux/patinoire-bleu-blanc-bouge-du-parc-willibrord": {
+    "lat": 45.45898376183939,
+    "lng": -73.575080435876
+  },
+  "https://montreal.ca/lieux/patinoire-de-gaspe": {
+    "lat": 45.528411611352,
+    "lng": -73.599156107252
+  },
+  "https://montreal.ca/lieux/patinoire-exterieure-refrigeree-bleu-blanc-bouge-du-parc-hayward": {
+    "lat": 45.423135600542,
+    "lng": -73.647698163986
+  },
+  "https://montreal.ca/lieux/patinoire-refrigeree-bleu-blanc-bouge-de-cdn-ndg": {
+    "lat": 45.472361694944,
+    "lng": -73.638805090156
+  },
+  "https://montreal.ca/lieux/patinoire-refrigeree-bleu-blanc-bouge-du-parc-de-mesy": {
+    "lat": 45.529590199558,
+    "lng": -73.717043738804
+  },
+  "https://montreal.ca/lieux/patinoire-refrigeree-bleu-blanc-bouge-du-parc-francois-perrault": {
+    "lat": 45.562443811003,
+    "lng": -73.600403324958
+  },
+  "https://montreal.ca/lieux/patinoire-refrigeree-bleu-blanc-bouge-du-parc-le-carignan": {
+    "lat": 45.609780813681,
+    "lng": -73.615172701422
+  }
+}

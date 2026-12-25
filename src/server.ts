@@ -6,7 +6,7 @@ import { dirname } from "path";
 import { gzipSync } from "zlib";
 import { homePage } from "./pages/home.js";
 import { env } from "./env.js";
-import { getGeocodedRinks } from "./services/rinkGeocoding.js";
+import { getRinksWithPositions } from "./services/parkPositions.js";
 import { createRinkStore } from "./services/rinkStore.js";
 import { isValidLanguage } from "./pages/translations.js";
 const __filename = fileURLToPath(import.meta.url);
@@ -17,7 +17,7 @@ const PUBLIC_FOLDER = join(__dirname, "..", "dist", "public");
 
 const STATUS_REPEAT_MS = 30 * 1000;
 
-const rinkStore = createRinkStore(getGeocodedRinks);
+const rinkStore = createRinkStore(getRinksWithPositions);
 
 let openPageCount = 0; // Connected to /api/updates
 

@@ -7,16 +7,10 @@ In order, except for "Later" and "To discuss".
 Done: page titles, the rinks in the page's HTML, compression, Google Search Console, and a picture for
 shared links.
 
-- [ ] **Parks that are in different places in French and English.** The city's two pages sometimes give
-      different addresses for the same park, so its dot moves when switching languages. Find out which
-      address is right, before making a page per park. The farthest apart:
-  - Parc Poirier (8.7 km): 3215 boulevard LaSalle in French, 900 rue Trudeau in English
-  - Complexe sportif Saint-Léonard (2.3 km): 5300 boulevard Robert, 5300 boulevard Lacordaire
-  - Parc Luigi-Pirandello (300 m): 4600 rue de Compiègne, 4420 rue de Compiègne
-  - Parc Grier (230 m): 4590 rue des Cageux, 17760 rue Meloche
 - [ ] **A page per park.** People search for rinks by park name, like "patinoire parc jarry". Plan it
       before writing code: what a page shows, its address, how people get to it from the map, and how
       much code it adds. Each page needs useful content of its own, or Google may skip it.
+      The French and English pages about the same park have the same position.
 - [ ] **Links from other sites**, once the rest is done: Tourisme Montréal's
       [page about where to skate](https://www.mtl.org/fr/experience/ou-patiner-a-montreal), Montreal
       subreddits and hockey groups.
@@ -31,6 +25,9 @@ shared links.
 
 ## Later
 
+- [ ] **Tell the city about the wrong addresses** on its pages, which the site also shows: Parc Poirier
+      in French (3215 boulevard LaSalle instead of 900 rue Trudeau), and Complexe sportif Saint-Léonard
+      in English (5300 boulevard Lacordaire instead of 5300 boulevard Robert).
 - [ ] **New favicon.** It is still the hockey puck, which the map doesn't use anymore.
 - [ ] **ETags**, so that browsers don't download the page, scripts and rinks again when they haven't
       changed.

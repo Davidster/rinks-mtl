@@ -8,7 +8,7 @@ import savedRinks from "../data/rinks.json" with { type: "json" };
 import { env } from "../../src/env.js";
 import { escapeHtml } from "../../src/public/rinkText.js";
 import { server } from "../../src/server.js";
-import { fakeCity, getSavedListing, hideLogs, SAVED_ON, useGeocodingCache } from "./fakeCity.js";
+import { fakeCity, getSavedListing, hideLogs, SAVED_ON, useParkPositions } from "./fakeCity.js";
 
 hideLogs();
 
@@ -200,9 +200,9 @@ async function followUpdates(): Promise<{
 }
 
 test("lists every rink with its location, and tells pages about new ones", async (t) => {
-  const cache: unknown = JSON.parse(readFileSync(new URL("rinks_geocoding.json", ROOT), "utf8"));
+  const positions: unknown = JSON.parse(readFileSync(new URL("park_positions.json", ROOT), "utf8"));
   const listings = { en: getSavedListing("en"), fr: getSavedListing("fr") };
-  useGeocodingCache(Object(cache));
+  useParkPositions(Object(positions));
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: SAVED_ON });
 
   // The city's site is down when the server starts
@@ -232,7 +232,7 @@ test("lists every rink with its location, and tells pages about new ones", async
   assert.equal(typeof version, "string");
   assert.deepEqual(status, { ageMs: 0, isCityDown: false });
   assert.equal(requests.length, 24);
-  // Google isn't needed, since the repo has every address
+  // The pages about the parks aren't needed, since the repo has every position
   assert.ok(requests.every((url) => url.startsWith("https://montreal.ca/")));
   assert.equal((await get("/health")).status, 200);
 

@@ -9,7 +9,6 @@ import { JSDOM } from "../page/loadJsdom.js";
 
 env.SITE_URL = "https://example.com";
 env.GOOGLE_MAPS_FRONTEND_API_KEY = "frontend-key";
-env.GOOGLE_MAPS_BACKEND_API_KEY = "backend-key";
 
 const LANGUAGES = ["fr", "en"] as const;
 
@@ -54,10 +53,8 @@ for (const lang of LANGUAGES) {
     });
   });
 
-  test(`the ${lang} page doesn't contain the private key`, () => {
-    const html = homePage(lang);
-    assert.ok(html.includes("key=frontend-key"));
-    assert.ok(!html.includes("backend-key"));
+  test(`the ${lang} page gives Google the map's key`, () => {
+    assert.ok(homePage(lang).includes("key=frontend-key"));
   });
 }
 

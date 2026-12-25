@@ -56,6 +56,10 @@ About them:
   open, every hour otherwise. If that fails, it keeps the old copy and tries again
   after 1, 2, 4... up to 30 minutes. Requests never wait for the city's site,
   except the first ones after the server starts.
+- `src/services/parkPositions.ts` finds where the rinks are, from the coordinates on the city's page
+  about each park. They are saved in `park_positions.json`, so only new parks' pages are read. Don't
+  look up the addresses instead: some are wrong, or differ between French and English. For very big
+  parks, the city's coordinates can be far from the rinks: correct those in `RINKS_IN_BIG_PARKS`.
 - `/api/updates` tells open pages about every refresh. `src/public/liveRinks.ts`
   listens to it, and only downloads `/api/rinks` again if the rinks changed.
 - `src/public/freshness.ts` says how old the rinks are, and warns after 2 hours. It
