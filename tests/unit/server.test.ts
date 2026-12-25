@@ -112,6 +112,23 @@ test("says which commit is running", async () => {
   assert.deepEqual(JSON.parse(body), { commit: "9c98081" });
 });
 
+test("only counts visits on the live site, with GoatCounter's script from our own site", async () => {
+  env.COMMIT = null; // While developing
+  for (const path of ["/fr", "/en"]) {
+    assert.doesNotMatch((await get(path)).body, /data-goatcounter|count\.js/i);
+  }
+  env.COMMIT = "9c98081"; // On Railway
+  const page = (await get("/fr")).body;
+  env.COMMIT = null;
+  const [tag = ""] = page.match(/<script[^>]*goatcounter[^>]*>/) ?? [];
+  assert.match(tag, /^<script async src="\/count\.js"/);
+  assert.match(tag, /"no_onload": true/);
+  const { status, headers, body } = await get("/count.js");
+  assert.equal(status, 200);
+  assert.equal(headers["content-type"], "application/javascript");
+  assert.equal(body, readFileSync(new URL("src/public/count.js", ROOT), "utf8"));
+});
+
 test("serves the favicon", async () => {
   const { status, headers, body } = await get("/favicon.svg");
   assert.equal(status, 200);
@@ -190,13 +207,16 @@ function parseObject(json: string): Record<string, unknown> {
 }
 
 /** Connects to the updates like a page does */
-async function followUpdates(): Promise<{
+async function followUpdates(
+  path = "/api/updates?first",
+  headers: http.OutgoingHttpHeaders = {}
+): Promise<{
   readonly headers: http.IncomingHttpHeaders;
   /** Waits for the next message */
   next(): Promise<Record<string, unknown>>;
   close(): void;
 }> {
-  const options = { host: "127.0.0.1", port, path: "/api/updates", agent: false };
+  const options = { host: "127.0.0.1", port, path, headers, agent: false };
   const response = await new Promise<http.IncomingMessage>((resolve, reject) => {
     http.get(options, resolve).on("error", reject);
   });
@@ -204,6 +224,7 @@ async function followUpdates(): Promise<{
   return {
     headers: response.headers,
     next: async () => {
+      assert.equal((await messages.next()).value, "id: 1");
       const { value } = await messages.next();
       assert.equal((await messages.next()).value, "", "An empty line ends each message");
       return parseObject(String(value).replace(/^data: /, ""));
@@ -322,7 +343,19 @@ test("lists every rink with its location, and tells pages about new ones", async
     await new Promise((resolve) => setImmediate(resolve)); // Until the server notices
   }
   assert.deepEqual(logs, [
-    "[LIVE] Connected - Open pages: 1 - IP: 127.0.0.1 - User-Agent: unknown",
+    "[LIVE] Opened - Open pages: 1 - IP: 127.0.0.1 - User-Agent: unknown",
     "[LIVE] Left after 60 s - Open pages: 0 - IP: 127.0.0.1 - User-Agent: unknown",
   ]);
+
+  // Only a page's first connection counts as opening it
+  logs.length = 0;
+  const again = [
+    await followUpdates("/api/updates"), // It was shown again
+    await followUpdates("/api/updates?first", { "Last-Event-ID": "1" }), // By the browser itself
+  ];
+  assert.deepEqual(
+    logs.map((line) => line.split(" - ", 1)[0]),
+    ["[LIVE] Connected", "[LIVE] Connected"]
+  );
+  again.forEach((connection) => connection.close());
 });

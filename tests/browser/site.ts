@@ -122,7 +122,7 @@ export class Site {
     await this.page.route("**/api/rinks", (route) =>
       route.fulfill({ contentType: "application/json", body })
     );
-    await this.page.route("**/api/updates", (route) =>
+    await this.page.route("**/api/updates*", (route) =>
       route.fulfill({
         contentType: "text/event-stream",
         body: `data: ${JSON.stringify(status)}\n\n`,
@@ -201,7 +201,7 @@ export class Site {
   }
 }
 
-/** Playwright's test, with the site. Fails if the page logs an error. */
+/** Playwright's test, with the site. Fails if the page logs an error, or contacts GoatCounter. */
 export const test = base.extend<{ readonly site: Site }>({
   site: async ({ page, isMobile }, use) => {
     const errors: string[] = [];
@@ -210,6 +210,11 @@ export const test = base.extend<{ readonly site: Site }>({
       // Tests block some requests on purpose
       if (message.type() === "error" && !/Failed to load resource/.test(message.text())) {
         errors.push(message.text());
+      }
+    });
+    page.on("request", (request) => {
+      if (/goatcounter|zgo\.at|\/count\.js/.test(request.url())) {
+        errors.push(`Tests must not count visits: ${request.url()}`);
       }
     });
     await use(new Site(page, isMobile));

@@ -167,12 +167,14 @@ test("the city having no rinks isn't an error", async (t) => {
 test("only stays connected while it is on screen, and doesn't warn before it has asked", async (t) => {
   const site = await Site.open(t, { drawing: null });
   assert.equal(site.connectionCount, 1);
+  assert.deepEqual(site.connectionUrls, ["/api/updates?first"]);
   await site.setVisible(false);
   assert.equal(site.connectionCount, 0);
   await site.settle(3 * HOUR_MS);
   assert.equal(site.warning, "", "The server is probably fine");
   await site.setVisible(true);
   assert.equal(site.connectionCount, 1);
+  assert.equal(site.connectionUrls.at(-1), "/api/updates", "The logs know that it isn't new");
   assert.equal(site.warning, "");
   assert.equal(site.get("#data-freshness").textContent, "Données actualisées à l'instant");
 

@@ -85,6 +85,6 @@ export default [
     },
   },
   {
-    ignores: ["node_modules/**", "dist/**", "*.js", "pages/**/*.js"],
+    ignores: ["node_modules/**", "dist/**", "*.js", "pages/**/*.js", "src/public/count.js"],
   },
 ];

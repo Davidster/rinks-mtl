@@ -1,6 +1,8 @@
 node_modules
 dist
 *.md
+# An exact copy of GoatCounter's script
+src/public/count.js
 # Saved from the city's website, exactly as it is
 tests/data/*.html
 tests/data/*.json

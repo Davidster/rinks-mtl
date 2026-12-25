@@ -43,6 +43,7 @@ import {
   type UserLocation,
   type LocationFailure,
 } from "./userLocation.js";
+import { countPage } from "./visits.js";
 
 /** A place on the map with its rinks */
 interface RinkLocation extends DotPlace {
@@ -390,11 +391,15 @@ function getQuery(): string {
 }
 
 /**
- * Gets the address of what is shown: the park whose details are open, or the list.
+ * Gets the address of what is shown, without the filters: the park whose details are open, or the list.
  */
-function getAddress(): string {
+function getPath(): string {
   const park = detailsKey === null ? undefined : allLocations.get(detailsKey);
-  return (park ? getParkPath(park.rinks, getT()) : getT().homePath) + getQuery();
+  return park ? getParkPath(park.rinks, getT()) : getT().homePath;
+}
+
+function getAddress(): string {
+  return getPath() + getQuery();
 }
 
 /**
@@ -449,6 +454,7 @@ function closeDetails({ isNavigation = true }: { readonly isNavigation?: boolean
   detailsPanel.close();
   showDots();
   updateTitle();
+  countPage(getPath());
   if (isNavigation) {
     goToList(getAddress());
   }
@@ -538,6 +544,7 @@ function focusLocation(
     detailsPanel?.open(getDetailsHtml(location), { shouldFocus });
     showDots();
     updateTitle();
+    countPage(getPath());
   }
 
   const { position } = location;
@@ -684,6 +691,7 @@ function populateTypeCheckboxes(
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
     checkbox.value = type;
+    checkbox.dataset.count = "filter-type";
     checkbox.id = `${checkboxIdPrefix}${type.replace(/\s+/g, "-")}`;
     checkbox.checked = selectedTypes.includes(type);
     checkbox.addEventListener("change", onChange);
@@ -1371,6 +1379,8 @@ function init(): void {
 
   setUpFilters();
   setUpList();
+  // The rinks haven't loaded, so getPath doesn't know the park that the server opened
+  countPage(detailsKey === null ? getT().homePath : window.location.pathname);
   const firstRinks = new Promise<void>((resolve) => {
     followRinks({
       onRinks: (newRinks) => {

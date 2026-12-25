@@ -18,6 +18,9 @@ import { getClientTranslations } from "../public/translations.js";
 import type { ParkPage } from "./parkPage.js";
 import { getTranslations, type Language, type Translations } from "./translations.js";
 
+/** Where GoatCounter gets the visits. They can be seen at https://patinoiresmtl.goatcounter.com. */
+const GOATCOUNTER_URL = "https://patinoiresmtl.goatcounter.com/count";
+
 const CHEVRON_ICON = `<svg class="chip-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>`;
 
 /**
@@ -39,7 +42,7 @@ function searchBoxHtml(
   return `
         <div class="search-box">
           <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-          <input type="text" id="${idPrefix}search-input" placeholder="${t.searchPlaceholder}" aria-label="${t.searchPlaceholder}" enterkeyhint="search" autocomplete="off" value="${escapeHtml(searchTerm)}" />
+          <input type="text" id="${idPrefix}search-input" data-count="search" placeholder="${t.searchPlaceholder}" aria-label="${t.searchPlaceholder}" enterkeyhint="search" autocomplete="off" value="${escapeHtml(searchTerm)}" />
           <span class="search-placeholder" aria-hidden="true">${t.searchPlaceholder}</span>
           <button type="button" class="search-box-clear${searchTerm.trim() ? "" : " hidden"}" id="${idPrefix}search-clear" aria-label="${t.clearSearch}">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -77,11 +80,11 @@ function filterChipsHtml(
         <div class="filter-chips">
           <!-- Sorts instead of filtering. Hidden by map.ts if the browser can't give locations. -->
           <label class="chip near-me-chip">
-            <input type="checkbox" class="chip-input" id="${idPrefix}near-me" />
+            <input type="checkbox" class="chip-input" id="${idPrefix}near-me" data-count="near-me" />
             <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20 4L4 11l7 2 2 7z" /></svg>${t.nearMe}
           </label>
           <label class="chip">
-            <input type="checkbox" class="chip-input" id="${openCheckboxId}"${getChecked(showOpenOnly)} />
+            <input type="checkbox" class="chip-input" id="${openCheckboxId}" data-count="filter-open"${getChecked(showOpenOnly)} />
             <span class="status-dot" aria-hidden="true"></span><span>${t.showOpenOnly}<span id="${idPrefix}open-count">${idPrefix && rinks ? openCountText(rinks) : ""}</span></span>
           </label>
           <details class="maintenance-menu chip-menu${getSelection(lastUpdatedFilter !== "all")}">
@@ -94,7 +97,7 @@ function filterChipsHtml(
               ${maintenanceOptions
                 .map(
                   ([value, label]) =>
-                    `<label><input type="radio" name="${idPrefix}maintenance-choice" value="${value}"${getChecked(value === lastUpdatedFilter)} />${label}</label>`
+                    `<label><input type="radio" name="${idPrefix}maintenance-choice" value="${value}"${value === "all" ? "" : ' data-count="filter-updated"'}${getChecked(value === lastUpdatedFilter)} />${label}</label>`
                 )
                 .join("")}
             </div>
@@ -104,7 +107,7 @@ function filterChipsHtml(
             </select>
           </details>
           <label class="chip">
-            <input type="checkbox" class="chip-input" id="${multipleCheckboxId}"${getChecked(showMultipleRinks)} />${t.showMultipleRinks}
+            <input type="checkbox" class="chip-input" id="${multipleCheckboxId}" data-count="filter-multiple"${getChecked(showMultipleRinks)} />${t.showMultipleRinks}
           </label>
           <details class="type-filter-details chip-menu${getSelection(typeCount > 0)}">
             <summary class="chip">
@@ -162,6 +165,8 @@ interface PageContent {
   readonly query?: string;
   /** The park whose details are open, if this is its page */
   readonly park?: ParkPage | null;
+  /** Whether this is the live site, which counts its visits. Railway sets the commit. */
+  readonly isLive?: boolean;
 }
 
 /**
@@ -169,7 +174,7 @@ interface PageContent {
  */
 export function homePage(
   lang: Language = "fr",
-  { rinks = null, query = "", park = null }: PageContent = {}
+  { rinks = null, query = "", park = null, isLive = env.COMMIT !== null }: PageContent = {}
 ): string {
   const clientT = getClientTranslations(lang);
   const parkRink = park && getMainRink(park.rinks);
@@ -186,6 +191,10 @@ export function homePage(
     userLocation: null,
   });
   const errorHtml = "";
+  // Doesn't count anything by itself (no_onload): visits.ts does, without the address's query
+  const goatCounterHtml = isLive
+    ? `<script async src="/count.js" fetchpriority="low" data-goatcounter="${GOATCOUNTER_URL}" data-goatcounter-settings='{"no_onload": true}'></script>`
+    : "";
   const t = getTranslations(lang);
   const siteUrl = env.SITE_URL;
   const alternateLang: Language = lang === "fr" ? "en" : "fr";
@@ -505,6 +514,91 @@ export function homePage(
       margin: 0;
       line-height: 1.2;
       text-box: trim-both cap alphabetic; /* Centers the capitals themselves on the icon */
+    }
+    .counting {
+      margin-bottom: -8px;
+      border-top: 1px solid #e3e7ea;
+      color: #5a6570;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .counting summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 48px;
+      border-radius: 6px;
+      list-style: none;
+      cursor: pointer;
+    }
+    .counting summary::-webkit-details-marker {
+      display: none;
+    }
+    .counting summary:focus-visible {
+      outline: 2px solid #2477b3;
+      outline-offset: -2px;
+    }
+    .counting[open] .chip-chevron {
+      transform: rotate(180deg);
+    }
+    .counting h3 {
+      margin: 0;
+      color: #2c3e50;
+      font-size: 14px;
+    }
+    .counting p {
+      margin: 0 0 8px;
+    }
+    .counting a {
+      color: #2477b3;
+    }
+    .count-switch {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: fit-content;
+      min-height: 44px;
+      color: #2c3e50;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .count-switch input {
+      appearance: none;
+      position: relative;
+      flex-shrink: 0;
+      width: 40px;
+      height: 24px;
+      margin: 0;
+      border-radius: 12px;
+      background: #747c84;
+      cursor: pointer;
+      transition: background-color 0.15s;
+    }
+    .count-switch input::before {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: white;
+      transition: transform 0.15s;
+    }
+    .count-switch input:checked {
+      background: #2477b3;
+    }
+    .count-switch input:checked::before {
+      transform: translateX(16px);
+    }
+    .count-switch input:focus-visible {
+      outline: 2px solid #2477b3;
+      outline-offset: 2px;
+    }
+    .count-switch:has(input:disabled) {
+      opacity: 0.6;
+      cursor: default;
     }
     .info-button {
       display: flex;
@@ -1645,7 +1739,7 @@ export function homePage(
         <a href="${paths.fr ?? "/fr"}" class="language-link ${lang === "fr" ? "active" : ""}" data-lang="fr" lang="fr"${lang === "fr" ? ' aria-current="page"' : ""}><span>FR</span></a>
         <span class="separator"></span>
         <a href="${paths.en ?? "/en"}" class="language-link ${lang === "en" ? "active" : ""}" data-lang="en" lang="en"${lang === "en" ? ' aria-current="page"' : ""}><span>EN</span></a>
-        <button type="button" class="info-button" id="info-button" aria-label="${t.aboutThisMap}" aria-controls="about-overlay">
+        <button type="button" class="info-button" id="info-button" data-count="about" aria-label="${t.aboutThisMap}" aria-controls="about-overlay">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <circle cx="12" cy="12" r="10" />
             <path d="M12 16v-5" />
@@ -1681,13 +1775,21 @@ export function homePage(
             <!-- Filled by freshness.ts -->
             <p id="data-freshness"></p>
           </div>
+          <details class="counting" id="counting">
+            <summary><h3>${t.countingTitle}</h3>${CHEVRON_ICON}</summary>
+            <p>${t.countingWhy}</p>
+            <p>${t.countingWhat.replace("{goatcounter}", '<a href="https://www.goatcounter.com/help/privacy" target="_blank" rel="noopener noreferrer">GoatCounter</a>')}</p>
+            <p>${t.countingChoice}</p>
+            <!-- See public/visits.ts -->
+            <label class="count-switch"><input type="checkbox" role="switch" id="count-visits" checked />${t.allowAnalytics}</label>
+          </details>
         </div>
       </div>
       ${errorHtml}
       <div class="map-container" id="map-container">
         <div id="map"></div>
         <!-- Shown by map.ts if the browser can give locations -->
-        <button type="button" class="locate-button" id="locate-button" aria-label="${t.showMyLocation}" title="${t.showMyLocation}" hidden>
+        <button type="button" class="locate-button" id="locate-button" data-count="locate" aria-label="${t.showMyLocation}" title="${t.showMyLocation}" hidden>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" /></svg>
         </button>
       </div>
@@ -1739,6 +1841,7 @@ export function homePage(
   </script>
   <script type="module" src="/public/home.js"></script>
   <script type="module" src="/public/map.js"></script>
+  ${goatCounterHtml}
 </body>
 </html>
 `;

@@ -42,7 +42,8 @@ About them:
 - Always run these exact commands, without arguments, so that the user doesn't
   have to approve anything. They print little when everything passes.
 - The last two use the dev server on port 8080.
-- No other test may contact Google, since the tests shouldn't cost money.
+- No other test may contact Google, since the tests shouldn't cost money. None may contact GoatCounter,
+  which would count them as visits: the browser tests fail if one does.
 - `npm test` has to stay this fast. Add tests there unless they need a real
   browser: how something looks, touch gestures, or what Google does.
 - Tests use `tests/data`, which the city's pages were saved to on the date in
@@ -82,7 +83,8 @@ About them:
 - `/version` returns the commit that is running, to check that a push is live. It is
   null while developing.
 - The `[LIVE]` logs say when pages connect to `/api/updates` and leave, and how many
-  are open. Railway keeps logs for 7 days.
+  are open. "Opened" is a page's first connection, and "Connected" is when it comes back, like after
+  being in the background. Railway keeps logs for 7 days.
 
 ## The parks' pages
 
@@ -98,6 +100,32 @@ About them:
 - The back button goes from a park to the list. Going from one park to another replaces the address
   rather than add a step (`src/public/parkHistory.ts`). The filters stay as they are.
 - These pages never ask for the visitor's location, and don't move the map away from the park.
+
+## Counting visits
+
+GoatCounter counts the pages that people open and what they press, at https://patinoiresmtl.goatcounter.com.
+`src/public/visits.ts` does it, with GoatCounter's own script, `src/public/count.js`. That is an exact copy:
+don't edit it.
+
+- **When you add something that visitors can press or fill in, decide whether to count it. If it isn't
+  obvious, ask the user**, and also ask what to call it. A test fails for every button, link and field that
+  is neither counted nor in `NOT_COUNTED` in `tests/page/visits.test.ts`. Don't add to that list just to
+  make the test pass.
+  - To count it, give it a `data-count` attribute with its name in GoatCounter. Use the same name in both
+    languages and on phones and computers.
+  - Don't rename those that exist: GoatCounter would start again from 0.
+  - The test only sees the list and an open park. Check anything that shows at other times yourself.
+- **When you add a kind of page, or something that opens like one, count it with `countPage`.** Pages are named
+  by their address, without its query.
+- **Never send what people search for or where they are**, nor any address with its query, which can have the
+  search. `visits.ts` only lets through the fields that we chose.
+- Only the live site counts: the server leaves the script out unless Railway set the commit.
+- Visits go straight to GoatCounter. Don't send them through our server to get past ad blockers.
+- The site must work the same without GoatCounter.
+- The information window says what is counted and recorded, and has a switch that turns it off. That
+  is counted once, as `analytics-off`, and nothing after it. Keep that text
+  true: check it (`counting` in `src/pages/translations.ts`) whenever you change what is sent, or if the user
+  changes what GoatCounter collects in its settings.
 
 ## Rink types: leave them as the city writes them
 

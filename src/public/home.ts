@@ -3,6 +3,7 @@
  */
 
 import { makeSheetDraggable } from "./sheetDrag.js";
+import { initClickCounts, initCountSwitch } from "./visits.js";
 
 /**
  * Makes the language picker's links keep the filters. While a park is open, they go to its page (see
@@ -47,6 +48,14 @@ function initAboutSheet(): void {
     sheet.removeAttribute("aria-modal");
     infoButton.focus({ preventScroll: true });
   };
+
+  // On small screens, what this opens is below the end of the sheet
+  const counting = document.getElementById("counting");
+  counting?.addEventListener("toggle", () => {
+    if (counting.hasAttribute("open")) {
+      sheet.scrollTop = sheet.scrollHeight;
+    }
+  });
 
   closeButton.addEventListener("click", close);
   infoButton.addEventListener("click", open);
@@ -195,6 +204,8 @@ function init(): void {
   initAboutSheet();
   initChipMenus();
   initUpdatedTimes();
+  initClickCounts();
+  initCountSwitch();
 }
 
 // Initialize when DOM is ready

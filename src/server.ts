@@ -113,7 +113,8 @@ export const server = http.createServer((req, res) => {
     if (pathname === "/api/updates") {
       res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
       const sendStatus = (): void => {
-        res.write(`data: ${JSON.stringify(rinkStore.getStatus())}\n\n`);
+        // Browsers send the id back when they reconnect by themselves
+        res.write(`id: 1\ndata: ${JSON.stringify(rinkStore.getStatus())}\n\n`);
       };
       const unsubscribe = rinkStore.subscribe(sendStatus);
       sendStatus();
@@ -121,13 +122,15 @@ export const server = http.createServer((req, res) => {
       const repeat = setInterval(sendStatus, STATUS_REPEAT_MS);
 
       // To see how many people use the site, and for how long. Pages leave when they are hidden.
+      // "Opened" is a page's first connection, to compare with the visits that GoatCounter counts.
+      const isFirst = query === "?first" && req.headers["last-event-id"] === undefined;
       const connectedAt = Date.now();
       const logPage = (event: string): void =>
         console.info(
           `[LIVE] ${event} - Open pages: ${openPageCount} - IP: ${clientIp} - User-Agent: ${userAgent}`
         );
       openPageCount++;
-      logPage("Connected");
+      logPage(isFirst ? "Opened" : "Connected");
       res.on("close", () => {
         clearInterval(repeat);
         unsubscribe();
@@ -180,6 +183,16 @@ export const server = http.createServer((req, res) => {
     if (pathname === "/share-fr.jpg" || pathname === "/share-en.jpg") {
       const picture = readFileSync(join(__dirname, "..", "src", "public", pathname));
       res.writeHead(200, { "Content-Type": "image/jpeg" }).end(picture);
+      return;
+    }
+
+    // GoatCounter's script (see public/visits.ts)
+    if (pathname === "/count.js") {
+      const script = readFileSync(join(__dirname, "..", "src", "public", "count.js"));
+      sendCompressed(req, res, script, {
+        "Content-Type": "application/javascript",
+        "Cache-Control": "public, max-age=86400",
+      });
       return;
     }
 

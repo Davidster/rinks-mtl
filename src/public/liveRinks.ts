@@ -55,6 +55,7 @@ export function followRinks({ onRinks, onFreshness }: LiveRinksListener): void {
   let link: "asking" | "connected" | "lost" = "asking";
   let hasLoaded = false; // Or tried to
   let isLoading = false;
+  let hasConnected = false;
   let source: EventSource | null = null;
   let answerTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -130,8 +131,10 @@ export function followRinks({ onRinks, onFreshness }: LiveRinksListener): void {
 
   const connect = (): void => {
     source?.close();
-    source = new EventSource("/api/updates");
+    // The server's logs tell pages that open from those that are shown again
+    source = new EventSource(hasConnected ? "/api/updates" : "/api/updates?first");
     source.onmessage = (event: MessageEvent<string>) => {
+      hasConnected = true;
       stopWaiting();
       handleStatus(JSON.parse(event.data) as ServerStatus);
     };

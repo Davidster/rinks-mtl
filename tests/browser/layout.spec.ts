@@ -158,6 +158,12 @@ test("everything fits on the screen and can be seen", async ({ site, page, isMob
   await expect(about).toBeHidden();
   await site.press(page.locator("#info-button"));
   await expect(about).toBeInViewport({ ratio: 0.9 });
+  const countSwitch = page.locator("#count-visits");
+  await expect(countSwitch).toBeHidden();
+  await site.press(page.locator("#counting summary"));
+  await expect(countSwitch, "scrolls to it if needed").toBeInViewport({ ratio: 1 });
+  await site.press(countSwitch);
+  await expect(countSwitch).not.toBeChecked();
   await page.keyboard.press("Escape");
   await expect(about).toBeHidden();
 

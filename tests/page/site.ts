@@ -4,13 +4,14 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { Script } from "node:vm";
 import { buildSync } from "esbuild";
-import type { DOMWindow } from "jsdom";
+import type { DOMWindow, JSDOM as Jsdom } from "jsdom";
 import { getLonelyPlace, getPlaces } from "../data/places.js";
 import savedRinks from "../data/rinks.json" with { type: "json" };
 import { SAVED_ON } from "../data/savedOn.js";
@@ -95,6 +96,10 @@ export interface SiteOptions {
   readonly hasAllRinks?: boolean;
   /** The rinks that the server puts in the page's HTML, which is slower */
   readonly rinksInHtml?: readonly Rink[];
+  /** Whether this is the live site, which counts its visits once loadGoatCounter is called */
+  readonly isLive?: boolean;
+  /** The page that the visitor came from */
+  readonly referrer?: string;
   /** How the server is when the page opens */
   readonly server?: Partial<FakeServer>;
 }
@@ -120,6 +125,13 @@ class FakeEventSource {
 
 const PIXEL_RATIO = 2;
 const CHIPS_BOTTOM = 110;
+
+const LIVE_ORIGIN = "https://www.patinoiresmtl.ca";
+
+/** GoatCounter's real script */
+const countScript = new Script(
+  readFileSync(new URL("../../src/public/count.js", import.meta.url), "utf8")
+);
 
 /** The site's scripts in one piece, so that every test can start them over without compiling them */
 const siteScripts = compileSiteScripts();
@@ -164,6 +176,10 @@ export class Site {
   private readonly pictures = new Map<object, Picture>();
   private readonly layoutListeners: (() => void)[] = [];
   private connections: FakeEventSource[] = [];
+  /** The addresses that the page sent visits to */
+  readonly beacons: string[] = [];
+  /** The addresses that the page connected to for updates */
+  readonly connectionUrls: string[] = [];
   /** How often the page downloaded the rinks */
   downloadCount = 0;
   /** How often the page asked the browser for the visitor's location */
@@ -171,6 +187,7 @@ export class Site {
 
   private constructor(
     private readonly t: TestContext,
+    private readonly dom: Jsdom,
     private readonly window: DOMWindow,
     private isMobile: boolean,
     private readonly fakeMaps: FakeMaps | null,
@@ -192,6 +209,8 @@ export class Site {
       isAnimated = false,
       hasAllRinks = false,
       rinksInHtml,
+      isLive = false,
+      referrer,
       server = {},
     }: SiteOptions = {}
   ): Promise<Site> {
@@ -204,12 +223,16 @@ export class Site {
     // The server's page also has the park's details, unless it has no rinks yet
     const park =
       name !== null && server.rinks !== null ? getParkPage(pickedRinks, lang, name, query) : null;
-    const html = homePage(lang, { rinks: rinksInHtml, query, park }).replace(
+    const html = homePage(lang, { rinks: rinksInHtml, query, park, isLive }).replace(
       /<style>[\s\S]*?<\/style>/,
       ""
     ); // Slow to read, and unused
-    const { window } = new JSDOM(html, { url: `http://localhost:8080${path}` });
-    const site = new Site(t, window, isMobile, drawing ? createFakeMaps(drawing) : null, {
+    const dom = new JSDOM(html, {
+      url: `${isLive ? LIVE_ORIGIN : "http://localhost:8080"}${path}`,
+      ...(referrer === undefined ? {} : { referrer }),
+      ...(isLive ? { runScripts: "outside-only" } : {}), // For loadGoatCounter
+    });
+    const site = new Site(t, dom, dom.window, isMobile, drawing ? createFakeMaps(drawing) : null, {
       rinks: hasAllRinks ? savedRinks : pickedRinks,
       ageMs: 0,
       isCityDown: false,
@@ -235,7 +258,7 @@ export class Site {
     readonly lang: string;
     readonly preciseVisitor: Visitor | undefined;
   }): void {
-    const { window, isMobile, contexts } = this;
+    const { window, isMobile, contexts, connectionUrls } = this;
     const define = (target: object, values: object): void => {
       for (const [name, value] of Object.entries(values)) {
         Object.defineProperty(target, name, { value, configurable: true, writable: true });
@@ -272,6 +295,7 @@ export class Site {
         void nextTurn().then(() => callback((time += 50))),
     });
     define(window.navigator, {
+      sendBeacon: (url: string) => this.beacons.push(url) > 0,
       geolocation: {
         getCurrentPosition: (
           onFound: (found: object) => void,
@@ -345,7 +369,7 @@ export class Site {
       EventSource: class extends FakeEventSource {
         constructor(url: string) {
           super();
-          assert.equal(url, "/api/updates");
+          connectionUrls.push(url);
           connect(this);
         }
       },
@@ -354,6 +378,13 @@ export class Site {
     if (!this.fakeMaps) {
       Reflect.deleteProperty(globalThis, "google"); // The site checks whether it exists
     }
+  }
+
+  /** Finishes loading GoatCounter's script, which the page doesn't wait for */
+  loadGoatCounter(): void {
+    const element = this.get("script[data-goatcounter]");
+    countScript.runInContext(this.dom.getInternalVMContext());
+    element.dispatchEvent(new this.window.Event("load"));
   }
 
   private get status(): object {

@@ -378,8 +378,8 @@ export function parkDetailsHtml(
       <a class="all-rinks" href="${t.homePath}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>${t.allRinks}</a>
       <p class="park-address">${escapeHtml(address || t.unknown)}${distanceHtml}</p>
       <div class="park-links">
-        <a class="chip" href="${directionsUrl}" target="_blank" rel="noopener noreferrer"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-7a3 3 0 0 1 3-3h11M15 6l4 4-4 4" /></svg>${t.directions}</a>
-        <a class="chip" href="${escapeHtml(hyperlink)}" target="_blank" rel="noopener noreferrer">${t.cityPage}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg></a>
+        <a class="chip" data-count="directions" href="${directionsUrl}" target="_blank" rel="noopener noreferrer"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-7a3 3 0 0 1 3-3h11M15 6l4 4-4 4" /></svg>${t.directions}</a>
+        <a class="chip" data-count="city-page" href="${escapeHtml(hyperlink)}" target="_blank" rel="noopener noreferrer">${t.cityPage}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg></a>
       </div>
       <ul class="park-rinks">${rows}</ul>
       <p class="park-updated">${updatedHtml}</p>
