@@ -84,6 +84,18 @@ About them:
 - The `[LIVE]` logs say when pages connect to `/api/updates` and leave, and how many
   are open. Railway keeps logs for 7 days.
 
+## Rink types: leave them as the city writes them
+
+Decided with the user; don't suggest it again unless they bring it up. The city's labels, like
+"Patinoire avec bandes", are free text, and there is no clean way to sort them: in December 2026, there
+were 23 in French and 26 in English for 226 rinks, with different spellings and some French ones on the
+English pages.
+
+- Don't group, translate, correct or rename them, for example into "Hockey" and "Free skating".
+- Show the city's exact label for each rink in its park's details. That is enough: the cards in the
+  lists are one per park, and don't show types.
+- The rink type filter lists every label, as it is.
+
 ## The map's dots: test both ways of drawing them
 
 `src/public/dotLayer.ts` draws the rinks' dots in one of two ways:
