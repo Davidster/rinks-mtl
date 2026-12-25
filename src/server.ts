@@ -227,7 +227,12 @@ Sitemap: ${env.SITE_URL}/sitemap.xml
           res.writeHead(404).end("Not Found");
           return;
         }
-        const html = homePage(lang);
+        // Links with filters start with an empty list, rather than show rinks that then disappear
+        const rinks = query === "" ? (rinkStore.getRinks()?.[lang] ?? []) : [];
+        const html = homePage(
+          lang,
+          rinks.map((rink) => ({ ...rink, lastUpdated: rink.lastUpdated?.toISOString() ?? null }))
+        );
         console.info(`[VISIT] [v2] /${lang} - IP: ${clientIp} - User-Agent: ${userAgent}`);
         res.writeHead(200, { "Content-Type": "text/html" }).end(html);
         return;

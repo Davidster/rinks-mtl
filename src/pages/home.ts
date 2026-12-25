@@ -1,4 +1,7 @@
 import { env } from "../env.js";
+import { filterRinks, filtersFromQuery, type Rink } from "../public/rinkFilters.js";
+import { rinksListHtml } from "../public/rinkText.js";
+import { getClientTranslations } from "../public/translations.js";
 import { getTranslations, type Language, type Translations } from "./translations.js";
 
 const CHEVRON_ICON = `<svg class="chip-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>`;
@@ -87,7 +90,16 @@ function filterChipsHtml(idPrefix: string, t: Translations): string {
   `;
 }
 
-export function homePage(lang: Language = "fr"): string {
+/**
+ * Generates the page.
+ * @param rinks - Put in the list for search engines, until map.ts replaces it. Can be empty.
+ */
+export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): string {
+  const listHtml = rinksListHtml(
+    filterRinks(rinks, filtersFromQuery(""), null),
+    getClientTranslations(lang),
+    { searchTerm: "", selectedLocationKey: null }
+  );
   const errorHtml = "";
   const t = getTranslations(lang);
   const siteUrl = env.SITE_URL;
@@ -704,6 +716,7 @@ export function homePage(lang: Language = "fr"): string {
       border-bottom: 1px solid #eceff1;
       color: #5a6570;
       font-size: 13px;
+      line-height: 1.5; /* Like .rink-status, so that its height never changes */
     }
     /* The warning when the rinks are old or missing (see freshness.ts) */
     .data-warnings {
@@ -726,6 +739,7 @@ export function homePage(lang: Language = "fr"): string {
     }
     /* The warning says it all, and there is nothing to count */
     .no-rinks .results-summary,
+    .no-rinks .rinks-list,
     .no-rinks .mobile-list-header {
       display: none;
     }
@@ -1371,11 +1385,10 @@ export function homePage(lang: Language = "fr"): string {
       </div>
       <!-- Filled by freshness.ts. Always there, so that screen readers notice new warnings -->
       <div class="data-warnings" role="status"></div>
-      <p class="results-summary" aria-live="polite"></p>
+      <!-- The space keeps the list from moving down when map.ts fills this -->
+      <p class="results-summary" aria-live="polite">&nbsp;</p>
       <div class="rinks-list-container">
-        <div class="rinks-list" id="rinks-list">
-          <!-- Rinks list will be populated by JavaScript -->
-        </div>
+        <div class="rinks-list" id="rinks-list">${listHtml}</div>
       </div>
     </aside>
   </div>

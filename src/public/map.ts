@@ -18,7 +18,7 @@ import {
 import { showFreshness } from "./freshness.js";
 import { followRinks } from "./liveRinks.js";
 import { getDotRadius } from "./rinkMarkers.js";
-import { escapeHtml, highlightText, updatedTimeHtml } from "./rinkText.js";
+import { escapeHtml, rinksListHtml, rinkStatusHtml, updatedTimeHtml } from "./rinkText.js";
 import { makeSheetDraggable } from "./sheetDrag.js";
 import {
   canRequestUserLocation,
@@ -234,46 +234,6 @@ function showMapMessage(text: string): void {
 }
 
 /**
- * Formats a rink's status like on the map: a green or gray dot and a word.
- */
-function rinkStatus(rink: Rink): string {
-  const t = getT();
-  return rink.isOpen
-    ? `<span class="rink-status open"><span class="status-dot" aria-hidden="true"></span>${t.statusOpen}</span>`
-    : `<span class="rink-status"><span class="status-dot closed" aria-hidden="true"></span>${t.statusClosed}</span>`;
-}
-
-/**
- * Formats a single rink for the sidebar list. A rink on the map is one button (its name, stretched
- * over the card) that flies to it; one that isn't links to the city's page instead.
- */
-function formatRink(rink: Rink, index: number, searchTerm: string): string {
-  const nameHtml = highlightText(rink.name, searchTerm);
-  const locationKey = getLocationKey(rink);
-  const classes = [
-    "rink",
-    rink.isOpen ? "open" : "closed",
-    locationKey !== null ? "locatable" : "",
-    locationKey !== null && locationKey === selectedLocationKey ? "selected" : "",
-  ].join(" ");
-  const name =
-    locationKey !== null
-      ? `<button type="button">${nameHtml}</button>`
-      : `<a href="${escapeHtml(rink.hyperlink)}" target="_blank" rel="noopener noreferrer">${nameHtml}</a>`;
-
-  return `
-    <div class="${classes}" data-rink-index="${index}" data-is-open="${rink.isOpen}" data-location-key="${locationKey ?? ""}">
-      <div class="rink-head">
-        <h3 class="rink-name">${name}</h3>
-        ${rinkStatus(rink)}
-      </div>
-      <p class="rink-type">${highlightText(rink.type, searchTerm)}</p>
-      <p class="rink-meta">${highlightText(rink.address, searchTerm)} · ${updatedTimeHtml(rink, getT(), { capitalizeFirst: true })}</p>
-    </div>
-  `;
-}
-
-/**
  * Shows which location's popup is open by outlining its rinks in the lists.
  */
 function setSelectedLocation(locationKey: string | null): void {
@@ -316,7 +276,7 @@ function createInfoWindowContent(rinks: readonly Rink[]): InfoWindowParts {
   // The most recent update across the location's rinks
   const latest = rinks.reduce((a, b) => ((b.lastUpdated ?? "") > (a.lastUpdated ?? "") ? b : a));
   const rows = rinks
-    .map((rink) => `<li><span>${escapeHtml(rink.type)}</span>${rinkStatus(rink)}</li>`)
+    .map((rink) => `<li><span>${escapeHtml(rink.type)}</span>${rinkStatusHtml(rink, t)}</li>`)
     .join("");
   const directionsUrl =
     firstRink.lat !== undefined && firstRink.lng !== undefined
@@ -540,13 +500,6 @@ function renderDots(
 }
 
 /**
- * Generates HTML for the rinks list based on filtered rinks.
- */
-function generateRinksListHtml(filteredRinks: readonly FilteredRink[], searchTerm: string): string {
-  return filteredRinks.map(({ rink, index }) => formatRink(rink, index, searchTerm)).join("");
-}
-
-/**
  * Generates what the list shows when nothing matches: if a search only finds rinks that the filters
  * hide, a button that turns the filters off.
  */
@@ -747,7 +700,10 @@ function render({ keepPopup = false }: { readonly keepPopup?: boolean } = {}): v
   const filteredRinks = filterRinks(rinks, filterState, fuse);
   listHtml =
     filteredRinks.length > 0
-      ? generateRinksListHtml(filteredRinks, filterState.searchTerm)
+      ? rinksListHtml(filteredRinks, getT(), {
+          searchTerm: filterState.searchTerm,
+          selectedLocationKey,
+        })
       : generateNoMatchesHtml(filterState.searchTerm);
   renderList();
   updateResultsSummaries(filteredRinks);

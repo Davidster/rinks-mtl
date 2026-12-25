@@ -131,7 +131,13 @@ export class Site {
       await this.page.route(/googleapis\.com|gstatic\.com/, (route) => route.abort());
     }
     await this.page.goto(path);
-    await expect(this.rinks).toHaveCount(hasRinks ? savedRinks.fr.length : 0);
+    // The page's HTML can already have the server's rinks, so wait for the saved ones
+    if (hasRinks) {
+      await expect(this.summary).toContainText(/\d/);
+      await expect(this.rinks).toHaveCount(savedRinks.fr.length);
+    } else {
+      await expect(this.rinks.filter({ visible: true })).toHaveCount(0);
+    }
     if (drawing) {
       await this.page.waitForFunction(
         () =>

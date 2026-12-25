@@ -79,6 +79,8 @@ export interface SiteOptions {
   readonly isAnimated?: boolean;
   /** Whether to show all 226 rinks, which is slower */
   readonly hasAllRinks?: boolean;
+  /** The rinks that are already in the page's HTML */
+  readonly rinksInHtml?: readonly Rink[];
   /** How the server is when the page opens */
   readonly server?: Partial<FakeServer>;
 }
@@ -170,13 +172,14 @@ export class Site {
       visitor = "unavailable",
       isAnimated = false,
       hasAllRinks = false,
+      rinksInHtml = [],
       server = {},
     }: SiteOptions = {}
   ): Promise<Site> {
     t.mock.timers.reset();
     t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: SAVED_ON });
     const lang = path.startsWith("/en") ? "en" : "fr";
-    const html = homePage(lang).replace(/<style>[\s\S]*?<\/style>/, ""); // Slow to read, and unused
+    const html = homePage(lang, rinksInHtml).replace(/<style>[\s\S]*?<\/style>/, ""); // Slow to read, and unused
     const { window } = new JSDOM(html, { url: `http://localhost:8080${path}` });
     const site = new Site(t, window, isMobile, drawing ? createFakeMaps(drawing) : null, {
       rinks: hasAllRinks ? savedRinks : pickedRinks,

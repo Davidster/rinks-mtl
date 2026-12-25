@@ -25,6 +25,18 @@ test("links with filters open with them, and keep them", async (t) => {
   }
 });
 
+test("the list from the server is the same as the page's own, which replaces it", async (t) => {
+  for (const isMobile of [false, true]) {
+    const lists = [];
+    for (const rinksInHtml of [[], RINKS, RINKS.slice(1)]) {
+      const site = await open(t, { isMobile, rinksInHtml });
+      lists.push(site.getAll(".rinks-list").map((list) => list.innerHTML));
+    }
+    assert.deepEqual(lists[1], lists[0]);
+    assert.deepEqual(lists[2], lists[0], "Also if the server's list was old");
+  }
+});
+
 test("the back button brings the filters back", async (t) => {
   const site = await open(t);
   await site.goBack("?open=true&updated=24h");

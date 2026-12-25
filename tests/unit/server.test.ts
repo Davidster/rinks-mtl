@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import { after, before, test } from "node:test";
 import savedRinks from "../data/rinks.json" with { type: "json" };
 import { env } from "../../src/env.js";
+import { escapeHtml } from "../../src/public/rinkText.js";
 import { server } from "../../src/server.js";
 import { fakeCity, getSavedListing, hideLogs, SAVED_ON, useGeocodingCache } from "./fakeCity.js";
 
@@ -225,6 +226,17 @@ test("lists every rink with its location, and tells pages about new ones", async
   // As lines of text, so that only the ones that differ are shown
   const toLines = (rinks: unknown) => JSON.stringify(rinks).split("},");
   assert.deepEqual(toLines(response.rinks), toLines(savedRinks));
+
+  // The rinks are in the page's HTML, except for links with filters
+  for (const lang of ["en", "fr"] as const) {
+    const names = savedRinks[lang].map(({ name }) => escapeHtml(name));
+    const page = (await get(`/${lang}`)).body;
+    assert.deepEqual(
+      names.filter((name) => !page.includes(name)),
+      []
+    );
+    assert.ok(!(await get(`/${lang}?open=true`)).body.includes('class="rink '));
+  }
 
   // Logs how many pages are open, and for how long
   updates.close();

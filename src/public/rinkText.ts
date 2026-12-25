@@ -1,8 +1,9 @@
 /**
- * Turns the city's data into text and HTML for the page.
+ * Turns the city's data into text and HTML for the page. The server uses this too, so it can't need
+ * the page.
  */
 
-import { simplifyForSearch, type Rink } from "./rinkFilters.js";
+import { getLocationKey, simplifyForSearch, type FilteredRink, type Rink } from "./rinkFilters.js";
 import type { ClientTranslations } from "./translations.js";
 
 // The city's times are Montreal times, so "today" means today in Montreal
@@ -118,4 +119,64 @@ export function updatedTimeHtml(
   }
   const full = getDateFormats(t).full.format(date);
   return `<time class="updated-time" datetime="${date.toISOString()}" title="${escapeHtml(full)}" data-short="${escapeHtml(short)}" data-full="${escapeHtml(full)}">${escapeHtml(short)}</time>`;
+}
+
+/**
+ * Formats a rink's status like on the map: a green or gray dot and a word.
+ */
+export function rinkStatusHtml(rink: Rink, t: ClientTranslations): string {
+  return rink.isOpen
+    ? `<span class="rink-status open"><span class="status-dot" aria-hidden="true"></span>${t.statusOpen}</span>`
+    : `<span class="rink-status"><span class="status-dot closed" aria-hidden="true"></span>${t.statusClosed}</span>`;
+}
+
+interface ListOptions {
+  readonly searchTerm: string;
+  /** Location whose rinks are outlined */
+  readonly selectedLocationKey: string | null;
+}
+
+/**
+ * Formats a single rink for the list. A rink on the map is one button (its name, stretched over the
+ * card) that flies to it; one that isn't links to the city's page instead.
+ */
+function rinkCardHtml(
+  { rink, index }: FilteredRink,
+  t: ClientTranslations,
+  { searchTerm, selectedLocationKey }: ListOptions
+): string {
+  const nameHtml = highlightText(rink.name, searchTerm);
+  const locationKey = getLocationKey(rink);
+  const classes = [
+    "rink",
+    rink.isOpen ? "open" : "closed",
+    locationKey !== null ? "locatable" : "",
+    locationKey !== null && locationKey === selectedLocationKey ? "selected" : "",
+  ].join(" ");
+  const name =
+    locationKey !== null
+      ? `<button type="button">${nameHtml}</button>`
+      : `<a href="${escapeHtml(rink.hyperlink)}" target="_blank" rel="noopener noreferrer">${nameHtml}</a>`;
+
+  return `
+    <div class="${classes}" data-rink-index="${index}" data-is-open="${rink.isOpen}" data-location-key="${locationKey ?? ""}">
+      <div class="rink-head">
+        <h3 class="rink-name">${name}</h3>
+        ${rinkStatusHtml(rink, t)}
+      </div>
+      <p class="rink-type">${highlightText(rink.type, searchTerm)}</p>
+      <p class="rink-meta">${highlightText(rink.address, searchTerm)} · ${updatedTimeHtml(rink, t, { capitalizeFirst: true })}</p>
+    </div>
+  `;
+}
+
+/**
+ * Formats the list of rinks.
+ */
+export function rinksListHtml(
+  filteredRinks: readonly FilteredRink[],
+  t: ClientTranslations,
+  options: ListOptions
+): string {
+  return filteredRinks.map((filteredRink) => rinkCardHtml(filteredRink, t, options)).join("");
 }
