@@ -104,6 +104,7 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
   const t = getTranslations(lang);
   const siteUrl = env.SITE_URL;
   const currentUrl = `${siteUrl}/${lang}`;
+  const imageUrl = `${siteUrl}/share-${lang}.jpg`;
   const alternateLang: Language = lang === "fr" ? "en" : "fr";
   const alternateUrl = `${siteUrl}/${alternateLang}`;
   const dataSourceUrl = `https://montreal.ca/${lang === "fr" ? "conditions-des-patinoires-exterieures" : "en/outdoor-skating-rinks-conditions"}`;
@@ -166,6 +167,9 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
   <meta property="og:url" content="${currentUrl}">
   <meta property="og:title" content="${t.siteTitle}">
   <meta property="og:description" content="${t.metaDescription}">
+  <meta property="og:image" content="${imageUrl}">
+  <meta property="og:image:width" content="2400">
+  <meta property="og:image:height" content="1260">
   <meta property="og:locale" content="${lang === "fr" ? "fr_CA" : "en_CA"}">
   <meta property="og:locale:alternate" content="${lang === "fr" ? "en_CA" : "fr_CA"}">
   
@@ -174,6 +178,7 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
   <meta property="twitter:url" content="${currentUrl}">
   <meta property="twitter:title" content="${t.siteTitle}">
   <meta property="twitter:description" content="${t.metaDescription}">
+  <meta property="twitter:image" content="${imageUrl}">
   
   <!-- Bilingual Support -->
   <link rel="alternate" hreflang="${lang}" href="${currentUrl}">

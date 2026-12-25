@@ -34,6 +34,9 @@ for (const lang of LANGUAGES) {
       const link = `link[rel="alternate"][hreflang="${other}"]`;
       assert.equal(getAttribute(link, "href"), `https://example.com/${other}`);
     }
+    const image = `https://example.com/share-${lang}.jpg`;
+    assert.equal(getAttribute('meta[property="og:image"]', "content"), image);
+    assert.equal(getAttribute('meta[property="twitter:image"]', "content"), image);
     assert.equal(getAttribute('.language-link[aria-current="page"]', "data-lang"), lang);
     assert.doesNotThrow(() => void JSON.parse(getText('script[type="application/ld+json"]')));
     assert.doesNotThrow(() => void JSON.parse(getText('script[type="importmap"]')));

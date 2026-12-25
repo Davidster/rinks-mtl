@@ -106,6 +106,14 @@ test("serves the favicon", async () => {
   assert.ok(body.includes("<svg"));
 });
 
+test("serves the pictures for shared links", async () => {
+  for (const lang of ["fr", "en"]) {
+    const { status, headers } = await get(`/share-${lang}.jpg`);
+    assert.equal(status, 200);
+    assert.equal(headers["content-type"], "image/jpeg");
+  }
+});
+
 test(
   "serves the page's scripts",
   { skip: !existsSync(new URL("dist/public/map.js", ROOT)) && "Not built yet" },

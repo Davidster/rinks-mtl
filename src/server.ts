@@ -162,6 +162,13 @@ export const server = http.createServer((req, res) => {
       }
     }
 
+    // The pictures that apps show with links to the site
+    if (pathname === "/share-fr.jpg" || pathname === "/share-en.jpg") {
+      const picture = readFileSync(join(__dirname, "..", "src", "public", pathname));
+      res.writeHead(200, { "Content-Type": "image/jpeg" }).end(picture);
+      return;
+    }
+
     // SEO: robots.txt
     if (pathname === "/robots.txt") {
       const robotsTxt = `User-agent: *

@@ -2,7 +2,9 @@
 
 An interactive map of outdoor skating rinks in Montreal, showing real-time status and conditions. The data is sourced from the [official City of Montreal website](https://montreal.ca/en/outdoor-skating-rinks-conditions) and updated regularly.
 
-![Screenshot](screenshot.jpg)
+![The site's map and list of rinks](src/public/share-en.jpg)
+
+_The conditions in this screenshot are sample data._
 
 ## Features
 
