@@ -638,9 +638,10 @@ function generateNoMatchesHtml(searchTerm: string): string {
  * Gets the types whose checkboxes are checked.
  */
 function getSelectedTypes(): readonly string[] {
-  return Array.from(
-    document.querySelectorAll<HTMLInputElement>('#type-filter input[type="checkbox"]:checked')
-  ).map((cb) => cb.value);
+  const checkboxes = document
+    .getElementById("type-filter")
+    ?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked');
+  return Array.from(checkboxes ?? []).map((cb) => cb.value);
 }
 
 /**

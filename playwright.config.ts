@@ -29,10 +29,12 @@ export const sharedConfig: PlaywrightTestConfig = {
 export default defineConfig({
   ...sharedConfig,
   testDir: "tests/browser",
-  fullyParallel: true,
+  // One for each project, which runs its tests one by one: starting more browsers takes longer than that
   workers: 4,
   timeout: 20_000,
   expect: { timeout: 5_000 },
+  // Without the site's animations, which the tests would mostly spend their time waiting for
+  use: { ...sharedConfig.use, contextOptions: { reducedMotion: "reduce" } },
   // "Safari" is only its engine, WebKit. Some of the iPhone's own bugs don't happen here.
   projects: [
     { name: "phone-chrome", use: { ...devices["Pixel 7"], ...chrome } },

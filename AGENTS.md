@@ -27,10 +27,11 @@ Pushing to master deploys to the live site, and nothing else runs the tests. So
 **before every push, run these, and only push if they all pass:** the type-check,
 the lint, `npm test` and `npm run test:browser`.
 
-- `npm test` (4 s): `tests/unit`, and `tests/page`, which runs the real page in a
+- `npm test` (7 s): `tests/unit`, and `tests/page`, which runs the real page in a
   simulated browser with a fake Google Maps. Also run it after every change.
-- `npm run test:browser` (6 s): `tests/browser`, which checks in Chrome and WebKit
-  that everything fits and can be seen. Google Maps is blocked.
+- `npm run test:browser` (10 s): `tests/browser`, which checks in Chrome and WebKit
+  that everything fits and can be seen. Google Maps is blocked, and the site's animations are off unless a
+  test needs them.
 - `npm run test:perf` (30 s): `tests/perf`, which checks on the real Google Maps
   that the dots work, that the map moves smoothly, and that the dots move with it.
   **Ask the user before running it, and only do so after changing how the dots are
@@ -44,6 +45,7 @@ About them:
 - The last two use the dev server on port 8080.
 - No other test may contact Google, since the tests shouldn't cost money. None may contact GoatCounter,
   which would count them as visits: the browser tests fail if one does.
+- If they get slow, find what they waste time on. Running more of them at once is the last resort.
 - `npm test` has to stay this fast. Add tests there unless they need a real
   browser: how something looks, touch gestures, or what Google does.
 - Tests use `tests/data`, which the city's pages were saved to on the date in

@@ -143,50 +143,55 @@ for (const path of ["/fr", "/en"]) {
   });
 }
 
-test("the filters that are on are first on phones, and can be seen", async ({
-  site,
-  page,
-  isMobile,
-}) => {
-  const multiple = site.chips.locator("label").filter({ hasText: "Parcs avec 2+" });
-  const maintenance = site.chips.locator(".maintenance-menu > .chip");
-  const types = site.chips.locator(".type-filter-details > .chip");
-  /** Gets the chips from left to right, or from top to bottom if they are on several lines */
-  const getOrder = (): Promise<readonly string[]> =>
-    site.chips.locator(".chip").evaluateAll((chips) =>
-      chips
-        .map((chip) => ({
-          text: chip.textContent?.trim() ?? "",
-          box: chip.getBoundingClientRect(),
-        }))
-        .sort((a, b) => a.box.top - b.box.top || a.box.left - b.box.left)
-        .map(({ text }) => text.slice(0, 8).trim())
-    );
-  const usual = ["Près de", "Ouvertes", "Entretie", "Parcs av", "Type de"];
+test.describe("with animations", () => {
+  // Other things that scroll or get the focus can stop the chips from sliding, like in Safari
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
-  await site.open("/fr", null);
-  expect(await getOrder()).toEqual(usual);
-  await site.press(multiple);
-  if (!isMobile) {
-    expect(await getOrder(), "nothing moves on computers").toEqual(usual);
-    return;
-  }
-  await expect(multiple).toBeInViewport({ ratio: 1 });
-  expect(await getOrder()).toEqual(["Parcs av", "Près de", "Ouvertes", "Entretie", "Type de"]);
+  test("the filters that are on are first on phones, and can be seen", async ({
+    site,
+    page,
+    isMobile,
+  }) => {
+    const multiple = site.chips.locator("label").filter({ hasText: "Parcs avec 2+" });
+    const maintenance = site.chips.locator(".maintenance-menu > .chip");
+    const types = site.chips.locator(".type-filter-details > .chip");
+    /** Gets the chips from left to right, or from top to bottom if they are on several lines */
+    const getOrder = (): Promise<readonly string[]> =>
+      site.chips.locator(".chip").evaluateAll((chips) =>
+        chips
+          .map((chip) => ({
+            text: chip.textContent?.trim() ?? "",
+            box: chip.getBoundingClientRect(),
+          }))
+          .sort((a, b) => a.box.top - b.box.top || a.box.left - b.box.left)
+          .map(({ text }) => text.slice(0, 8).trim())
+      );
+    const usual = ["Près de", "Ouvertes", "Entretie", "Parcs av", "Type de"];
 
-  await site.press(types);
-  await site.press(site.chips.locator(".type-checkboxes label").first());
-  await expect(types, "stays above its menu").toBeInViewport({ ratio: 0.5 });
-  await page.keyboard.press("Escape");
-  await expect(multiple, "slides back to the start").toBeInViewport({ ratio: 1 });
-  await expect(types).toBeInViewport({ ratio: 0.7 });
-  expect((await getOrder()).slice(0, 3)).toEqual(["Parcs av", "Type de", "Près de"]);
-  await site.press(multiple);
-  expect((await getOrder()).slice(0, 2)).toEqual(["Type de", "Près de"]);
+    await site.open("/fr", null);
+    expect(await getOrder()).toEqual(usual);
+    await site.press(multiple);
+    if (!isMobile) {
+      expect(await getOrder(), "nothing moves on computers").toEqual(usual);
+      return;
+    }
+    await expect(multiple).toBeInViewport({ ratio: 1 });
+    expect(await getOrder()).toEqual(["Parcs av", "Près de", "Ouvertes", "Entretie", "Type de"]);
 
-  await page.goto("/fr?updated=24h&multiple=true");
-  await expect(maintenance).toBeInViewport({ ratio: 1 });
-  await expect(multiple).toBeInViewport({ ratio: 0.7 });
+    await site.press(types);
+    await site.press(site.chips.locator(".type-checkboxes label").first());
+    await expect(types, "stays above its menu").toBeInViewport({ ratio: 0.5 });
+    await page.keyboard.press("Escape");
+    await expect(multiple, "slides back to the start").toBeInViewport({ ratio: 1 });
+    await expect(types).toBeInViewport({ ratio: 0.7 });
+    expect((await getOrder()).slice(0, 3)).toEqual(["Parcs av", "Type de", "Près de"]);
+    await site.press(multiple);
+    expect((await getOrder()).slice(0, 2)).toEqual(["Type de", "Près de"]);
+
+    await page.goto("/fr?updated=24h&multiple=true");
+    await expect(maintenance).toBeInViewport({ ratio: 1 });
+    await expect(multiple).toBeInViewport({ ratio: 0.7 });
+  });
 });
 
 test("everything fits on the screen and can be seen", async ({ site, page, isMobile }) => {

@@ -277,6 +277,8 @@ export class Site {
       devicePixelRatio: PIXEL_RATIO,
       innerWidth: isMobile ? 390 : 1280,
       isSecureContext: isSecure,
+      // Only for the search box's font. jsdom's own goes through all of its default styles.
+      getComputedStyle: () => ({ fontSize: "16px", fontFamily: "sans-serif" }),
       matchMedia: (query: string) => {
         assert.ok(query in media, `Unknown media query: ${query}`);
         return {
