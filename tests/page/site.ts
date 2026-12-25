@@ -15,7 +15,10 @@ import { getLonelyPlace, getPlaces } from "../data/places.js";
 import savedRinks from "../data/rinks.json" with { type: "json" };
 import { SAVED_ON } from "../data/savedOn.js";
 import { homePage } from "../../src/pages/home.js";
+import { getParkPage } from "../../src/pages/parkPage.js";
+import { getNameInPath } from "../../src/public/parkLinks.js";
 import type { Rink } from "../../src/public/rinkFilters.js";
+import { getClientTranslations } from "../../src/public/translations.js";
 import {
   createFakeMaps,
   type Drawing,
@@ -55,8 +58,13 @@ export const ALL_PLACES = getPlaces(savedRinks.fr);
 
 export const OPEN_COUNT = RINKS.filter((rink) => rink.isOpen).length;
 
-export function countType(type: string): number {
-  return RINKS.filter((rink) => rink.type === type).length;
+export function getType(type: string): readonly Rink[] {
+  return RINKS.filter((rink) => rink.type === type);
+}
+
+/** Counts the places that some rinks are at. The list has one card for each. */
+export function countPlaces(rinks: readonly Rink[]): number {
+  return getPlaces(rinks).length;
 }
 
 /** A closed place, and an open one, with room around them to click */
@@ -75,11 +83,17 @@ export interface SiteOptions {
   /** Google Maps is blocked if this is null */
   readonly drawing?: Drawing | null;
   readonly visitor?: Visitor;
+  /** What the browser finds after 10 seconds if it is asked for a precise location, if it differs */
+  readonly preciseVisitor?: Visitor;
+  /** Whether the visitor already allowed the site to locate them. Null if the browser can't tell. */
+  readonly isLocationAllowed?: boolean | null;
+  /** Whether the page is on HTTPS or localhost. Browsers don't give locations to others. */
+  readonly isSecure?: boolean;
   /** Whether the map flies to places, rather than jump there */
   readonly isAnimated?: boolean;
   /** Whether to show all 226 rinks, which is slower */
   readonly hasAllRinks?: boolean;
-  /** The rinks that are already in the page's HTML */
+  /** The rinks that the server puts in the page's HTML, which is slower */
   readonly rinksInHtml?: readonly Rink[];
   /** How the server is when the page opens */
   readonly server?: Partial<FakeServer>;
@@ -152,6 +166,8 @@ export class Site {
   private connections: FakeEventSource[] = [];
   /** How often the page downloaded the rinks */
   downloadCount = 0;
+  /** How often the page asked the browser for the visitor's location */
+  locationRequestCount = 0;
 
   private constructor(
     private readonly t: TestContext,
@@ -170,16 +186,28 @@ export class Site {
       isMobile = false,
       drawing = "canvas",
       visitor = "unavailable",
+      preciseVisitor,
+      isLocationAllowed = false,
+      isSecure = true,
       isAnimated = false,
       hasAllRinks = false,
-      rinksInHtml = [],
+      rinksInHtml,
       server = {},
     }: SiteOptions = {}
   ): Promise<Site> {
     t.mock.timers.reset();
     t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: SAVED_ON });
     const lang = path.startsWith("/en") ? "en" : "fr";
-    const html = homePage(lang, rinksInHtml).replace(/<style>[\s\S]*?<\/style>/, ""); // Slow to read, and unused
+    const [pathname = ""] = path.split("?", 1);
+    const query = path.slice(pathname.length);
+    const name = getNameInPath(pathname, getClientTranslations(lang));
+    // The server's page also has the park's details, unless it has no rinks yet
+    const park =
+      name !== null && server.rinks !== null ? getParkPage(pickedRinks, lang, name, query) : null;
+    const html = homePage(lang, { rinks: rinksInHtml, query, park }).replace(
+      /<style>[\s\S]*?<\/style>/,
+      ""
+    ); // Slow to read, and unused
     const { window } = new JSDOM(html, { url: `http://localhost:8080${path}` });
     const site = new Site(t, window, isMobile, drawing ? createFakeMaps(drawing) : null, {
       rinks: hasAllRinks ? savedRinks : pickedRinks,
@@ -188,7 +216,7 @@ export class Site {
       isReachable: true,
       ...server,
     });
-    site.fakeBrowser({ lang, visitor, isAnimated });
+    site.fakeBrowser({ lang, visitor, preciseVisitor, isLocationAllowed, isSecure, isAnimated });
 
     siteScripts.runInThisContext();
     await site.settle();
@@ -199,8 +227,14 @@ export class Site {
   private fakeBrowser({
     lang,
     visitor,
+    preciseVisitor,
+    isLocationAllowed,
+    isSecure,
     isAnimated,
-  }: Required<Pick<SiteOptions, "visitor" | "isAnimated">> & { readonly lang: string }): void {
+  }: Required<Pick<SiteOptions, "visitor" | "isLocationAllowed" | "isSecure" | "isAnimated">> & {
+    readonly lang: string;
+    readonly preciseVisitor: Visitor | undefined;
+  }): void {
     const { window, isMobile, contexts } = this;
     const define = (target: object, values: object): void => {
       for (const [name, value] of Object.entries(values)) {
@@ -219,7 +253,7 @@ export class Site {
       __LANG__: lang,
       devicePixelRatio: PIXEL_RATIO,
       innerWidth: isMobile ? 390 : 1280,
-      isSecureContext: true,
+      isSecureContext: isSecure,
       matchMedia: (query: string) => {
         assert.ok(query in media, `Unknown media query: ${query}`);
         return {
@@ -239,10 +273,30 @@ export class Site {
     });
     define(window.navigator, {
       geolocation: {
-        getCurrentPosition: (onFound: (found: object) => void, onError: (e: object) => void) =>
-          typeof visitor === "string"
-            ? onError({ code: visitor === "denied" ? 1 : 2, PERMISSION_DENIED: 1 })
-            : onFound({ coords: visitor }),
+        getCurrentPosition: (
+          onFound: (found: object) => void,
+          onError: (e: object) => void,
+          { enableHighAccuracy }: PositionOptions
+        ) => {
+          this.locationRequestCount++;
+          const answer = (found: Visitor): void =>
+            typeof found === "string"
+              ? onError({ code: found === "denied" ? 1 : 2, PERMISSION_DENIED: 1 })
+              : onFound({ coords: found });
+          if (enableHighAccuracy && preciseVisitor) {
+            setTimeout(() => answer(preciseVisitor), 10_000);
+          } else {
+            answer(visitor);
+          }
+        },
+      },
+      permissions: {
+        query: ({ name }: { readonly name: string }) => {
+          assert.equal(name, "geolocation");
+          return isLocationAllowed === null
+            ? Promise.reject(new TypeError("Unknown permission"))
+            : Promise.resolve({ state: isLocationAllowed ? "granted" : "prompt" });
+        },
       },
     });
     define(window.document, { visibilityState: "visible" });
@@ -265,9 +319,11 @@ export class Site {
     define(this.get("#mobile-chips"), {
       getBoundingClientRect: () => ({ bottom: isMobile ? CHIPS_BOTTOM : 0 }),
     });
-    define(this.get("#mobile-list-sheet"), { offsetHeight: 600 });
+    define(this.get("#mobile-list-sheet"), { offsetTop: 154, offsetHeight: 600 });
     define(this.get("#mobile-list-sheet .sheet-handle"), { offsetHeight: isMobile ? 12 : 0 });
     define(this.get("#mobile-list-header"), { offsetTop: 12, offsetHeight: 48 });
+    define(this.get("#details"), { offsetTop: 154, offsetHeight: 600 });
+    define(this.get("#details .sheet-handle"), { offsetHeight: isMobile ? 4 : 0 });
 
     const { AbortController, document, Element, Event, HTMLElement, navigator, Node } = window;
     const { HTMLInputElement, HTMLSelectElement } = window;
@@ -386,16 +442,43 @@ export class Site {
     return decodeURIComponent(this.window.location.search);
   }
 
-  /** Follows a link to the same page, like the back button does */
-  async goBack(query: string): Promise<void> {
-    this.window.history.replaceState({}, "", `/fr${query}`);
-    this.window.dispatchEvent(new this.window.Event("popstate"));
+  get path(): string {
+    return this.window.location.pathname;
+  }
+
+  /** How many pages the visit added to the browser's history, with the first one */
+  get historyLength(): number {
+    return this.window.history.length;
+  }
+
+  /** Presses the browser's back button, or its forward button */
+  async goBack({ isForward = false } = {}): Promise<void> {
+    this.window.history.go(isForward ? 1 : -1);
+    await this.settle();
     await this.settle();
   }
 
   async press(target: string | HTMLElement): Promise<void> {
     (typeof target === "string" ? this.get(target) : target).click();
     await this.settle();
+    await this.settle(); // Closing a park goes back in the history, which takes a moment
+  }
+
+  /**
+   * Clicks a link while holding a key.
+   * @returns Whether the site handled it, rather than leave it to the browser
+   */
+  clickWith(selector: string, key: string): boolean {
+    let isHandled = false;
+    const stop = (event: Event): void => {
+      isHandled = event.defaultPrevented;
+      event.preventDefault(); // The simulated browser can't open links
+    };
+    this.window.addEventListener("click", stop, { once: true });
+    this.get(selector).dispatchEvent(
+      new this.window.MouseEvent("click", { bubbles: true, cancelable: true, [key]: true })
+    );
+    return isHandled;
   }
 
   async pressKey(key: string): Promise<void> {
@@ -437,13 +520,13 @@ export class Site {
     await this.settle(200);
   }
 
-  /** The rinks in the list */
-  get rinks(): readonly HTMLElement[] {
+  /** The cards in the list, one per park */
+  get cards(): readonly HTMLElement[] {
     return this.getAll(`${this.id("rinks-list")} .rink`);
   }
 
-  get rinkNames(): readonly string[] {
-    return this.rinks.map((rink) => rink.querySelector(".rink-name")?.textContent?.trim() ?? "");
+  get cardNames(): readonly string[] {
+    return this.cards.map((card) => card.querySelector(".rink-name")?.textContent?.trim() ?? "");
   }
 
   /** The line above the list, like "3 ouvertes 223 fermées" */
@@ -454,6 +537,11 @@ export class Site {
 
   get isListOpen(): boolean {
     return this.document.body.classList.contains("list-open");
+  }
+
+  /** Whether the list is halfway up on phones */
+  get isListHalf(): boolean {
+    return this.document.body.classList.contains("list-half");
   }
 
   get map(): FakeMap {
@@ -467,14 +555,26 @@ export class Site {
     return this.fakeMaps?.markers.filter((marker) => marker.getMap()) ?? [];
   }
 
-  /** The names on the popups that are open */
-  get popups(): readonly string[] {
-    return this.getAll("#map .gm-style-iw h2").map((name) => name.textContent ?? "");
+  /** The name of the park whose details are open, or null */
+  get park(): string | null {
+    const isOpen = this.document.body.classList.contains("details-open");
+    return isOpen ? this.get(".park-name").textContent : null;
   }
 
-  async closePopup(): Promise<void> {
-    this.fakeMaps?.infoWindows.find(({ isOpen }) => isOpen)?.pressClose();
-    await this.settle();
+  /** The text of the details that are open, with plain spaces */
+  get parkText(): string {
+    assert.ok(this.park);
+    return this.get(".park").textContent?.replace(/\s+/g, " ").trim() ?? "";
+  }
+
+  /** Whether the details are pulled down on phones, so that only the park's name shows */
+  get isParkLow(): boolean {
+    return this.document.body.classList.contains("details-low");
+  }
+
+  /** Whether the details are pulled all the way up on phones */
+  get isParkFull(): boolean {
+    return this.document.body.classList.contains("details-full");
   }
 
   /** Clicks near a place on the map while it is shown up close */
@@ -512,7 +612,9 @@ export class Site {
     const image = this.contexts.get(source)?.pictures[0]?.source;
     assert.ok(image && "src" in image);
     const svg = decodeURIComponent(String(image.src));
-    const [, dotX, dotY] = svg.match(/cx="([\d.]+)" cy="([\d.]+)"/) ?? [];
+    // The tip of a pin, or the middle of a dot
+    const [, dotX, dotY] =
+      svg.match(/ d="M([\d.]+) ([\d.]+)L/) ?? svg.match(/cx="([\d.]+)" cy="([\d.]+)"/) ?? [];
     const picture = { svg, dotX: Number(dotX), dotY: Number(dotY) };
     this.pictures.set(source, picture);
     return picture;

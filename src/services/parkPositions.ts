@@ -5,7 +5,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from "fs";
 import { parseMontrealRinks } from "../parsers/montrealRinks.js";
-import { distanceKm } from "../public/userLocation.js";
+import { distanceKm } from "../public/mapGeometry.js";
 import type { Rink } from "../types/rink.js";
 import type { RinksByLanguage } from "./rinkStore.js";
 

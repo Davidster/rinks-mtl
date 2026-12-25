@@ -5,20 +5,15 @@
 import { makeSheetDraggable } from "./sheetDrag.js";
 
 /**
- * Initializes the language picker links.
+ * Makes the language picker's links keep the filters. While a park is open, they go to its page (see
+ * map.ts).
  */
 function initLanguagePicker(): void {
   const langLinks = document.querySelectorAll<HTMLAnchorElement>(".language-link");
   langLinks.forEach((link) => {
     link.addEventListener("click", (e) => {
       e.preventDefault();
-      const newLang = link.getAttribute("data-lang");
-      if (!newLang) {
-        return;
-      }
-      const currentQuery = window.location.search;
-      const newPath = `/${newLang}`;
-      window.location.href = newPath + currentQuery;
+      window.location.href = `${link.getAttribute("href")}${window.location.search}`;
     });
   });
 }
@@ -57,9 +52,9 @@ function initAboutSheet(): void {
   infoButton.addEventListener("click", open);
   makeSheetDraggable({
     sheet,
-    isOpen,
-    setOpen: (willBeOpen) => (willBeOpen ? open() : close()),
-    getPeekHeight: () => 0,
+    getStops: () => [0, sheet.offsetHeight],
+    getStop: () => (isOpen() ? 0 : 1),
+    setStop: (stop) => (stop === 0 ? open() : close()),
     backdrop: overlay,
   });
   overlay.addEventListener("click", (e) => {

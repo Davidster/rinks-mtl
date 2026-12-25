@@ -4,6 +4,7 @@ import http from "node:http";
 import { connect } from "node:net";
 import { createInterface } from "node:readline";
 import { after, before, test } from "node:test";
+import { getPlaces } from "../data/places.js";
 import savedRinks from "../data/rinks.json" with { type: "json" };
 import { env } from "../../src/env.js";
 import { escapeHtml } from "../../src/public/rinkText.js";
@@ -76,7 +77,19 @@ test("compresses the page for browsers that support it", async () => {
 });
 
 test("doesn't find what isn't there", async () => {
-  for (const path of ["/de", "/fr/", "/api", "/public", "/public/", "/public/nope.js", "*"]) {
+  for (const path of [
+    "/de",
+    "/fr/",
+    "/fr/rinks/parc-jarry",
+    "/fr/patinoires/",
+    "/fr/patinoires/a/b",
+    "/english",
+    "/api",
+    "/public",
+    "/public/",
+    "/public/nope.js",
+    "*",
+  ]) {
     assert.equal((await get(path)).status, 404, path);
   }
 });
@@ -214,6 +227,10 @@ test("lists every rink with its location, and tells pages about new ones", async
   const noRinks = { version: null, ageMs: null, isCityDown: true };
   assert.deepEqual(JSON.parse(failed.body), { rinks: null, ...noRinks });
   assert.equal((await get("/health")).status, 503);
+  const early = await get("/fr/patinoires/parc-jarry");
+  assert.equal(early.status, 503, "Not 404, so that search engines don't forget the park");
+  assert.ok(early.body.includes('id="map"'));
+  assert.ok((await get("/sitemap.xml")).body.includes("<loc>https://example.com/fr</loc>"));
   const logs: string[] = [];
   t.mock.method(console, "info", (line: string) => {
     if (line.startsWith("[LIVE]")) {
@@ -245,15 +262,58 @@ test("lists every rink with its location, and tells pages about new ones", async
   const toLines = (rinks: unknown) => JSON.stringify(rinks).split("},");
   assert.deepEqual(toLines(response.rinks), toLines(savedRinks));
 
-  // The rinks are in the page's HTML, except for links with filters
+  // The parks are in the page's HTML, except for links with filters
   for (const lang of ["en", "fr"] as const) {
-    const names = savedRinks[lang].map(({ name }) => escapeHtml(name));
+    const names = getPlaces(savedRinks[lang]).map(({ name }) => escapeHtml(name));
     const page = (await get(`/${lang}`)).body;
     assert.deepEqual(
       names.filter((name) => !page.includes(name)),
       []
     );
     assert.ok(!(await get(`/${lang}?open=true`)).body.includes('class="rink '));
+  }
+
+  // Every park has a page in both languages, which the sitemap lists
+  const sitemap = (await get("/sitemap.xml")).body;
+  const urls = [...sitemap.matchAll(/<loc>https:\/\/example\.com(.*)<\/loc>/g)].map(
+    ([, url]) => url
+  );
+  assert.equal(urls.length, 2 * (1 + getPlaces(savedRinks.fr).length));
+  assert.equal(new Set(urls).size, urls.length);
+  assert.equal(sitemap.match(/<lastmod>\d{4}-\d\d-\d\d</g)?.length, urls.length);
+  for (const url of urls.slice(2).filter((_, index) => index % 40 < 2)) {
+    assert.equal((await get(url ?? "")).status, 200, url);
+  }
+
+  const { body: park } = await get("/en/rinks/parc-de-vimy");
+  for (const text of [
+    "<title>Parc de Vimy: Outdoor Skating Rink &amp; Ice Conditions</title>",
+    '<link rel="canonical" href="https://example.com/en/rinks/parc-de-vimy">',
+    'hreflang="fr" href="https://example.com/fr/patinoires/parc-jacques-parizeau"',
+    '<body class="details-open">',
+    "Rinks near Parc de Vimy",
+  ]) {
+    assert.ok(park.includes(text), text);
+  }
+  assert.equal(park.match(/class="rink /g)?.length, 5, "Only has the parks nearby");
+
+  // Other names of a park lead to its page, and keep the filters
+  for (const [from, to] of [
+    [
+      "/fr/patinoires/patinoire-bleu-blanc-bouge-du-parc-willibrord?open=true",
+      "/fr/patinoires/parc-willibrord?open=true",
+    ],
+    ["/en/rinks/parc-jacques-parizeau", "/en/rinks/parc-de-vimy"],
+    ["/fr/patinoires/parc-jarry/", "/fr/patinoires/parc-jarry"],
+  ] as const) {
+    const { status, headers } = await get(from);
+    assert.deepEqual([status, headers.location], [301, to]);
+  }
+  for (const path of ["/fr/patinoires/parc-nulle-part", "/en/rinks/%3Cimg%3E"]) {
+    const missing = await get(path);
+    assert.equal(missing.status, 404);
+    assert.ok(missing.body.includes('id="map"'), "Still shows the map");
+    assert.ok(!missing.body.includes('details-open">'));
   }
 
   // Logs how many pages are open, and for how long

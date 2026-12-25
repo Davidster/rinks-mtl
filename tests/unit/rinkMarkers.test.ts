@@ -2,20 +2,23 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import savedRinks from "../data/rinks.json" with { type: "json" };
 import {
+  distanceKm,
   fromPixels,
   getLatStretch,
   shiftByPixels,
   toPixels,
 } from "../../src/public/mapGeometry.js";
 import { groupByLocation } from "../../src/public/rinkFilters.js";
+import { escapeHtml } from "../../src/public/rinkText.js";
 import {
   getDistanceToLook,
   getDotRadius,
   getMarkerLooks,
+  getPinLook,
+  getSelectedLooks,
   type MarkerLook,
   type RinkPlace,
 } from "../../src/public/rinkMarkers.js";
-import { distanceKm } from "../../src/public/userLocation.js";
 
 // The parts of a browser that this code uses. Without a canvas, it estimates how wide words are.
 class Point {
@@ -190,6 +193,67 @@ test("measures how far a tap is from a dot and its word", () => {
   assert.equal(getDistanceToLook(look, { x: wordBox.right + 9, y: 0 }), 9);
   assert.equal(getDistanceToLook(look, { x: wordBox.right + 3, y: wordBox.bottom + 4 }), 5);
   assert.equal(getDistanceToLook({ ...look, wordBox: null }, { x: radius + 9, y: 0 }), 9);
+});
+
+test("the pin can be tapped from its tip to its top", () => {
+  const pin = getPinLook(true, "Parc Jarry", "right");
+  for (const y of [0, -5, -11, -28, -45]) {
+    assert.equal(getDistanceToLook(pin, { x: 0, y }), 0);
+  }
+  assert.equal(getDistanceToLook(pin, { x: 0, y: 4 }), 4);
+  assert.equal(getDistanceToLook(pin, { x: 0, y: -50 }), 5);
+  assert.equal(getDistanceToLook(pin, { x: -20, y: -28 }), 3);
+  assert.equal(getDistanceToLook(pin, { x: 40, y: -28 }), 0, "On its name");
+});
+
+/** Reads the text in an icon, and where its pin's tip is */
+function readPin({ icon }: MarkerLook) {
+  const svg = decodeURIComponent(icon.url.split(",").slice(1).join(","));
+  const lines = [...svg.matchAll(/<tspan[^>]*>([^<]*)</g)].map(([, line = ""]) => line);
+  const [, x, y] = svg.match(/ d="M([\d.]+) ([\d.]+)L/) ?? [];
+  return { svg, lines, tip: { x: Number(x), y: Number(y) } };
+}
+
+test("the pin has the whole name next to it, and points at the exact spot", () => {
+  const names = [...new Set([...savedRinks.fr, ...savedRinks.en].map(({ name }) => name))];
+  for (const name of [...names, "Parc A & B <i>"]) {
+    for (const side of ["left", "right"] as const) {
+      const look = getPinLook(true, name, side);
+      const { lines, tip } = readPin(look);
+      assert.equal(lines.join("").replaceAll(" ", ""), escapeHtml(name).replaceAll(" ", ""));
+      const { icon, wordBox } = look;
+      assert.deepEqual(tip, { x: icon.anchor.x, y: icon.anchor.y });
+      assert.ok(wordBox);
+      assert.ok(wordBox.right <= 165 && wordBox.left >= -165, `Fits on a small phone: ${name}`);
+      assert.ok(icon.anchor.x + wordBox.left >= 0 && icon.anchor.y + wordBox.top >= 0);
+      assert.ok(icon.anchor.x + wordBox.right <= icon.scaledSize.width);
+      assert.ok(icon.anchor.y + wordBox.bottom <= icon.scaledSize.height);
+    }
+  }
+});
+
+test("the pin's name avoids other dots, and replaces the words that it covers", () => {
+  const origin = { lat: 45.5, lng: -73.6 };
+  const at = (x: number, y: number): RinkPlace => ({
+    position: shiftByPixels(origin, { x, y }, 15),
+    isOpen: true,
+  });
+  const select = (...others: readonly RinkPlace[]): MarkerLook[] => {
+    const places = [at(0, 0), ...others];
+    const looks = getMarkerLooks(places, 15, FR);
+    assert.ok(others.length !== 1 || looks[1]?.wordBox, "Has a word at first");
+    return getSelectedLooks(looks, places, 0, 15, "Parc Jarry");
+  };
+  const isOnRight = (look: MarkerLook | undefined) => (look?.wordBox?.right ?? 0) > 20;
+  assert.ok(isOnRight(select()[0]));
+  assert.ok(!isOnRight(select(at(60, -28))[0]));
+  assert.ok(isOnRight(select(at(60, -28), at(-60, -28))[0]), "Covers one if it has to");
+
+  const [pin, other] = select(at(-60, -28));
+  assert.ok(isOnRight(pin));
+  assert.ok(other?.wordBox, "Keeps a word that is out of the way");
+  const [, covered] = select(at(120, -28), at(-60, -28), at(-60, -28));
+  assert.equal(covered?.wordBox, null);
 });
 
 test("converts positions to pixels and back", () => {

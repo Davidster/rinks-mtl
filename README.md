@@ -13,6 +13,8 @@ _The conditions in this screenshot are sample data._
 - 🌐 Bilingual support (French/English)
 - 📱 Mobile-responsive design
 - 🔍 Search and filter functionality
+- 🔗 A page for every park, with its rinks' status, directions and the closest rinks
+- 📍 "Near me" sorts the rinks by distance (your location stays in your browser)
 
 ## Live Site
 

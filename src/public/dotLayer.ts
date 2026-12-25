@@ -9,6 +9,7 @@ import { fromPixels, toPixels } from "./mapGeometry.js";
 import {
   getDistanceToLook,
   getMarkerLooks,
+  getSelectedLooks,
   type MarkerIcon,
   type MarkerLook,
   type RinkPlace,
@@ -17,6 +18,8 @@ import {
 
 /** A place that can be clicked */
 export interface DotPlace extends RinkPlace {
+  /** Written next to its pin while it is selected */
+  readonly name: string;
   /** Shown when hovering the dot */
   readonly title: string;
 }
@@ -25,13 +28,16 @@ export interface DotLayer<Place extends DotPlace> {
   /**
    * Replaces the places on the map.
    * @param places - The most important ones first, since they get to place their word first
+   * @param selected - The place to mark with a pin, even if it isn't one of the others
    */
-  setPlaces(places: readonly Place[]): void;
+  show(places: readonly Place[], selected: Place | null): void;
 }
 
 /** What to draw */
-interface Dots {
-  readonly places: readonly RinkPlace[];
+interface Dots<Place extends RinkPlace = RinkPlace> {
+  readonly places: readonly Place[];
+  /** Gets which places are drawn over others: the selected one, then open ones, then closed ones */
+  readonly getRank: (place: RinkPlace) => number;
   /** Gets how each place looks at a whole zoom level */
   getLooks(level: number): readonly MarkerLook[];
 }
@@ -48,14 +54,14 @@ const MOUSE_REACH = 2;
 
 /**
  * Adds a layer for dots to a map, without any yet.
+ * @param onClick - Gets the place that was clicked, or null if it was another part of the map
  */
 export function createDotLayer<Place extends DotPlace>(
   map: google.maps.Map,
   words: StatusWords,
-  onClick: (place: Place) => void
+  onClick: (place: Place | null) => void
 ): DotLayer<Place> {
-  let places: readonly Place[] = [];
-  let dots = getDots(places, words);
+  let dots: Dots<Place> = getDots([], null, words);
   let drawer: DotDrawer | null = null;
 
   const setDrawer = (newDrawer: DotDrawer): void => {
@@ -84,18 +90,18 @@ export function createDotLayer<Place extends DotPlace>(
     const looks = dots.getLooks(getLevel(zoom));
     const clicked = toPixels(position.toJSON(), zoom);
     let closest: { place: Place; distance: number } | null = null;
-    for (const [index, place] of places.entries()) {
+    for (const [index, place] of dots.places.entries()) {
       const look = looks[index];
       if (!look) {
         continue;
       }
       const { x, y } = toPixels(place.position, zoom);
       const distance = getDistanceToLook(look, { x: clicked.x - x, y: clicked.y - y });
-      // Where dots overlap, the one on top wins: open rinks, then later ones
+      // Where dots overlap, the one on top wins
       const isCloser =
         !closest ||
         distance < closest.distance ||
-        (distance === closest.distance && (place.isOpen || !closest.place.isOpen));
+        (distance === closest.distance && dots.getRank(place) >= dots.getRank(closest.place));
       if (distance <= reach && isCloser) {
         closest = { place, distance };
       }
@@ -107,8 +113,8 @@ export function createDotLayer<Place extends DotPlace>(
     const place = findPlace(event.latLng);
     if (place) {
       event.stop(); // Google would also open its own popup if there is a park under the dot
-      onClick(place);
     }
+    onClick(place);
   });
 
   let hoveredPlace: Place | null = null;
@@ -127,9 +133,8 @@ export function createDotLayer<Place extends DotPlace>(
   }
 
   return {
-    setPlaces: (newPlaces) => {
-      places = newPlaces;
-      dots = getDots(places, words);
+    show: (places, selected) => {
+      dots = getDots(places, selected, words);
       setHoveredPlace(null);
       drawer?.show(dots);
     },
@@ -140,14 +145,28 @@ function getLevel(zoom: number): number {
   return Math.floor(zoom + 1e-6); // Flying to zoom 15 can end at 14.9999999
 }
 
-function getDots(places: readonly RinkPlace[], words: StatusWords): Dots {
+function getDots<Place extends DotPlace>(
+  otherPlaces: readonly Place[],
+  selected: Place | null,
+  words: StatusWords
+): Dots<Place> {
+  const isSelected = ({ position }: RinkPlace): boolean =>
+    position.lat === selected?.position.lat && position.lng === selected.position.lng;
+  const places =
+    selected && !otherPlaces.some(isSelected) ? [...otherPlaces, selected] : otherPlaces;
+  const selectedIndex = places.findIndex(isSelected);
   const looksByLevel = new Map<number, readonly MarkerLook[]>();
   return {
     places,
+    getRank: (place) => (isSelected(place) ? 3 : place.isOpen ? 2 : 1),
     getLooks: (level) => {
       let looks = looksByLevel.get(level);
       if (!looks) {
+        // The selected place also gets its usual look first, so that the words around it stay
         looks = getMarkerLooks(places, level, words);
+        if (selected) {
+          looks = getSelectedLooks(looks, places, selectedIndex, level, selected.name);
+        }
         looksByLevel.set(level, looks);
       }
       return looks;
@@ -229,14 +248,15 @@ function createCanvasDrawer(map: google.maps.Map, onUnavailable: () => void): Do
       return;
     }
     drawing = newDots.places
-      .flatMap(({ position, isOpen }, index) => {
-        const { x, y } = toPixels(position, UNIT_ZOOM);
+      .flatMap((place, index) => {
+        const { x, y } = toPixels(place.position, UNIT_ZOOM);
         const icon = looks[index]?.icon;
+        const rank = newDots.getRank(place);
         return icon
-          ? [{ x: (x - ORIGIN_PIXELS.x) / 100, y: (y - ORIGIN_PIXELS.y) / 100, icon, isOpen }]
+          ? [{ x: (x - ORIGIN_PIXELS.x) / 100, y: (y - ORIGIN_PIXELS.y) / 100, icon, rank }]
           : [];
       })
-      .sort((a, b) => Number(a.isOpen) - Number(b.isOpen)); // Open rinks on top
+      .sort((a, b) => a.rank - b.rank);
     overlay.requestRedraw();
   };
 
@@ -343,16 +363,17 @@ function createMarkerDrawer(map: google.maps.Map): DotDrawer {
   return {
     show: (newDots) => {
       dots = newDots;
+      const { getRank } = newDots;
       level = getLevel(map.getZoom() ?? 0);
       const looks = dots.getLooks(level);
       removeMarkers();
       markers = dots.places.map(
-        ({ position, isOpen }, index) =>
+        (place, index) =>
           new google.maps.Marker({
             map,
-            position,
+            position: place.position,
             icon: looks[index]?.icon ?? null,
-            zIndex: isOpen ? 2 : 1, // Open rinks on top
+            zIndex: getRank(place),
             clickable: false,
           })
       );

@@ -1,6 +1,6 @@
 /**
- * A fake Google Maps with the parts that the site uses. It keeps track of the camera, markers and
- * popups, and draws nothing.
+ * A fake Google Maps with the parts that the site uses. It keeps track of the camera and markers, and
+ * draws nothing.
  */
 
 import { fromPixels, shiftByPixels, toPixels } from "../../src/public/mapGeometry.js";
@@ -166,55 +166,6 @@ export class FakeMarker {
   getIcon = () => this.options.icon;
 }
 
-export class FakeInfoWindow extends WithEvents {
-  isOpen = false;
-  private element: HTMLElement | null = null;
-
-  constructor(
-    readonly options: { readonly headerContent: HTMLElement; readonly content: string },
-    private readonly getMap: () => FakeMap
-  ) {
-    super();
-  }
-
-  open({ shouldFocus }: { readonly shouldFocus: boolean }): void {
-    const { div } = this.getMap();
-    this.element = div.ownerDocument.createElement("div");
-    this.element.className = "gm-style-iw";
-    this.element.dataset.shouldFocus = String(shouldFocus);
-    this.element.innerHTML = this.options.content;
-    this.element.prepend(this.options.headerContent);
-    div.append(this.element);
-    this.isOpen = true;
-    this.trigger("domready");
-  }
-
-  /** Replaces what an open popup shows. Google then also triggers domready again. */
-  setHeaderContent(header: HTMLElement): void {
-    this.element?.firstElementChild?.replaceWith(header);
-  }
-
-  setContent(content: string): void {
-    const header = this.element?.firstElementChild;
-    if (this.element && header) {
-      this.element.innerHTML = content;
-      this.element.prepend(header);
-      this.trigger("domready");
-    }
-  }
-
-  close(): void {
-    this.element?.remove();
-    this.isOpen = false;
-  }
-
-  /** Presses the popup's own close button */
-  pressClose(): void {
-    this.close();
-    this.trigger("closeclick");
-  }
-}
-
 class FakeOverlay {
   onAdd?: () => void;
   onRemove?: () => void;
@@ -272,20 +223,11 @@ export interface FakeMaps {
   readonly google: object;
   readonly maps: readonly FakeMap[];
   readonly markers: readonly FakeMarker[];
-  readonly infoWindows: readonly FakeInfoWindow[];
 }
 
 export function createFakeMaps(drawing: Drawing): FakeMaps {
   const maps: FakeMap[] = [];
   const markers: FakeMarker[] = [];
-  const infoWindows: FakeInfoWindow[] = [];
-  const getMap = (): FakeMap => {
-    const [map] = maps;
-    if (!map) {
-      throw new Error("The site hasn't created its map");
-    }
-    return map;
-  };
 
   class SiteMap extends FakeMap {
     constructor(div: HTMLElement, options: Camera) {
@@ -299,16 +241,9 @@ export function createFakeMaps(drawing: Drawing): FakeMaps {
       markers.push(this);
     }
   }
-  class SiteInfoWindow extends FakeInfoWindow {
-    constructor(options: FakeInfoWindow["options"]) {
-      super(options, getMap);
-      infoWindows.push(this);
-    }
-  }
   return {
     google: {
       maps: {
-        InfoWindow: SiteInfoWindow,
         LatLng,
         Map: SiteMap,
         Marker: SiteMarker,
@@ -319,6 +254,5 @@ export function createFakeMaps(drawing: Drawing): FakeMaps {
     },
     maps,
     markers,
-    infoWindows,
   };
 }

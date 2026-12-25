@@ -5,10 +5,13 @@ import { fileURLToPath } from "url";
 import { dirname } from "path";
 import { gzipSync } from "zlib";
 import { homePage } from "./pages/home.js";
+import { getParkPage, sitemapXml, type PageRinks } from "./pages/parkPage.js";
+import { getNameInPath } from "./public/parkLinks.js";
+import { getClientTranslations } from "./public/translations.js";
 import { env } from "./env.js";
 import { getRinksWithPositions } from "./services/parkPositions.js";
 import { createRinkStore } from "./services/rinkStore.js";
-import { isValidLanguage } from "./pages/translations.js";
+import type { Rink } from "./types/rink.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
@@ -58,16 +61,27 @@ function sendCompressed(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   body: string | Uint8Array,
-  headers: http.OutgoingHttpHeaders
+  headers: http.OutgoingHttpHeaders,
+  status = 200
 ): void {
   const isSupported = /\bgzip\b/.test(String(req.headers["accept-encoding"]));
   res
-    .writeHead(200, {
+    .writeHead(status, {
       ...headers,
       Vary: "Accept-Encoding",
       ...(isSupported ? { "Content-Encoding": "gzip" } : {}),
     })
     .end(isSupported ? gzipSync(body) : body);
+}
+
+/**
+ * Gets the rinks like pages get them from /api/rinks, with dates as text. Null if there are none yet.
+ */
+function getPageRinks(): PageRinks | null {
+  const rinks = rinkStore.getRinks();
+  const toPageRinks = (someRinks: readonly Rink[]): PageRinks["fr"] =>
+    someRinks.map((rink) => ({ ...rink, lastUpdated: rink.lastUpdated?.toISOString() ?? null }));
+  return rinks && { fr: toPageRinks(rinks.fr), en: toPageRinks(rinks.en) };
 }
 
 /** The website. Not listening yet: index.ts starts it, and tests start their own. */
@@ -181,27 +195,7 @@ Sitemap: ${env.SITE_URL}/sitemap.xml
 
     // SEO: sitemap.xml
     if (pathname === "/sitemap.xml") {
-      const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
-        xmlns:xhtml="http://www.w3.org/1999/xhtml">
-  <url>
-    <loc>${env.SITE_URL}/fr</loc>
-    <lastmod>${new Date().toISOString().split("T")[0]}</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>1.0</priority>
-    <xhtml:link rel="alternate" hreflang="fr" href="${env.SITE_URL}/fr"/>
-    <xhtml:link rel="alternate" hreflang="en" href="${env.SITE_URL}/en"/>
-  </url>
-  <url>
-    <loc>${env.SITE_URL}/en</loc>
-    <lastmod>${new Date().toISOString().split("T")[0]}</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>1.0</priority>
-    <xhtml:link rel="alternate" hreflang="en" href="${env.SITE_URL}/en"/>
-    <xhtml:link rel="alternate" hreflang="fr" href="${env.SITE_URL}/fr"/>
-  </url>
-</urlset>
-`;
+      const sitemap = sitemapXml(env.SITE_URL, getPageRinks());
       res.writeHead(200, { "Content-Type": "application/xml" }).end(sitemap);
       return;
     }
@@ -247,25 +241,37 @@ Sitemap: ${env.SITE_URL}/sitemap.xml
       return;
     }
 
-    // Language-specific home pages
-    if (pathname === "/fr" || pathname === "/en") {
+    // The home page in each language, and the parks' pages
+    const lang = pathname.startsWith("/en") ? "en" : "fr";
+    const parkName = getNameInPath(pathname, getClientTranslations(lang));
+    if (pathname === `/${lang}` || parkName !== null) {
       try {
-        const lang = pathname.slice(1); // Remove leading slash
-        if (!isValidLanguage(lang)) {
-          res.writeHead(404).end("Not Found");
+        const rinks = getPageRinks();
+        const park = rinks && parkName !== null ? getParkPage(rinks, lang, parkName, query) : null;
+        const parkPath = park?.paths[lang];
+        if (parkPath && parkPath !== pathname) {
+          res.writeHead(301, { Location: parkPath + query }).end(); // One of its other names
           return;
         }
-        // Links with filters start with an empty list, rather than show rinks that then disappear
-        const rinks = query === "" ? (rinkStore.getRinks()?.[lang] ?? []) : [];
-        const html = homePage(
-          lang,
-          rinks.map((rink) => ({ ...rink, lastUpdated: rink.lastUpdated?.toISOString() ?? null }))
-        );
-        console.info(`[VISIT] [v2] /${lang} - IP: ${clientIp} - User-Agent: ${userAgent}`);
-        sendCompressed(req, res, html, { "Content-Type": "text/html" });
+        console.info(`[VISIT] [v2] ${pathname} - IP: ${clientIp} - User-Agent: ${userAgent}`);
+        const headers = { "Content-Type": "text/html" };
+        if (parkName !== null && !park) {
+          // Shows the map with its list. If the rinks just haven't loaded yet, the page opens the
+          // park once they have, and search engines come back later.
+          const status = rinks ? 404 : 503;
+          sendCompressed(
+            req,
+            res,
+            homePage(lang, { rinks: rinks?.[lang], query }),
+            headers,
+            status
+          );
+          return;
+        }
+        sendCompressed(req, res, homePage(lang, { rinks: rinks?.[lang], query, park }), headers);
         return;
       } catch (error) {
-        console.error(`[VISIT] /${pathname} - Error - IP: ${clientIp}`, error);
+        console.error(`[VISIT] ${pathname} - Error - IP: ${clientIp}`, error);
         res.writeHead(500).end("Internal Server Error");
         return;
       }

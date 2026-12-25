@@ -3,26 +3,17 @@ export type Language = "en" | "fr";
 export interface Translations {
   readonly lang: Language;
   readonly htmlLang: string;
-  readonly siteTitle: string;
   readonly metaDescription: string;
+  /** For a park's page. {park} is its name and address, and {types} its rinks' types. */
+  readonly parkDescription: string;
   readonly introText: string;
   readonly searchPlaceholder: string;
   readonly clearSearch: string;
+  readonly nearMe: string;
   readonly showOpenOnly: string;
   readonly showMultipleRinks: string;
-  readonly rinkType: string;
-  /** Shown after rinkType when some types are checked; {n} is the count */
-  readonly typesSelectedOne: string;
-  readonly typesSelectedOther: string;
-  readonly recentMaintenance: string;
-  /** The maintenance menu's first option, which turns the filter off */
-  readonly anyTime: string;
   readonly clearFilter: string;
   readonly showMyLocation: string;
-  readonly last4Hours: string;
-  readonly last12Hours: string;
-  readonly last24Hours: string;
-  readonly last7Days: string;
   readonly type: string;
   readonly status: string;
   readonly lastUpdated: string;
@@ -44,26 +35,19 @@ const translations: Record<Language, Translations> = {
   fr: {
     lang: "fr",
     htmlLang: "fr",
-    siteTitle: "Patinoires extérieures à Montréal : carte et conditions",
+    parkDescription:
+      "{park}. Voyez si la patinoire est ouverte avant de partir, d'après la Ville de Montréal : {types}. Avec l'itinéraire et les patinoires à proximité.",
     metaDescription:
       "Carte interactive des patinoires extérieures de Montréal avec conditions de glace en temps réel, mises à jour d'entretien récentes et emplacements dans toute la ville. Données provenant du site Web officiel de la Ville de Montréal.",
     introText:
       "Carte interactive des patinoires extérieures de Montréal montrant les conditions de glace en temps réel, les mises à jour d'entretien récentes et les emplacements dans toute la ville. Trouvez votre patinoire extérieure la plus proche et vérifiez si elle est ouverte avant de partir.",
     searchPlaceholder: "Rechercher par nom, parc ou rue",
     clearSearch: "Effacer la recherche",
+    nearMe: "Près de moi",
     showOpenOnly: "Ouvertes",
     showMultipleRinks: "Parcs avec 2+ patinoires",
-    rinkType: "Type de patinoire",
-    typesSelectedOne: "{n} sélectionné",
-    typesSelectedOther: "{n} sélectionnés",
-    recentMaintenance: "Entretien récent",
-    anyTime: "N'importe quand",
     clearFilter: "Effacer le filtre",
     showMyLocation: "Afficher ma position",
-    last4Hours: "Entretien il y a moins de 4 h",
-    last12Hours: "Entretien il y a moins de 12 h",
-    last24Hours: "Entretien il y a moins de 24 h",
-    last7Days: "Entretien il y a moins de 7 jours",
     type: "Type :",
     status: "Statut :",
     lastUpdated: "Dernière mise à jour :",
@@ -82,26 +66,19 @@ const translations: Record<Language, Translations> = {
   en: {
     lang: "en",
     htmlLang: "en",
-    siteTitle: "Montreal Outdoor Skating Rinks: Live Map & Ice Conditions",
+    parkDescription:
+      "{park}. Check if the rink is open before you head out, from the City of Montréal: {types}. With directions and other rinks nearby.",
     metaDescription:
       "Interactive map of Montreal's outdoor hockey rinks (patinoires extérieures) with real-time ice conditions, recent maintenance updates, and locations across the city. Data sourced from the official City of Montreal website.",
     introText:
       "Interactive map of Montreal's outdoor hockey rinks (patinoires extérieures à Montréal) showing real-time ice conditions, recent maintenance updates, and locations across the city. Find your nearest outdoor rink (ODR) and check if it's open before you head out.",
     searchPlaceholder: "Search by name, park or street",
     clearSearch: "Clear search",
+    nearMe: "Near me",
     showOpenOnly: "Open now",
     showMultipleRinks: "Parks with 2+ rinks",
-    rinkType: "Rink type",
-    typesSelectedOne: "{n} selected",
-    typesSelectedOther: "{n} selected",
-    recentMaintenance: "Recent maintenance",
-    anyTime: "Any time",
     clearFilter: "Clear filter",
     showMyLocation: "Show my location",
-    last4Hours: "Maintained in last 4 h",
-    last12Hours: "Maintained in last 12 h",
-    last24Hours: "Maintained in last 24 h",
-    last7Days: "Maintained in last 7 days",
     type: "Type:",
     status: "Status:",
     lastUpdated: "Last Updated:",

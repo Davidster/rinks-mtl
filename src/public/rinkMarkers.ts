@@ -4,10 +4,11 @@
  */
 
 import { toPixels } from "./mapGeometry.js";
+import { escapeHtml } from "./rinkText.js";
 
 // The page's styles have the same dot colors (see .status-dot in pages/home.ts)
-const OPEN_COLORS = { dot: "#12813c", word: "#0f6a31" };
-const CLOSED_COLORS = { dot: "#747c84", word: "#59626a" };
+const OPEN_COLORS = { dot: "#12813c", word: "#0f6a31", name: "#0b5226" };
+const CLOSED_COLORS = { dot: "#747c84", word: "#59626a", name: "#2c3e50" };
 
 const FONT_SIZE = 12;
 const FONT_WEIGHT = 500;
@@ -26,6 +27,20 @@ const MIN_CLOSED_WORDS_ZOOM = 14;
 const MIN_SHARE_WITH_WORDS = 0.75;
 
 const MIN_ICON_SIZE = 24; // Leaves space around small dots to tap
+
+// The selected place's pin: its dot's white outline, grown into a drop with its tip on the exact spot
+const PIN = { radius: 17, dotRadius: 11.5, centerHeight: 28, margin: 6 };
+// The name next to the pin, which wraps so that it fits next to a pin in the middle of a small phone
+const NAME = {
+  fontSize: 14,
+  fontWeight: 600,
+  lineHeight: 17,
+  maxWidth: 134,
+  gap: 5,
+  haloWidth: 2.5,
+};
+/** How far up from its spot a pin goes */
+export const PIN_HEIGHT = PIN.centerHeight + PIN.radius;
 
 /** A place with one or more rinks */
 export interface RinkPlace {
@@ -57,6 +72,8 @@ export interface MarkerLook {
   readonly icon: MarkerIcon;
   /** Radius of the dot, with its white outline */
   readonly radius: number;
+  /** How far the middle of the dot is above the place itself: 0, except in a pin */
+  readonly height: number;
   /** Where the word is from the place itself, if it has one */
   readonly wordBox: Box | null;
 }
@@ -81,14 +98,16 @@ export function getMarkerLooks(
 }
 
 /**
- * Gets how far a point is from a place's dot or word, in pixels: 0 if it's on one of them.
+ * Gets how far a point is from a place's dot, pin or word, in pixels: 0 if it's on one of them.
  * @param point - Where it is from the place itself
  */
 export function getDistanceToLook(
-  { radius, wordBox }: MarkerLook,
+  { radius, height, wordBox }: MarkerLook,
   { x, y }: { readonly x: number; readonly y: number }
 ): number {
-  const toDot = Math.max(0, Math.hypot(x, y) - radius);
+  const toCircle = Math.max(0, Math.hypot(x, y + height) - radius);
+  // A pin also has a point, below its circle
+  const toDot = Math.min(toCircle, Math.hypot(x, y - Math.min(0, Math.max(-height, y))));
   if (!wordBox) {
     return toDot;
   }
@@ -191,15 +210,18 @@ const wordWidths = new Map<string, number>();
 function measureWord(word: string): number {
   let width = wordWidths.get(word);
   if (width === undefined) {
-    const context = document.createElement("canvas").getContext("2d");
-    if (context) {
-      context.font = `${FONT_WEIGHT} ${FONT_SIZE}px ${FONT_FAMILY}`;
-    }
-    const textWidth = context?.measureText(word).width ?? word.length * FONT_SIZE * 0.6;
-    width = Math.ceil(textWidth) + HALO_WIDTH;
+    width = measureText(word, FONT_SIZE, FONT_WEIGHT) + HALO_WIDTH;
     wordWidths.set(word, width);
   }
   return width;
+}
+
+function measureText(text: string, fontSize: number, fontWeight: number): number {
+  const context = document.createElement("canvas").getContext("2d");
+  if (context) {
+    context.font = `${fontWeight} ${fontSize}px ${FONT_FAMILY}`;
+  }
+  return Math.ceil(context?.measureText(text).width ?? text.length * fontSize * 0.6);
 }
 
 const lookCache = new Map<string, MarkerLook>();
@@ -234,6 +256,7 @@ function getMarkerLook(level: number, isOpen: boolean, word: string, side: WordS
         anchor: new google.maps.Point(x, y),
       },
       radius,
+      height: 0,
       wordBox: side && {
         left: side === "left" ? -wordSpace : radius,
         right: side === "left" ? -radius : wordSpace,
@@ -244,4 +267,134 @@ function getMarkerLook(level: number, isOpen: boolean, word: string, side: WordS
     lookCache.set(key, look);
   }
   return look;
+}
+
+/**
+ * Marks a place with a pin and its name. The name goes on the side where it covers the fewest dots,
+ * and replaces the words that it would cover.
+ * @param looks - How the places look otherwise
+ * @param selectedIndex - Which of the places to mark
+ */
+export function getSelectedLooks(
+  looks: readonly MarkerLook[],
+  places: readonly RinkPlace[],
+  selectedIndex: number,
+  level: number,
+  name: string
+): MarkerLook[] {
+  const selected = places[selectedIndex];
+  if (!selected) {
+    return [...looks];
+  }
+  const middle = toPixels(selected.position, level);
+  const others = places.flatMap(({ position }, index) => {
+    const look = looks[index];
+    if (index === selectedIndex || !look) {
+      return [];
+    }
+    const { x, y } = toPixels(position, level);
+    return [{ index, look, x: x - middle.x, y: y - middle.y }];
+  });
+  const countCovered = ({ wordBox }: MarkerLook): number =>
+    others.filter(({ look: { radius }, x, y }) => {
+      const dot = { left: x - radius, right: x + radius, top: y - radius, bottom: y + radius };
+      return wordBox && overlap(wordBox, dot);
+    }).length;
+  const right = getPinLook(selected.isOpen, name, "right");
+  const left = getPinLook(selected.isOpen, name, "left");
+  const pin = countCovered(left) < countCovered(right) ? left : right;
+
+  const newLooks = [...looks];
+  newLooks[selectedIndex] = pin;
+  for (const { index, look, x, y } of others) {
+    const word = look.wordBox && {
+      left: x + look.wordBox.left,
+      right: x + look.wordBox.right,
+      top: y + look.wordBox.top,
+      bottom: y + look.wordBox.bottom,
+    };
+    if (word && pin.wordBox && overlap(word, pin.wordBox)) {
+      newLooks[index] = getMarkerLook(level, places[index]?.isOpen ?? false, "", null);
+    }
+  }
+  return newLooks;
+}
+
+/**
+ * Splits a name into lines that are short enough to go next to a pin.
+ */
+function wrapName(name: string): readonly string[] {
+  const lines: string[] = [];
+  // Hyphens can end a line too, since some names are long: "Georges-Saint-Pierre"
+  for (const part of name.match(/[^ -]*[ -]+|[^ -]+/g) ?? [name]) {
+    const last = lines.at(-1);
+    if (last !== undefined && measureName((last + part).trim()) <= NAME.maxWidth) {
+      lines[lines.length - 1] = last + part;
+    } else {
+      lines.push(part);
+    }
+  }
+  return lines.map((line) => line.trim());
+}
+
+function measureName(text: string): number {
+  return measureText(text, NAME.fontSize, NAME.fontWeight);
+}
+
+/**
+ * Gets how the selected place looks, at any zoom level: a white pin with its dot in it, and its name.
+ * @param side - Which side of the pin the name is on
+ */
+export function getPinLook(isOpen: boolean, name: string, side: "left" | "right"): MarkerLook {
+  const { radius, dotRadius, centerHeight, margin } = PIN;
+  const lines = wrapName(name);
+  const nameWidth = Math.max(...lines.map(measureName));
+  const nameHeight = lines.length * NAME.lineHeight;
+  const pinSpace = radius + margin;
+  const nameSpace = radius + NAME.gap + nameWidth + NAME.haloWidth;
+  // Long names can go higher or lower than the pin
+  const above = Math.max(PIN_HEIGHT + margin, centerHeight + nameHeight / 2 + NAME.haloWidth);
+  const below = Math.max(margin, nameHeight / 2 - centerHeight + NAME.haloWidth);
+  const width = Math.ceil(pinSpace + nameSpace);
+  const height = Math.ceil(above + below);
+  const x = side === "right" ? pinSpace : width - pinSpace;
+  const y = above; // Where the tip is
+
+  // The straight sides touch the circle where they leave it
+  const sin = radius / centerHeight;
+  const sideX = radius * Math.sqrt(1 - sin * sin);
+  const sideY = y - centerHeight + radius * sin;
+  const drop = `M${x} ${y}L${x - sideX} ${sideY}A${radius} ${radius} 0 1 1 ${x + sideX} ${sideY}Z`;
+  // A shadow made of wide outlines, since not every browser blurs the pictures that it draws
+  const shadow = [7, 5, 3]
+    .map(
+      (strokeWidth) =>
+        `<path d="${drop}" transform="translate(0 1.5)" fill="none" stroke="#141e28" stroke-opacity="0.1" stroke-width="${strokeWidth}" stroke-linejoin="round"/>`
+    )
+    .join("");
+  const colors = isOpen ? OPEN_COLORS : CLOSED_COLORS;
+  const toName = side === "right" ? radius + NAME.gap : -radius - NAME.gap;
+  const firstLineY = y - centerHeight - ((lines.length - 1) * NAME.lineHeight) / 2;
+  const nameSvg = lines
+    .map(
+      (line, index) =>
+        `<tspan x="${x + toName}" y="${firstLineY + index * NAME.lineHeight + NAME.fontSize * 0.35}">${escapeHtml(line)}</tspan>`
+    )
+    .join("");
+  const svg = `<svg width="${3 * width}" height="${3 * height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">${shadow}<path d="${drop}" fill="#fff"/><circle cx="${x}" cy="${y - centerHeight}" r="${dotRadius}" fill="${colors.dot}"/><text text-anchor="${side === "right" ? "start" : "end"}" font-family="${FONT_FAMILY}" font-size="${NAME.fontSize}" font-weight="${NAME.fontWeight}" fill="${colors.name}" stroke="#fff" stroke-opacity="${HALO_OPACITY}" stroke-width="${2 * NAME.haloWidth}" stroke-linejoin="round" paint-order="stroke">${nameSvg}</text></svg>`;
+  return {
+    icon: {
+      url: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg),
+      scaledSize: new google.maps.Size(width, height),
+      anchor: new google.maps.Point(x, y),
+    },
+    radius,
+    height: centerHeight,
+    wordBox: {
+      left: side === "right" ? radius : -radius - NAME.gap - nameWidth,
+      right: side === "right" ? radius + NAME.gap + nameWidth : -radius,
+      top: -centerHeight - nameHeight / 2,
+      bottom: -centerHeight + nameHeight / 2,
+    },
+  };
 }

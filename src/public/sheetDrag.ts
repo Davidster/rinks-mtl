@@ -1,17 +1,29 @@
-// How far (as a part of the way) or how fast a sheet must be pulled to open or close
+// How far (as a part of the way) or how fast a sheet must be pulled to get to its next stop
 const PULL_DISTANCE = 0.3;
 const PULL_SPEED = 0.5; // Pixels per millisecond
 const SETTLE_MS = 200;
 
+/** How far down a sheet is when it is halfway, as a part of its height. Also in the styles. */
+export const HALF_OFFSET = 0.29;
+
 export interface DraggableSheet {
   /** The bottom sheet, which contains an element with the class sheet-handle */
   readonly sheet: HTMLElement;
-  readonly isOpen: () => boolean;
-  readonly setOpen: (isOpen: boolean) => void;
-  /** Height of the part that stays on screen while the sheet is closed */
-  readonly getPeekHeight: () => number;
+  /**
+   * Gets where the sheet can stay, as how far down that is in pixels: first 0, where it is fully
+   * open, and last where it is closed.
+   */
+  readonly getStops: () => readonly number[];
+  /** Gets which of its stops the sheet is at */
+  readonly getStop: () => number;
+  readonly setStop: (stop: number) => void;
   /** What dims the page behind the sheet, to fade out with it */
   readonly backdrop?: HTMLElement;
+  /**
+   * A CSS property to set on the sheet while it moves, for styles that change on the way down to its
+   * last stop: from 0 at the one before (or above) to 1.
+   */
+  readonly loweredProperty?: string;
 }
 
 interface Drag {
@@ -20,6 +32,7 @@ interface Drag {
   readonly startY: number;
   /** How far down the sheet was then, from where it is when open */
   readonly startOffset: number;
+  readonly stops: readonly number[];
   readonly isMoving: boolean;
   readonly offset: number;
   readonly speed: number;
@@ -51,6 +64,45 @@ function ignoreNextClick(): void {
 }
 
 /**
+ * Chooses the stop that a sheet goes to once it is let go of.
+ * @param offset - How far down the sheet is
+ * @param speed - How fast it was going down, in pixels per millisecond
+ */
+function chooseStop(
+  stops: readonly number[],
+  startStop: number,
+  offset: number,
+  speed: number
+): number {
+  if (speed > PULL_SPEED) {
+    const next = stops.findIndex((stop) => stop > offset);
+    return next === -1 ? stops.length - 1 : next;
+  }
+  if (speed < -PULL_SPEED) {
+    return Math.max(0, stops.filter((stop) => stop < offset).length - 1);
+  }
+  const direction = offset > (stops[startStop] ?? 0) ? 1 : -1;
+  let stop = startStop;
+  for (;;) {
+    const from = stops[stop];
+    const to = stops[stop + direction];
+    if (from === undefined || to === undefined) {
+      return stop;
+    }
+    if (direction * (offset - from) <= PULL_DISTANCE * direction * (to - from)) {
+      return stop;
+    }
+    stop += direction;
+  }
+}
+
+/** Gets how far down a sheet is on the way to its last stop, from 0 at the one before to 1 */
+function getLowered(stops: readonly number[], offset: number): number {
+  const [from = 0, to = 0] = stops.slice(-2);
+  return offset > from ? Math.min(1, (offset - from) / (to - from)) : 0;
+}
+
+/**
  * Lets people pull a bottom sheet down to close it, and up to open it if a part of it stays on
  * screen: with a finger from anywhere that isn't scrolled, or with a mouse from the elements with
  * the class sheet-grip. It does nothing while the sheet's handle is hidden, which is when it isn't
@@ -58,10 +110,11 @@ function ignoreNextClick(): void {
  */
 export function makeSheetDraggable({
   sheet,
-  isOpen,
-  setOpen,
-  getPeekHeight,
+  getStops,
+  getStop,
+  setStop,
   backdrop,
+  loweredProperty,
 }: DraggableSheet): void {
   const handle = sheet.querySelector<HTMLElement>(".sheet-handle");
   if (!handle) {
@@ -70,18 +123,26 @@ export function makeSheetDraggable({
 
   let drag: Drag | null = null;
   let isSettling = false;
-  const getClosedOffset = (): number => sheet.offsetHeight - getPeekHeight();
+
+  const moveTo = (offset: number, stops: readonly number[]): void => {
+    sheet.style.transform = `translateY(${offset}px)`;
+    if (loweredProperty) {
+      sheet.style.setProperty(loweredProperty, String(getLowered(stops, offset)));
+    }
+  };
 
   const start = (event: Event, x: number, y: number): void => {
     if (isSettling || handle.offsetHeight === 0 || isScrolled(event.target, sheet)) {
       drag = null;
       return;
     }
-    const startOffset = isOpen() ? 0 : getClosedOffset();
+    const stops = getStops();
+    const startOffset = stops[getStop()] ?? 0;
     drag = {
       startX: x,
       startY: y,
       startOffset,
+      stops,
       isMoving: false,
       offset: startOffset,
       speed: 0,
@@ -94,21 +155,21 @@ export function makeSheetDraggable({
     if (!drag) {
       return false;
     }
+    const closedOffset = drag.stops[drag.stops.length - 1] ?? 0;
     if (!drag.isMoving) {
-      const pull = isOpen() ? y - drag.startY : drag.startY - y;
       const vertical = Math.abs(y - drag.startY);
       const sideways = Math.abs(x - drag.startX);
       if (Math.max(vertical, sideways) < 3) {
         return false;
       }
-      if (pull <= sideways) {
+      const hasRoom = y > drag.startY ? drag.startOffset < closedOffset : drag.startOffset > 0;
+      if (!hasRoom || vertical <= sideways) {
         drag = null; // Scrolling, or pulling the wrong way
         return false;
       }
       drag = { ...drag, startY: y, isMoving: true, lastTime: event.timeStamp };
       sheet.style.transition = "none";
     }
-    const closedOffset = getClosedOffset();
     const offset = Math.min(closedOffset, Math.max(0, drag.startOffset + y - drag.startY));
     const elapsed = event.timeStamp - drag.lastTime;
     drag = {
@@ -117,7 +178,7 @@ export function makeSheetDraggable({
       speed: elapsed > 0 ? (offset - drag.offset) / elapsed : drag.speed,
       lastTime: event.timeStamp,
     };
-    sheet.style.transform = `translateY(${offset}px)`;
+    moveTo(offset, drag.stops);
     if (backdrop) {
       // Its own color in the styles, fading out
       backdrop.style.backgroundColor = `rgba(20, 30, 40, ${0.45 * (1 - offset / closedOffset)})`;
@@ -132,33 +193,35 @@ export function makeSheetDraggable({
     if (!finished?.isMoving) {
       return false;
     }
-    const wasOpen = isOpen();
-    const direction = wasOpen ? 1 : -1;
-    const closedOffset = getClosedOffset();
-    const pulled = (direction * (finished.offset - finished.startOffset)) / closedOffset;
+    const { stops, offset } = finished;
+    const startStop = getStop();
     // A pause before letting go isn't a flick
     const isRecent = event.timeStamp - finished.lastTime < 100;
-    const speed = isRecent ? direction * finished.speed : 0;
-    const isDone =
-      !isCancelled && speed > -PULL_SPEED && (speed > PULL_SPEED || pulled > PULL_DISTANCE);
-    const willBeOpen = isDone ? !wasOpen : wasOpen;
+    const stop = isCancelled
+      ? startStop
+      : chooseStop(stops, startStop, offset, isRecent ? finished.speed : 0);
 
     const isMotionReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const duration = isMotionReduced ? 0 : SETTLE_MS;
     isSettling = true;
-    sheet.style.transition = `transform ${duration}ms ease-out`;
-    sheet.style.transform = `translateY(${willBeOpen ? 0 : closedOffset}px)`;
+    sheet.style.transition = ["transform", ...(loweredProperty ? [loweredProperty] : [])]
+      .map((property) => `${property} ${duration}ms ease-out`)
+      .join(", ");
+    moveTo(stops[stop] ?? 0, stops);
     if (backdrop) {
       backdrop.style.transition = `background-color ${duration}ms ease-out`;
-      backdrop.style.backgroundColor = willBeOpen ? "" : "transparent";
+      backdrop.style.backgroundColor = stop < stops.length - 1 ? "" : "transparent";
     }
     setTimeout(() => {
-      if (willBeOpen !== wasOpen) {
-        setOpen(willBeOpen);
+      if (stop !== startStop) {
+        setStop(stop);
       }
       // The styles for the new state put everything where it already is
       sheet.style.transition = "";
       sheet.style.transform = "";
+      if (loweredProperty) {
+        sheet.style.removeProperty(loweredProperty);
+      }
       if (backdrop) {
         backdrop.style.transition = "";
         backdrop.style.backgroundColor = "";

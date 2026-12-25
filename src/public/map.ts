@@ -1,35 +1,50 @@
 import type Fuse from "fuse.js";
 import { getClientTranslations, getCurrentLanguage } from "./translations.js";
 import { flyTo } from "./flyTo.js";
-import { shiftByPixels } from "./mapGeometry.js";
+import { distanceKm, shiftByPixels } from "./mapGeometry.js";
+import { createDetailsPanel, type DetailsPanel } from "./detailsPanel.js";
 import { createDotLayer, type DotLayer, type DotPlace } from "./dotLayer.js";
 import {
   createSearchIndex,
   filterRinks,
   filtersFromQuery,
   filtersToQuery,
-  getLocationKey,
+  getNearbyPlaces,
+  getMainRink,
   groupByLocation,
+  NEARBY_PARK_COUNT,
   type FilteredRink,
   type FilterState,
   type LastUpdatedFilter,
   type Rink,
 } from "./rinkFilters.js";
 import { showFreshness } from "./freshness.js";
-import { followRinks } from "./liveRinks.js";
-import { getDotRadius } from "./rinkMarkers.js";
-import { escapeHtml, rinksListHtml, rinkStatusHtml, updatedTimeHtml } from "./rinkText.js";
-import { makeSheetDraggable } from "./sheetDrag.js";
+import { followRinks, type RinksByLanguage } from "./liveRinks.js";
+import { goToList, goToPark, updateAddress, wasListOpen } from "./parkHistory.js";
+import { findPark, getNameInPath, getParkPath, isPlainClick } from "./parkLinks.js";
+import { PIN_HEIGHT } from "./rinkMarkers.js";
+import {
+  hiddenRinksHtml,
+  isSingular,
+  maintenanceChipText,
+  openCountText,
+  parkDetailsHtml,
+  rinksListHtml,
+  statusHtml,
+  typeChipText,
+} from "./rinkText.js";
+import { HALF_OFFSET, makeSheetDraggable } from "./sheetDrag.js";
 import {
   canRequestUserLocation,
-  distanceKm,
   getViewAroundUser,
+  isUserLocationAllowed,
   requestUserLocation,
   showUserLocation,
+  type UserLocation,
   type LocationFailure,
 } from "./userLocation.js";
 
-/** A place on the map with the rinks there that match the filters */
+/** A place on the map with its rinks */
 interface RinkLocation extends DotPlace {
   readonly key: string; // From getLocationKey
   readonly rinks: readonly Rink[];
@@ -54,26 +69,34 @@ const NEARBY_LOCATION_COUNT = 3;
 const MIN_NEARBY_ZOOM = 12;
 const MAX_NEARBY_ZOOM = 15;
 
-// The locations of the rinks that match the filters
+// Where a phone's list can be, from high to low
+const LIST_STOPS = ["full", "half", "closed"] as const;
+type ListStop = (typeof LIST_STOPS)[number];
+
+// Every location with all its rinks, by key
+let allLocations: ReadonlyMap<string, RinkLocation> = new Map();
+// The locations of the rinks that match the filters, with only those rinks
 let locations: readonly RinkLocation[] = [];
 let dotLayer: DotLayer<RinkLocation> | null = null;
-let infoWindows: google.maps.InfoWindow[] = [];
+let detailsPanel: DetailsPanel | null = null;
+// The location whose details are open, which has a pin on the map
+let detailsKey: string | null = null;
+// Where a phone's list goes back to after a park that was opened from it
+let listStopBeforePark: ListStop = "closed";
 let map: google.maps.Map | null = null;
 let cancelFlight: (() => void) | null = null;
-// Whether the visitor has moved the map or picked a rink, so it shouldn't move by itself anymore
+// Whether the visitor has moved the map or picked a rink since it last moved to where they are, so
+// it shouldn't move by itself anymore
 let isMapInUse = false;
-// Where the visitor is shown on the map
+// Where the visitor is shown on the map, which the list's distances are from
 let userLocation: google.maps.LatLngLiteral | null = null;
+// The location that the browser is looking for, after the visitor asked for it
+let pendingLocation: Promise<UserLocation | LocationFailure> | null = null;
 let mapMessageTimeout: ReturnType<typeof setTimeout> | null = null;
-// Location of the last opened info window, or null while flying to a rink
-let shownLocationKey: string | null = null;
-// Location whose rinks are outlined in the lists: the open popup's, or the one being flown to
-let selectedLocationKey: string | null = null;
-let rinks: readonly Rink[] = [];
+let rinksByLanguage: RinksByLanguage = { en: [], fr: [] };
+let rinks: readonly Rink[] = []; // Those in the page's language
 // Whether the rinks have loaded. The city can also have none.
 let hasRinks = false;
-// The open popup's HTML, to tell whether new rinks change it
-let popupHtml = "";
 // The list as it was last rendered, for when the page changes between its two layouts
 let listHtml = "";
 let searchTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -109,11 +132,8 @@ function getTopInset(): number {
  */
 function initMap(): void {
   if (!map) {
-    // Center map on Montreal
-    const montreal = { lat: 45.5017, lng: -73.5673 };
     map = new google.maps.Map(document.getElementById("map") as HTMLElement, {
-      zoom: 11,
-      center: montreal,
+      ...getFirstView(),
       mapTypeControl: false,
       streetViewControl: false,
       ...getMapControls(),
@@ -124,44 +144,112 @@ function initMap(): void {
     });
     const t = getT();
     const words = { open: t.statusOpen, closed: t.statusClosed };
-    // Fly to the location, then open its info window
-    dotLayer = createDotLayer(map, words, ({ key, position }) =>
-      focusLocation(key, position, { shouldFocus: false })
-    );
+    // Pressing the map also closes a filter's menu (see home.ts), and then it should only do that
+    let isClosingMenu = false;
+    map
+      .getDiv()
+      .addEventListener(
+        "pointerdown",
+        () => (isClosingMenu = document.querySelector(".chip-menu[open]") !== null),
+        { capture: true, passive: true }
+      );
+    dotLayer = createDotLayer(map, words, (location) => {
+      if (location) {
+        focusLocation(location.key, { shouldFocus: false });
+      } else if (!isClosingMenu) {
+        closeDetails();
+        setListStop("closed");
+      }
+    });
     for (const eventName of ["pointerdown", "wheel", "keydown"]) {
       map.getDiv().addEventListener(eventName, () => (isMapInUse = true), {
         capture: true,
-        once: true,
         passive: true,
       });
     }
   }
 
-  // Render everything (filters rinks and shows their dots)
+  // Render everything (filters rinks and shows their dots). A park may already be open.
   render();
+
+  // The visitor may have been located before Google Maps loaded
+  if (userLocation) {
+    showUserLocation(map, userLocation);
+    if (detailsKey === null) {
+      flyToNeighborhood(userLocation);
+    }
+  }
 }
 
 /**
- * Shows a visitor who is in Montreal on the map, and moves it to them and the rinks around them. It
- * doesn't move if they started using it while the browser was asking for their permission.
+ * Gets what the map shows at first: the park whose details are open, or all of Montreal.
  */
-function showNeighborhood(location: google.maps.LatLngLiteral | LocationFailure): void {
-  if (!map || typeof location === "string") {
+function getFirstView(): google.maps.CameraOptions {
+  const [lat, lng] = detailsKey?.split(",").map(Number) ?? [];
+  return lat !== undefined && lng !== undefined
+    ? { center: getParkCenter({ lat, lng }, RINK_FOCUS_ZOOM), zoom: RINK_FOCUS_ZOOM }
+    : getCityView();
+}
+
+/**
+ * Gets the view of all of Montreal, centered on the rinks in the part of the map that nothing covers.
+ */
+function getCityView(): { readonly center: google.maps.LatLngLiteral; readonly zoom: number } {
+  const zoom = 11;
+  // Phones are too narrow for all the rinks, so they show the most that fit, without the West Island
+  const middle = MOBILE_QUERY.matches
+    ? { lat: 45.55, lng: -73.615 }
+    : { lat: 45.557, lng: -73.686 };
+  return { center: shiftByPixels(middle, { x: 0, y: -getTopInset() / 2 }, zoom), zoom };
+}
+
+/**
+ * Remembers where the visitor is, and shows it on the map and how far the rinks are in the list.
+ */
+function setUserLocation(location: google.maps.LatLngLiteral): void {
+  userLocation = location;
+  if (map) {
+    showUserLocation(map, location);
+  }
+  keepPlaceInList(render);
+}
+
+/**
+ * Shows where a visitor who is in Montreal is, and moves the map to them and the rinks around them.
+ * It doesn't move if they started using it while the browser was locating them.
+ * @param location - Null if they haven't allowed the site to locate them
+ */
+function showNeighborhood(location: UserLocation | LocationFailure | null): void {
+  // They may already have pressed the location button in the meantime
+  if (location === null || typeof location === "string" || userLocation) {
     return;
   }
+  const { position } = location;
   const isInMontreal = rinks.some(
     ({ lat, lng }) =>
       lat !== undefined &&
       lng !== undefined &&
-      distanceKm(location, { lat, lng }) <= MAX_RINK_DISTANCE_KM
+      distanceKm(position, { lat, lng }) <= MAX_RINK_DISTANCE_KM
   );
   if (!isInMontreal) {
     return;
   }
-  userLocation = location;
-  showUserLocation(map, location);
+  setUserLocation(position);
   if (!isMapInUse) {
-    flyToNeighborhood(location);
+    flyToNeighborhood(position);
+  }
+  void location.better.then((better) => better && moveUserLocation(better));
+}
+
+/**
+ * Updates where the visitor is. The map follows, unless they started using it or are still at about
+ * the same place.
+ */
+function moveUserLocation(position: google.maps.LatLngLiteral): void {
+  const hasMoved = !userLocation || distanceKm(userLocation, position) > 0.1;
+  setUserLocation(position);
+  if (hasMoved && !isMapInUse) {
+    flyToNeighborhood(position);
   }
 }
 
@@ -181,40 +269,85 @@ function flyToNeighborhood(position: google.maps.LatLngLiteral): void {
     minZoom: MIN_NEARBY_ZOOM,
     maxZoom: MAX_NEARBY_ZOOM,
     topInset: getTopInset(),
+    bottomInset: getListStop() === "half" ? map.getDiv().clientHeight - getHalfListTop() : 0,
   });
   cancelFlight?.();
   cancelFlight = flyTo(map, center, zoom);
 }
 
 /**
- * Handles clicks on the location button: flies back to the visitor, wherever they are, or explains
- * why it can't. A location that is already known is used right away and updated afterwards.
+ * Finds the visitor once they press the location button or "Near me", and flies to them, wherever
+ * they are, or explains why it can't. A location that is already known is used right away and
+ * updated afterwards.
+ * @param onFound - Called once it is known where they are, before the map flies there
+ * @returns Whether it is known where they are
  */
-async function handleLocateClick(button: HTMLElement): Promise<void> {
-  if (!map || button.classList.contains("locating")) {
-    return;
-  }
+async function locateUser(onFound?: () => void): Promise<boolean> {
   isMapInUse = true;
   const wasKnown = userLocation !== null;
   if (userLocation) {
+    onFound?.();
     flyToNeighborhood(userLocation);
+    isMapInUse = false;
   }
 
-  button.classList.add("locating");
-  const location = await requestUserLocation();
-  button.classList.remove("locating");
+  document.body.classList.add("locating");
+  pendingLocation ??= requestUserLocation().finally(() => {
+    pendingLocation = null;
+    document.body.classList.remove("locating");
+  });
+  const location = await pendingLocation;
 
   if (typeof location === "string") {
     if (!wasKnown) {
       const t = getT();
       showMapMessage(location === "denied" ? t.locationDenied : t.locationUnavailable);
     }
+    return wasKnown;
+  }
+  if (wasKnown) {
+    // The one that is known may be more precise than the rough one, so only replace it at the end
+    void location.better.then((better) => moveUserLocation(better ?? location.position));
+  } else {
+    setUserLocation(location.position);
+    onFound?.();
+    flyToNeighborhood(location.position);
+    isMapInUse = false;
+    void location.better.then((better) => better && moveUserLocation(better));
+  }
+  return true;
+}
+
+/** The "Near me" chips, for computers and for phones */
+function getNearMeCheckboxes(): readonly HTMLInputElement[] {
+  return Array.from(document.querySelectorAll<HTMLInputElement>(".near-me-chip input"));
+}
+
+/**
+ * Turns "Near me" on or off, which sorts the list by distance and shows it. It isn't part of the filters, so that
+ * a link that someone shares never asks for a location.
+ */
+async function setNearMe(isOn: boolean): Promise<void> {
+  const setChecked = (isChecked: boolean): void =>
+    getNearMeCheckboxes().forEach((checkbox) => (checkbox.checked = isChecked));
+  const scrollToTop = (): void =>
+    document.querySelectorAll(".rinks-list-container").forEach((list) => (list.scrollTop = 0));
+
+  setChecked(isOn);
+  closeDetails(); // On phones, the chip is above them, and they cover the rinks nearby
+  if (!isOn || userLocation) {
+    render();
+    scrollToTop();
+  }
+  if (!isOn) {
     return;
   }
-  userLocation = location;
-  showUserLocation(map, location);
-  if (!wasKnown) {
-    flyToNeighborhood(location);
+  const wasKnown = userLocation !== null;
+  const isKnown = await locateUser(showListHalf);
+  if (!isKnown) {
+    setChecked(false);
+  } else if (!wasKnown) {
+    scrollToTop();
   }
 }
 
@@ -234,210 +367,197 @@ function showMapMessage(text: string): void {
 }
 
 /**
- * Shows which location's popup is open by outlining its rinks in the lists.
+ * Formats the details of a location. The places near it match the filters, but not the search, which
+ * is often how the visitor found this one.
  */
-function setSelectedLocation(locationKey: string | null): void {
-  selectedLocationKey = locationKey;
-  document.querySelectorAll<HTMLElement>(".rink[data-location-key]").forEach((element) => {
-    element.classList.toggle(
-      "selected",
-      locationKey !== null && element.dataset.locationKey === locationKey
-    );
+function getDetailsHtml({ key, rinks: rinksThere }: RinkLocation): string {
+  const filterState = getFilterState();
+  const filteredRinks = filterState
+    ? filterRinks(rinks, { ...filterState, searchTerm: "" }, null).map(({ rink }) => rink)
+    : rinks;
+  return parkDetailsHtml(rinksThere, getT(), {
+    userLocation,
+    nearby: getNearbyPlaces(rinks, filteredRinks, key, NEARBY_PARK_COUNT),
   });
 }
 
-interface InfoWindowParts {
-  /** Shown in the popup's header row, next to its close button */
-  readonly header: HTMLElement;
-  readonly content: string;
+/**
+ * Gets the filters as a link's query.
+ */
+function getQuery(): string {
+  const filterState = getFilterState();
+  return filterState ? filtersToQuery(filterState, typeCounts.size) : window.location.search;
 }
 
 /**
- * Creates the popup for the rinks at one location: the park's name and address, one row per rink
- * with its status, when it was last updated, and links to directions and the city's page.
+ * Gets the address of what is shown: the park whose details are open, or the list.
  */
-function createInfoWindowContent(rinks: readonly Rink[]): InfoWindowParts {
+function getAddress(): string {
+  const park = detailsKey === null ? undefined : allLocations.get(detailsKey);
+  return (park ? getParkPath(park.rinks, getT()) : getT().homePath) + getQuery();
+}
+
+/**
+ * Makes the page's title and the links to the other language match what is shown.
+ */
+function updateTitle(): void {
   const t = getT();
-  const header = document.createElement("div");
-  header.className = "rink-popup-header";
-
-  const firstRink = rinks[0];
-  if (!firstRink) {
-    header.textContent = t.noRinkInfo;
-    return { header, content: "" };
-  }
-
-  const title = document.createElement("h2");
-  title.textContent = firstRink.name;
-  const address = document.createElement("p");
-  address.textContent = firstRink.address || t.unknown;
-  header.append(title, address);
-
-  // The most recent update across the location's rinks
-  const latest = rinks.reduce((a, b) => ((b.lastUpdated ?? "") > (a.lastUpdated ?? "") ? b : a));
-  const rows = rinks
-    .map((rink) => `<li><span>${escapeHtml(rink.type)}</span>${rinkStatusHtml(rink, t)}</li>`)
-    .join("");
-  const directionsUrl =
-    firstRink.lat !== undefined && firstRink.lng !== undefined
-      ? `https://www.google.com/maps/dir/?api=1&destination=${firstRink.lat},${firstRink.lng}`
-      : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(firstRink.address)}`;
-
-  const content = `
-    <div class="rink-popup">
-      <ul>${rows}</ul>
-      <p class="rink-popup-updated">${t.updated} ${updatedTimeHtml(latest, t, { capitalizeFirst: false })}</p>
-      <div class="rink-popup-actions">
-        <a class="primary" href="${directionsUrl}" target="_blank" rel="noopener noreferrer">${t.directions}</a>
-        <a class="secondary" href="${escapeHtml(firstRink.hyperlink)}" target="_blank" rel="noopener noreferrer">${t.cityPage}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg></a>
-      </div>
-    </div>
-  `;
-  return { header, content };
-}
-
-/**
- * Moves the map if needed so that a popup is on screen, below the mobile search bar and chips.
- * @param header - The popup's header, from createInfoWindowContent
- */
-function panToPopup(header: HTMLElement): void {
-  const { left, top } = header.getBoundingClientRect();
-  const right = document.querySelector(".rink-popup")?.getBoundingClientRect().right ?? left;
-  const margin = 28; // The popup's own padding, and some space around it
-  const x = Math.min(0, left - margin) + Math.max(0, right + margin - window.innerWidth);
-  const y = Math.min(0, top - margin - getTopInset());
-  if (x !== 0 || y !== 0) {
-    map?.panBy(x, y);
-  }
-}
-
-/**
- * Opens the info window for a location, closing any that are already open.
- * @param shouldFocus - Whether to move the keyboard's place to it
- */
-function openInfoWindow(location: RinkLocation, shouldFocus: boolean): void {
-  infoWindows.forEach((iw) => iw.close());
-
-  const { header, content } = createInfoWindowContent(location.rinks);
-  popupHtml = header.outerHTML + content;
-  const isMobile = MOBILE_QUERY.matches;
-  const dotRadius = getDotRadius(RINK_FOCUS_ZOOM, location.isOpen);
-  const infoWindow = new google.maps.InfoWindow({
-    headerContent: header,
-    content,
-    position: location.position,
-    pixelOffset: new google.maps.Size(0, -dotRadius), // Points to the top of the dot
-    maxWidth: 320,
-    disableAutoPan: isMobile, // Google would pan it to the top of the map, under our search bar
+  const name = getMainRink(allLocations.get(detailsKey ?? "")?.rinks ?? [])?.name;
+  document.title = name === undefined ? t.siteTitle : t.parkTitle.replace("{name}", () => name);
+  document.querySelectorAll<HTMLAnchorElement>(".language-link").forEach((link) => {
+    const lang = link.dataset.lang === "en" ? "en" : "fr";
+    const translations = getClientTranslations(lang);
+    const rinksThere = groupByLocation(rinksByLanguage[lang]).get(detailsKey ?? "");
+    const path = rinksThere ? getParkPath(rinksThere, translations) : translations.homePath;
+    link.setAttribute("href", path);
   });
-  infoWindow.addListener("closeclick", () => setSelectedLocation(null));
-  if (isMobile) {
-    const listener = infoWindow.addListener("domready", () => {
-      listener.remove(); // It also happens when updateInfoWindow changes the content
-      window.requestAnimationFrame(() => panToPopup(header));
-    });
-  }
-  infoWindow.open({ map, shouldFocus });
-
-  // Store reference to close later
-  infoWindows = [infoWindow];
-  shownLocationKey = location.key;
-  setSelectedLocation(location.key);
 }
 
 /**
- * Updates the open info window, if there is one, after its location's rinks may have changed. Closes
- * it if they are gone.
+ * Shows what the page's address says, when it opens and after the browser's back or forward button.
+ * The filters stay as they are, since they can be changed while a park is open.
  */
-function updateInfoWindow(): void {
-  const infoWindow = infoWindows.find((iw) => iw.isOpen);
-  if (!infoWindow) {
+function followAddress(): void {
+  if (!hasRinks) {
+    return; // Does this once there are some
+  }
+  const name = getNameInPath(window.location.pathname, getT());
+  const park = name === null ? null : findPark(rinks, name);
+  if (!park) {
+    const wasOpen = detailsKey !== null;
+    closeDetails({ isNavigation: false });
+    if (wasOpen && MOBILE_QUERY.matches && wasListOpen()) {
+      reopenList();
+    }
+  } else if (park.key !== detailsKey) {
+    focusLocation(park.key, { shouldFocus: false, isNavigation: false });
+  }
+  updateAddress(getAddress());
+}
+
+/**
+ * Closes the details, if they are open, which shows the list again on computers.
+ * @param isNavigation - Whether to change the address too
+ */
+function closeDetails({ isNavigation = true }: { readonly isNavigation?: boolean } = {}): void {
+  if (detailsKey === null || !detailsPanel) {
     return;
   }
-  const location = locations.find(({ key }) => key === shownLocationKey);
-  if (!location) {
-    infoWindow.close();
-    setSelectedLocation(null);
+  const locationKey = detailsKey;
+  const hadFocus = detailsPanel.hasFocus();
+  detailsKey = null;
+  detailsPanel.close();
+  showDots();
+  updateTitle();
+  if (isNavigation) {
+    goToList(getAddress());
+  }
+
+  if (hadFocus) {
+    const isListShown = !MOBILE_QUERY.matches || getListStop() !== "closed";
+    document
+      .querySelector<HTMLElement>(
+        isListShown ? `.rinks-list .rink[data-location-key="${locationKey}"] a` : "#list-toggle"
+      )
+      ?.focus({ preventScroll: true });
+  }
+}
+
+/**
+ * Updates the details, if they are open, after the rinks, filters or visitor's location changed. Closes
+ * them if the park has no rinks anymore.
+ */
+function updateDetails(): void {
+  if (detailsKey === null) {
     return;
   }
-  const { header, content } = createInfoWindowContent(location.rinks);
-  if (header.outerHTML + content !== popupHtml) {
-    popupHtml = header.outerHTML + content;
-    infoWindow.setHeaderContent(header);
-    infoWindow.setContent(content);
+  const location = allLocations.get(detailsKey);
+  if (location) {
+    detailsPanel?.update(getDetailsHtml(location));
+    updateTitle();
+  } else {
+    closeDetails();
   }
 }
 
 /**
- * Flies the map to a rink and opens its info window.
+ * Gets how far below the middle of the map a location should be, in pixels, so that its pin is in the
+ * middle of what the search bar, chips and half-open details leave visible. Negative if above.
  */
-function focusRink(rink: Rink): void {
-  const locationKey = getLocationKey(rink);
-  if (locationKey !== null && rink.lat !== undefined && rink.lng !== undefined) {
-    focusLocation(locationKey, { lat: rink.lat, lng: rink.lng }, { shouldFocus: true });
+function getPinShift(): number {
+  const mapElement = document.getElementById("map");
+  if (!MOBILE_QUERY.matches || !mapElement || !detailsPanel) {
+    return 0;
   }
+  const visibleMiddle = (getTopInset() + detailsPanel.getHalfTop()) / 2;
+  return visibleMiddle + PIN_HEIGHT / 2 - mapElement.clientHeight / 2;
 }
 
 /**
- * Flies the map to a location and opens its info window, whether it was clicked in the list or
- * on the map.
- * @param shouldFocus - Whether to move the keyboard's place to the info window. Dots can't be clicked
- *   with the keyboard, and the browser would draw an outline around the info window.
+ * Gets where the middle of the map should be to show a park whose details are open.
+ */
+function getParkCenter(
+  position: google.maps.LatLngLiteral,
+  zoom: number
+): google.maps.LatLngLiteral {
+  return shiftByPixels(position, { x: 0, y: -getPinShift() }, zoom);
+}
+
+/**
+ * Opens the details of a location and flies the map to it, whether it was clicked in the list, on the
+ * map or in another park's details. The details don't need the map.
+ * @param shouldFocus - Whether to move the keyboard's place to the details. Dots can't be clicked with
+ *   the keyboard.
+ * @param isNavigation - Whether to change the address too
  */
 function focusLocation(
   locationKey: string,
-  position: google.maps.LatLngLiteral,
-  { shouldFocus }: { readonly shouldFocus: boolean }
+  {
+    shouldFocus,
+    isNavigation = true,
+  }: { readonly shouldFocus: boolean; readonly isNavigation?: boolean }
 ): void {
-  if (!map) {
+  const location = allLocations.get(locationKey);
+  if (!location) {
     return;
   }
-
   isMapInUse = true;
-  const currentZoom = map.getZoom() ?? 0;
-  const openRinkInfoWindow = (): void => {
-    // Look the location up now, since filtering changes which rinks it has
-    const location = locations.find(({ key }) => key === locationKey);
-    if (location) {
-      openInfoWindow(location, shouldFocus);
-    }
-  };
-
-  // Don't move if we're already there (e.g. another rink at the same location). The map is
-  // slightly off-center to fit the info window, so flying would move it back and forth.
-  if (
-    shownLocationKey === locationKey &&
-    currentZoom >= RINK_FOCUS_ZOOM &&
-    map.getBounds()?.contains(position)
-  ) {
-    if (!infoWindows.some((iw) => iw.isOpen)) {
-      openRinkInfoWindow();
-    }
-    return;
+  const wasOpen = detailsKey === locationKey;
+  const isFromPark = detailsKey !== null;
+  detailsKey = locationKey;
+  if (!isFromPark) {
+    listStopBeforePark = getListStop();
+  }
+  if (isNavigation && !wasOpen) {
+    goToPark(getAddress(), { isFromPark, isListOpen: getListStop() !== "closed" });
+  }
+  setListStop("closed"); // It covers the map
+  if (wasOpen) {
+    detailsPanel?.showHalf();
+  } else {
+    detailsPanel?.open(getDetailsHtml(location), { shouldFocus });
+    showDots();
+    updateTitle();
   }
 
-  cancelFlight?.();
-  infoWindows.forEach((iw) => iw.close());
-  shownLocationKey = null;
-  setSelectedLocation(locationKey); // Show the clicked card as selected while flying
-
-  // On mobile, stop with the rink below the middle, so that its info window fits under the chips
+  const { position } = location;
+  const currentZoom = map?.getZoom() ?? 0;
+  if (!map || (wasOpen && currentZoom >= RINK_FOCUS_ZOOM && map.getBounds()?.contains(position))) {
+    return; // Already there
+  }
   const zoom = Math.max(currentZoom, RINK_FOCUS_ZOOM);
-  const center = shiftByPixels(position, { x: 0, y: -getTopInset() }, zoom);
-
-  // Only open the info window at the end, since opening it pans the map to fit it
-  cancelFlight = flyTo(map, center, zoom, { onArrive: openRinkInfoWindow });
+  cancelFlight?.();
+  cancelFlight = flyTo(map, getParkCenter(position, zoom), zoom);
 }
 
 /**
- * Handles clicks in the rinks list by focusing the clicked rink on the map.
+ * Handles clicks in the rinks list by opening the clicked rink's park.
  */
-function handleRinksListClick(event: Event): void {
+function handleRinksListClick(event: MouseEvent): void {
   const target = event.target as HTMLElement;
 
-  // Let links to the rink's page behave normally, and let a tap on the update time show the full
-  // date and time instead
-  if (target.closest("a, .updated-time")) {
+  // Let links open in new tabs, and let a tap on the update time show the full date and time instead
+  if (!isPlainClick(event) || target.closest(".updated-time")) {
     return;
   }
 
@@ -445,58 +565,47 @@ function handleRinksListClick(event: Event): void {
     clearFilters();
     // The button is gone, so keep the keyboard's place in the list
     (event.currentTarget as HTMLElement)
-      .querySelector<HTMLElement>(".rink-name button")
+      .querySelector<HTMLElement>(".rink-name a")
       ?.focus({ preventScroll: true });
     return;
   }
 
-  const rinkElement = target.closest<HTMLElement>(".rink.locatable");
-  const rink = rinkElement ? rinks[Number(rinkElement.dataset.rinkIndex)] : undefined;
-  if (!rink) {
-    return;
+  const locationKey = target.closest<HTMLElement>(".rink.locatable")?.dataset.locationKey;
+  if (locationKey) {
+    event.preventDefault();
+    focusLocation(locationKey, { shouldFocus: true });
   }
-
-  setMobileListOpen(false); // On mobile, the list covers the map
-  focusRink(rink);
 }
 
 /**
- * Shows the locations of filtered rinks on the map, each as one dot.
+ * Groups rinks by location, in the same order. Those without coordinates aren't at any.
  */
-function renderDots(
-  filteredRinks: readonly FilteredRink[],
-  { keepPopup }: { readonly keepPopup: boolean }
-): void {
-  if (!dotLayer) {
-    return;
-  }
-
-  if (!keepPopup) {
-    // The popup's rinks may be filtered out now
-    infoWindows.forEach((iw) => iw.close());
-    infoWindows = [];
-  }
-
-  const locationGroups = groupByLocation(filteredRinks.map(({ rink }) => rink));
-  locations = Array.from(locationGroups).flatMap(([locationKey, rinksAtLocation]) => {
-    const firstRink = rinksAtLocation[0];
+function toLocations(someRinks: readonly Rink[]): readonly RinkLocation[] {
+  return Array.from(groupByLocation(someRinks)).flatMap(([key, rinksThere]) => {
+    const firstRink = rinksThere[0];
     if (!firstRink || firstRink.lat === undefined || firstRink.lng === undefined) {
       return [];
     }
     return [
       {
-        key: locationKey,
-        rinks: rinksAtLocation,
+        key,
+        rinks: rinksThere,
         position: { lat: firstRink.lat, lng: firstRink.lng },
-        isOpen: rinksAtLocation.some((r) => r.isOpen),
+        isOpen: rinksThere.some((rink) => rink.isOpen),
+        name: getMainRink(rinksThere)?.name ?? firstRink.name,
         // Rinks are named after their park, so those at one place often have the same name
-        title: [...new Set(rinksAtLocation.map((r) => r.name))].join(", "),
+        title: [...new Set(rinksThere.map((rink) => rink.name))].join(", "),
       },
     ];
   });
-  // These are in the list's order, so its first rinks are the first to get a word next to their dot
-  dotLayer.setPlaces(locations);
-  updateInfoWindow();
+}
+
+/**
+ * Shows the locations on the map, each as one dot, or a pin if its details are open. They are in the
+ * list's order, so its first rinks are the first to get a word next to their dot.
+ */
+function showDots(): void {
+  dotLayer?.show(locations, detailsKey === null ? null : (allLocations.get(detailsKey) ?? null));
 }
 
 /**
@@ -515,15 +624,7 @@ function generateNoMatchesHtml(searchTerm: string): string {
     lastUpdatedFilter: "all",
   };
   const hiddenCount = filterRinks(rinks, withoutFilters, fuse).length;
-  if (hiddenCount === 0) {
-    return "";
-  }
-  const t = getT();
-  const buttonText = (hiddenCount === 1 ? t.showHiddenOne : t.showHiddenOther).replace(
-    "{n}",
-    String(hiddenCount)
-  );
-  return `<div class="no-matches"><p>${t.noMatchesWithFilters}</p><button type="button" class="show-hidden-rinks">${buttonText}</button></div>`;
+  return hiddenRinksHtml(hiddenCount, getT(), { isEmpty: true });
 }
 
 /**
@@ -606,16 +707,12 @@ function populateTypeCheckboxes(
  */
 function updateTypeFilterSummaries(): void {
   document.querySelectorAll<HTMLDetailsElement>(".type-filter-details").forEach((details) => {
-    const summary = details.querySelector<HTMLElement>(".type-filter-summary");
+    const summary = details.querySelector(".type-filter-summary");
     if (!summary) {
       return;
     }
     const checkedCount = details.querySelectorAll('input[type="checkbox"]:checked').length;
-    const label = summary.dataset.label ?? "";
-    const template =
-      (checkedCount === 1 ? summary.dataset.selectedOne : summary.dataset.selectedOther) ?? "{n}";
-    summary.textContent =
-      checkedCount === 0 ? label : `${label} (${template.replace("{n}", String(checkedCount))})`;
+    summary.textContent = typeChipText(checkedCount, getT());
     details.classList.toggle("has-selection", checkedCount > 0);
   });
 }
@@ -631,7 +728,7 @@ function updateMaintenanceMenus(): void {
     if (!select || !summary) {
       return;
     }
-    summary.textContent = select.selectedOptions[0]?.textContent ?? "";
+    summary.textContent = maintenanceChipText(select.value as LastUpdatedFilter, getT());
     menu.querySelectorAll<HTMLInputElement>('input[type="radio"]').forEach((radio) => {
       radio.checked = radio.value === select.value;
     });
@@ -641,7 +738,7 @@ function updateMaintenanceMenus(): void {
 
 /**
  * Updates the line above each list: "3 open, 219 closed" with the map's dots, which explains them,
- * or "3 of 222 rinks" when filtered.
+ * or "3 of 222 rinks" when filtered. These are rinks, not parks: the cards say how many each has.
  */
 function updateResultsSummaries(filteredRinks: readonly FilteredRink[]): void {
   const t = getT();
@@ -651,11 +748,9 @@ function updateResultsSummaries(filteredRinks: readonly FilteredRink[]): void {
   if (shown === total) {
     const openCount = rinks.filter((rink) => rink.isOpen).length;
     const closedCount = total - openCount;
-    const plurals = new Intl.PluralRules(t.locale); // Zero is singular in French
-    const openText = plurals.select(openCount) === "one" ? t.openCountOne : t.openCountOther;
-    const closedText =
-      plurals.select(closedCount) === "one" ? t.closedCountOne : t.closedCountOther;
-    html = `<span class="status-counts"><span class="rink-status open"><span class="status-dot" aria-hidden="true"></span>${openText.replace("{n}", String(openCount))}</span> <span class="rink-status"><span class="status-dot closed" aria-hidden="true"></span>${closedText.replace("{n}", String(closedCount))}</span></span>`;
+    const openText = isSingular(openCount, t) ? t.openCountOne : t.openCountOther;
+    const closedText = isSingular(closedCount, t) ? t.closedCountOne : t.closedCountOther;
+    html = `<span class="status-counts">${statusHtml(true, openText.replace("{n}", String(openCount)))} ${statusHtml(false, closedText.replace("{n}", String(closedCount)))}</span>`;
   } else {
     html = t.shownOfTotal
       .replace("{shown}", `<strong>${shown}</strong>`)
@@ -680,10 +775,10 @@ function renderList(): void {
 }
 
 /**
- * Renders the entire page: filters rinks and updates both the list and the map's dots.
- * @param keepPopup - Whether to update the open popup, rather than close it
+ * Renders the entire page: filters rinks and updates the list, the map's dots, and the details if
+ * they are open. Those stay open even if the filters hide their park.
  */
-function render({ keepPopup = false }: { readonly keepPopup?: boolean } = {}): void {
+function render(): void {
   const filterState = getFilterState();
   if (!filterState) {
     return;
@@ -693,24 +788,24 @@ function render({ keepPopup = false }: { readonly keepPopup?: boolean } = {}): v
   updateTypeFilterSummaries();
   updateMaintenanceMenus();
 
-  // Update URL with current filter state
-  const query = filtersToQuery(filterState, typeCounts.size);
-  window.history.replaceState({}, "", window.location.pathname + query);
+  updateAddress(getAddress()); // It has the filters
 
-  const filteredRinks = filterRinks(rinks, filterState, fuse);
+  const isNearMe = getNearMeCheckboxes().some((checkbox) => checkbox.checked);
+  const filteredRinks = filterRinks(rinks, filterState, fuse, isNearMe ? userLocation : null);
   listHtml =
     filteredRinks.length > 0
       ? rinksListHtml(filteredRinks, getT(), {
+          allRinks: rinks,
           searchTerm: filterState.searchTerm,
-          selectedLocationKey,
+          userLocation,
         })
       : generateNoMatchesHtml(filterState.searchTerm);
   renderList();
   updateResultsSummaries(filteredRinks);
 
-  if (map) {
-    renderDots(filteredRinks, { keepPopup });
-  }
+  locations = toLocations(filteredRinks.map(({ rink }) => rink));
+  showDots();
+  updateDetails();
 }
 
 /**
@@ -814,20 +909,33 @@ function clearFilters(): void {
   applyFilter();
 }
 
-function isMobileListOpen(): boolean {
-  return document.body.classList.contains("list-open");
+/** Gets where a phone's list is. It is always closed on computers, which have another one. */
+function getListStop(): ListStop {
+  const { classList } = document.body;
+  return classList.contains("list-open")
+    ? "full"
+    : classList.contains("list-half")
+      ? "half"
+      : "closed";
+}
+
+/** Gets how far from the top of the screen a phone's list is when it is halfway */
+function getHalfListTop(): number {
+  const sheet = document.getElementById("mobile-list-sheet");
+  return sheet ? sheet.offsetTop + sheet.offsetHeight * HALF_OFFSET : 0;
 }
 
 /**
- * Opens the mobile list sheet, or lowers it so that only its header shows. The search bar and chips
- * stay usable above it.
+ * Opens a phone's list all the way or halfway, which leaves the map usable, or lowers it so that only
+ * its header shows. The search bar and chips stay usable above it.
  */
-function setMobileListOpen(isOpen: boolean): void {
+function setListStop(stop: ListStop): void {
   // Without rinks, the sheet is only a warning (see freshness.ts)
   const isEmpty = document.body.classList.contains("no-rinks");
-  if (isOpen === isMobileListOpen() || (isOpen && isEmpty)) {
+  if (stop === getListStop() || (stop !== "closed" && isEmpty)) {
     return;
   }
+  const isOpen = stop !== "closed";
   const toggle = document.getElementById("list-toggle");
   const mapContainer = document.getElementById("map-container");
   const list = document.getElementById("mobile-list-scroller");
@@ -835,19 +943,41 @@ function setMobileListOpen(isOpen: boolean): void {
     return;
   }
 
-  if (!isOpen) {
-    const focused = document.activeElement;
-    if (focused instanceof HTMLInputElement) {
+  const focused = document.activeElement;
+  if (focused instanceof HTMLInputElement && (!isOpen || focused.type === "text")) {
+    if (stop !== "full") {
       focused.blur(); // Hides the phone's keyboard
-    } else if (list.contains(focused)) {
-      toggle.focus({ preventScroll: true });
     }
+  } else if (!isOpen && list.contains(focused)) {
+    toggle.focus({ preventScroll: true });
   }
-  document.body.classList.toggle("list-open", isOpen);
-  toggle.setAttribute("aria-expanded", String(isOpen));
+  if (stop === "half") {
+    list.scrollTop = 0; // It only scrolls while it is fully open
+  }
+  document.body.classList.toggle("list-open", stop === "full");
+  document.body.classList.toggle("list-half", stop === "half");
+  toggle.setAttribute("aria-expanded", String(stop === "full"));
   // Keeps the keyboard and screen readers out of what is covered or off screen
-  mapContainer.inert = isOpen;
+  mapContainer.inert = stop === "full";
   list.inert = !isOpen;
+  if (isOpen) {
+    closeDetails();
+  }
+}
+
+/**
+ * Raises a phone's list halfway, to show what a filter or "Near me" did, unless it is already open or
+ * a park is.
+ */
+function showListHalf(): void {
+  if (MOBILE_QUERY.matches && detailsKey === null && getListStop() === "closed") {
+    setListStop("half");
+  }
+}
+
+/** Opens a phone's list again after a park, to where it was. All the way if it wasn't open. */
+function reopenList(): void {
+  setListStop(listStopBeforePark === "half" ? "half" : "full");
 }
 
 /**
@@ -901,7 +1031,8 @@ function syncFiltersToMobile(): void {
 }
 
 /**
- * Syncs mobile filter values to desktop filters and applies them.
+ * Syncs mobile filter values to desktop filters and applies them. Also shows the list, unless this
+ * turned the last filter off.
  */
 function syncFiltersFromMobile(): void {
   const desktopCheckbox = document.getElementById("show-open-only") as HTMLInputElement;
@@ -953,6 +1084,17 @@ function syncFiltersFromMobile(): void {
     desktopLastUpdatedSelect.value = mobileLastUpdatedSelect.value;
   }
   applyFilter();
+
+  const filterState = getFilterState();
+  if (
+    filterState &&
+    (filterState.showOpenOnly ||
+      filterState.showMultipleRinks ||
+      filterState.selectedTypes.length > 0 ||
+      filterState.lastUpdatedFilter !== "all")
+  ) {
+    showListHalf();
+  }
 }
 
 /**
@@ -969,18 +1111,36 @@ function countTypes(allRinks: readonly Rink[]): ReadonlyMap<string, number> {
 }
 
 /**
- * Shows new rinks: the first ones, or changed ones while the page is open. Then the filters, the
- * open popup and the place in the list stay as they are.
+ * Runs something that renders the list again, and keeps the scroll position and the keyboard's place
+ * in it.
  */
-function setRinks(newRinks: readonly Rink[]): void {
-  const isFirst = !hasRinks;
+function keepPlaceInList(update: () => void): void {
   const focusedCard = document.activeElement?.closest<HTMLElement>(".rinks-list .rink");
-  const focusedRink = focusedCard ? rinks[Number(focusedCard.dataset.rinkIndex)] : undefined;
+  const parkKey = focusedCard?.dataset.parkKey;
   const scrollers = Array.from(document.querySelectorAll(".rinks-list-container"));
   const scrollPositions = scrollers.map((scroller) => scroller.scrollTop);
 
-  rinks = newRinks;
+  update();
+
+  scrollers.forEach((scroller, index) => (scroller.scrollTop = scrollPositions[index] ?? 0));
+  if (parkKey !== undefined) {
+    Array.from(document.querySelectorAll<HTMLElement>(".rinks-list .rink"))
+      .find((card) => card.dataset.parkKey === parkKey)
+      ?.querySelector<HTMLElement>(".rink-name a")
+      ?.focus({ preventScroll: true });
+  }
+}
+
+/**
+ * Shows new rinks: the first ones, or changed ones while the page is open. Then the filters and the
+ * open details stay as they are.
+ */
+function setRinks(newRinks: RinksByLanguage): void {
+  const isFirst = !hasRinks;
+  rinksByLanguage = newRinks;
+  rinks = newRinks[getCurrentLanguage()];
   hasRinks = true;
+  allLocations = new Map(toLocations(rinks).map((location) => [location.key, location]));
   fuse = createSearchIndex(rinks);
 
   const oldTypeCounts = typeCounts;
@@ -1000,21 +1160,13 @@ function setRinks(newRinks: readonly Rink[]): void {
   }
   const openCount = document.getElementById("mobile-open-count");
   if (openCount) {
-    openCount.textContent = ` (${rinks.filter((rink) => rink.isOpen).length})`;
+    openCount.textContent = openCountText(rinks);
   }
 
-  render({ keepPopup: true });
-
-  scrollers.forEach((scroller, index) => (scroller.scrollTop = scrollPositions[index] ?? 0));
-  if (focusedRink) {
-    const newIndex = rinks.findIndex(
-      ({ name, type, address }) =>
-        name === focusedRink.name && type === focusedRink.type && address === focusedRink.address
-    );
-    document
-      .querySelector<HTMLElement>(`.rink[data-rink-index="${newIndex}"] .rink-name :is(a, button)`)
-      ?.focus({ preventScroll: true });
+  if (isFirst) {
+    followAddress();
   }
+  render();
 }
 
 /**
@@ -1049,6 +1201,14 @@ function setUpFilters(): void {
     lastUpdatedSelect.addEventListener("change", applyFilter);
   }
 
+  for (const nearMeCheckbox of getNearMeCheckboxes()) {
+    nearMeCheckbox.checked = false; // Some browsers remember it when the page is reloaded
+    nearMeCheckbox.addEventListener("change", () => void setNearMe(nearMeCheckbox.checked));
+  }
+  document.querySelectorAll<HTMLElement>(".near-me-chip").forEach((chip) => {
+    chip.hidden = !canRequestUserLocation();
+  });
+
   // Set up clear buttons
   document.getElementById("search-clear")?.addEventListener("click", clearSearch);
   document.getElementById("mobile-search-clear")?.addEventListener("click", clearSearch);
@@ -1067,11 +1227,11 @@ function setUpFilters(): void {
     mobileSearchInput.value = urlParams.searchTerm;
     mobileSearchInput.addEventListener("input", () => {
       updateClearButton(); // Update clear button immediately when typing
-      setMobileListOpen(true);
+      setListStop("full");
       handleSearch();
     });
     // The results are in the list, so searching opens it
-    mobileSearchInput.addEventListener("click", () => setMobileListOpen(true));
+    mobileSearchInput.addEventListener("click", () => setListStop("full"));
     mobileSearchInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         mobileSearchInput.blur(); // Hides the phone's keyboard, which covers the results
@@ -1083,37 +1243,7 @@ function setUpFilters(): void {
   updateMaintenanceMenus();
   updateClearButton();
 
-  // Handle browser back/forward navigation
-  window.addEventListener("popstate", () => {
-    const urlParams = filtersFromQuery(window.location.search);
-    if (checkbox) {
-      checkbox.checked = urlParams.showOpenOnly;
-    }
-    if (multipleRinksCheckbox) {
-      multipleRinksCheckbox.checked = urlParams.showMultipleRinks;
-    }
-    if (lastUpdatedSelect) {
-      lastUpdatedSelect.value = urlParams.lastUpdatedFilter;
-    }
-    // Update type checkboxes
-    const typeCheckboxesContainer = document.getElementById("type-filter");
-    if (typeCheckboxesContainer) {
-      const checkboxes = Array.from(
-        typeCheckboxesContainer.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
-      );
-      checkboxes.forEach((cb) => {
-        cb.checked = urlParams.selectedTypes.includes(cb.value);
-      });
-    }
-    if (searchInput) {
-      searchInput.value = urlParams.searchTerm;
-    }
-    if (mobileSearchInput) {
-      mobileSearchInput.value = urlParams.searchTerm;
-    }
-    updateClearButton();
-    applyFilter();
-  });
+  window.addEventListener("popstate", followAddress);
 }
 
 /**
@@ -1129,10 +1259,11 @@ function getPeekHeight(): number {
 }
 
 /**
- * Tells the styles about getPeekHeight, since the map ends above it.
+ * Tells the styles about getPeekHeight, since the map ends above it. It also ends above a park's
+ * details that are pulled down.
  */
 function updatePeekHeight(): void {
-  const height = getPeekHeight();
+  const height = Math.max(getPeekHeight(), detailsPanel?.getLowHeight() ?? 0);
   const { style } = document.documentElement;
   if (height > 0) {
     style.setProperty("--peek-height", `${height}px`);
@@ -1142,13 +1273,30 @@ function updatePeekHeight(): void {
 }
 
 /**
- * Sets up the rinks list, and on phones the sheet that it is in.
+ * Sets up the rinks list, on phones the sheet that it is in, and the details that open from it.
  */
 function setUpList(): void {
-  // Zoom to a rink when it is clicked in the desktop or mobile list
-  document.querySelectorAll(".rinks-list").forEach((list) => {
+  // Open a rink's park when it is clicked in the desktop or mobile list
+  document.querySelectorAll<HTMLElement>(".rinks-list").forEach((list) => {
     list.addEventListener("click", handleRinksListClick);
   });
+
+  detailsPanel = createDetailsPanel({
+    onLowHeightChange: updatePeekHeight,
+    onAllRinks: () => {
+      if (MOBILE_QUERY.matches) {
+        reopenList();
+      } else {
+        closeDetails();
+      }
+    },
+    onPark: (locationKey) => focusLocation(locationKey, { shouldFocus: true }),
+    onShowHidden: clearFilters,
+  });
+  // On a park's page, the server already opened its details
+  detailsKey =
+    document.querySelector<HTMLElement>(".details-open .park")?.dataset.locationKey ?? null;
+  isMapInUse = detailsKey !== null;
 
   // Set up the mobile list sheet
   const mobileList = document.getElementById("mobile-list");
@@ -1158,36 +1306,54 @@ function setUpList(): void {
     for (const id of ["mobile-list-header", "mobile-data-warnings"]) {
       document
         .getElementById(id)
-        ?.addEventListener("click", () => setMobileListOpen(!isMobileListOpen()));
+        ?.addEventListener("click", () =>
+          setListStop(getListStop() === "full" ? "closed" : "full")
+        );
     }
     makeSheetDraggable({
       sheet: mobileListSheet,
-      isOpen: isMobileListOpen,
-      setOpen: setMobileListOpen,
-      getPeekHeight,
+      getStops: () => [
+        0,
+        mobileListSheet.offsetHeight * HALF_OFFSET,
+        mobileListSheet.offsetHeight - getPeekHeight(),
+      ],
+      getStop: () => LIST_STOPS.indexOf(getListStop()),
+      setStop: (index) => setListStop(LIST_STOPS[index] ?? "closed"),
+    });
+    // What the keyboard goes to may be below the screen, so raise the list. This doesn't look at where
+    // it is now, since the list may still be rising.
+    document.getElementById("mobile-list-scroller")?.addEventListener("focusin", (event) => {
+      if (getListStop() === "half" && event.target instanceof Element) {
+        const fromTop =
+          event.target.getBoundingClientRect().bottom - mobileListSheet.getBoundingClientRect().top;
+        if (fromTop > mobileListSheet.offsetHeight * (1 - HALF_OFFSET)) {
+          setListStop("full");
+        }
+      }
     });
   }
   mobileList?.addEventListener("click", (e) => {
     // Tapping the map above the open sheet closes it
     if (e.target === mobileList) {
-      setMobileListOpen(false);
+      setListStop("closed");
     }
   });
   document.addEventListener(
     "keydown",
     (e) => {
-      // Escape first closes what is open over the sheet. This runs before that (capture).
+      // Escape first closes what is open over the sheets. This runs before that (capture).
       if (e.key === "Escape" && !document.querySelector(".about-overlay.open, .chip-menu[open]")) {
-        setMobileListOpen(false);
+        closeDetails();
+        setListStop("closed");
       }
     },
     { capture: true }
   );
   window.addEventListener("resize", updatePeekHeight); // The warning can wrap differently
   MOBILE_QUERY.addEventListener("change", () => {
-    setMobileListOpen(false);
+    setListStop("closed");
+    detailsPanel?.showHalf();
     renderList();
-    setSelectedLocation(selectedLocationKey); // May have changed since the list's HTML was made
     map?.setOptions(getMapControls());
   });
 }
@@ -1197,15 +1363,18 @@ function setUpList(): void {
  * works without the other.
  */
 function init(): void {
-  // Ask now, so that the answer may be ready by the time the map is
-  const initialLocation = requestUserLocation();
+  // Visitors who haven't allowed this yet are only asked when they press the location button. Start
+  // now, so that the location may be ready by the time the map is.
+  const initialLocation = isUserLocationAllowed().then((isAllowed) =>
+    isAllowed ? requestUserLocation() : null
+  );
 
   setUpFilters();
   setUpList();
   const firstRinks = new Promise<void>((resolve) => {
     followRinks({
-      onRinks: (rinksByLanguage) => {
-        setRinks(rinksByLanguage[getCurrentLanguage()]);
+      onRinks: (newRinks) => {
+        keepPlaceInList(() => setRinks(newRinks));
         resolve();
       },
       onFreshness: (freshness) => {
@@ -1215,17 +1384,15 @@ function init(): void {
     });
   });
 
+  void Promise.all([initialLocation, firstRinks]).then(([location]) => showNeighborhood(location));
+
   // Initialize map when Google Maps is ready
   const startMap = (): void => {
     initMap();
-    void Promise.all([initialLocation, firstRinks]).then(([location]) =>
-      showNeighborhood(location)
-    );
-
     const locateButton = document.getElementById("locate-button");
     if (locateButton && canRequestUserLocation()) {
       locateButton.hidden = false;
-      locateButton.addEventListener("click", () => void handleLocateClick(locateButton));
+      locateButton.addEventListener("click", () => void locateUser());
     }
   };
   if (typeof google !== "undefined" && google.maps) {

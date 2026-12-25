@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { env } from "../../src/env.js";
 import { homePage } from "../../src/pages/home.js";
+import { getParkPage } from "../../src/pages/parkPage.js";
 import { getTranslations, isValidLanguage } from "../../src/pages/translations.js";
 import { getClientTranslations } from "../../src/public/translations.js";
 import { JSDOM } from "../page/loadJsdom.js";
@@ -17,6 +18,14 @@ function getIds(html: string): readonly string[] {
   return [...document.querySelectorAll("[id]")].map((element) => element.id);
 }
 
+test("the text doesn't change once Google Maps adds its own fonts", () => {
+  const fonts = homePage("fr").match(/font-family:[^;]+/g) ?? [];
+  assert.ok(fonts.length > 0);
+  for (const font of fonts) {
+    assert.doesNotMatch(font, /Roboto|Google Sans/);
+  }
+});
+
 for (const lang of LANGUAGES) {
   test(`the ${lang} page is complete`, () => {
     const html = homePage(lang);
@@ -26,7 +35,7 @@ for (const lang of LANGUAGES) {
       document.querySelector(selector)?.getAttribute(name);
     const t = getTranslations(lang);
     assert.equal(document.documentElement.lang, lang);
-    assert.equal(getText("title"), t.siteTitle);
+    assert.equal(getText("title"), getClientTranslations(lang).siteTitle);
     assert.equal(getText("h1"), t.welcomeTitle);
     assert.equal(getAttribute('link[rel="canonical"]', "href"), `https://example.com/${lang}`);
     for (const other of LANGUAGES) {
@@ -58,6 +67,29 @@ for (const lang of LANGUAGES) {
   });
 }
 
+test("the city's data can't add HTML to a park's page", () => {
+  const attack = `</script><img src=x onerror="alert('hi')"> & {types}`;
+  const rink = {
+    ...{ type: attack, iceStatus: attack, lastUpdatedRaw: attack, lastUpdated: null },
+    ...{ isOpen: true, name: attack, address: attack, lat: 45.5, lng: -73.6 },
+    hyperlink: `https://montreal.ca/lieux/"><img>`,
+  };
+  const park = getParkPage({ fr: [rink], en: [rink] }, "fr", '"><img>', "");
+  assert.ok(park);
+  for (const html of [homePage("fr", { park }), homePage("fr", { rinks: [rink] })]) {
+    const { document } = new JSDOM(html).window;
+    assert.equal(document.querySelector("img"), null);
+    const data = document.querySelector('script[type="application/ld+json"]')?.textContent ?? "";
+    assert.doesNotThrow(() => void JSON.parse(data));
+  }
+  const { document } = new JSDOM(homePage("fr", { park })).window;
+  const getContent = (name: string) =>
+    document.querySelector(`meta[name="${name}"]`)?.getAttribute("content") ?? "";
+  assert.ok(document.title.startsWith(`${attack} : `));
+  assert.ok(getContent("description").startsWith(`${attack}, ${attack}. `));
+  assert.equal(document.querySelector(".park-name")?.textContent, attack);
+});
+
 test("both pages have the same elements, each once", () => {
   const ids = getIds(homePage("fr"));
   assert.equal(new Set(ids).size, ids.length, "No id is used twice");
@@ -79,9 +111,12 @@ test("every element that the scripts look up by id is on the page", () => {
 });
 
 test("every text exists in both languages, with the same blanks to fill in", () => {
+  const { maintenanceOptions: frOptions, ...frClient } = getClientTranslations("fr");
+  const { maintenanceOptions: enOptions, ...enClient } = getClientTranslations("en");
   const pairs = [
     [getTranslations("fr"), getTranslations("en")],
-    [getClientTranslations("fr"), getClientTranslations("en")],
+    [frClient, enClient],
+    [frOptions, enOptions],
   ] as const;
   const getBlanks = (text: string) => text.match(/\{\w+\}/g) ?? [];
   for (const [fr, en] of pairs) {
@@ -91,7 +126,9 @@ test("every text exists in both languages, with the same blanks to fill in", () 
     for (const [name, text] of frTexts) {
       const enText = enTexts.get(name) ?? "";
       assert.ok(text.trim() && enText.trim(), `${name} isn't empty`);
-      assert.deepEqual(getBlanks(text), getBlanks(enText), name);
+      // In French, the words before a park's name depend on it: "du parc", "de la place"
+      const expected = name === "nearbyRinks" ? [] : getBlanks(enText);
+      assert.deepEqual(getBlanks(text), expected, name);
     }
   }
 });

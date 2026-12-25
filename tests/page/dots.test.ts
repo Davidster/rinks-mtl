@@ -95,25 +95,30 @@ for (const drawing of ["canvas", "raster", "no-canvas"] as const) {
       assert.equal(site.markers.length, isCanvas ? 0 : PLACES.length);
 
       assert.ok(await site.pressNear(CLOSED), "Google doesn't open its own popup too");
-      assert.deepEqual(site.popups, [CLOSED.name]);
-      assert.match(site.get(".rink-popup").textContent ?? "", /Fermée/);
-      assert.equal(site.get(".gm-style-iw").dataset.shouldFocus, "false", "No focus outline");
+      assert.equal(site.park, CLOSED.name);
+      assert.match(site.parkText, /Fermée/);
 
       await site.pressNear(OPEN, 35); // Its word
-      assert.deepEqual(site.popups, [OPEN.name], "Only one popup at a time");
-      assert.match(site.get(".rink-popup").textContent ?? "", /Ouverte/);
+      assert.equal(site.park, OPEN.name);
+      assert.match(site.parkText, /Ouverte/);
 
       await site.pressNear(CLOSED, 0, radius + reach - 1);
-      assert.deepEqual(site.popups, [CLOSED.name], "Just beside a dot counts");
-      await site.closePopup();
-      assert.deepEqual(site.popups, []);
+      assert.equal(site.park, CLOSED.name, "Just beside a dot counts");
+      await site.pressKey("Escape");
+      assert.equal(site.park, null);
       assert.ok(!(await site.pressNear(CLOSED, 0, radius + reach + 1)));
-      assert.deepEqual(site.popups, [], "A bit farther doesn't");
+      assert.equal(site.park, null, "A bit farther doesn't");
 
       await site.pressNear(CLOSED);
-      assert.deepEqual(site.popups, [CLOSED.name]);
+      assert.ok(!(await site.pressNear(CLOSED, 0, 100)));
+      assert.equal(site.park, null, "Pressing the map elsewhere closes the details");
+
+      await site.pressNear(CLOSED);
+      assert.equal(site.park, CLOSED.name);
       await site.press(site.id("show-open-only"));
-      assert.deepEqual(site.popups, [], "Filtering closes the popup");
+      assert.equal(site.park, CLOSED.name, "Filtering doesn't close the details");
+      await site.pressKey("Escape");
+      assert.equal(site.park, null);
       if (isCanvas) {
         site.map.moveCamera(CITY);
         await site.settle();
@@ -122,11 +127,44 @@ for (const drawing of ["canvas", "raster", "no-canvas"] as const) {
         assert.equal(site.markers.length, OPEN_PLACES.length);
       }
       await site.pressNear(CLOSED);
-      assert.deepEqual(site.popups, [], "Dots that are filtered out can't be clicked");
+      assert.equal(site.park, null, "Dots that are filtered out can't be clicked");
       await site.pressNear(OPEN);
-      assert.deepEqual(site.popups, [OPEN.name]);
+      assert.equal(site.park, OPEN.name);
     });
   }
+
+  test(`${drawing}: the park whose details are open has a pin instead of its dot`, async (t) => {
+    const site = await Site.open(t, { drawing });
+    const getIcons = (): readonly string[] =>
+      isCanvas
+        ? site.getCanvasDots().map(({ svg }) => svg)
+        : site.markers.map((marker) => decodeURIComponent(JSON.stringify(marker.getIcon())));
+    const countPins = (): number => getIcons().filter((icon) => icon.includes("<path")).length;
+    assert.equal(countPins(), 0);
+
+    for (const [place, color] of [
+      [CLOSED, "#747c84"],
+      [OPEN, "#12813c"],
+    ] as const) {
+      await site.pressNear(place);
+      await site.settle();
+      assert.equal(countPins(), 1);
+      if (isCanvas) {
+        site.map.moveCamera(CITY);
+        await site.settle();
+        assertDotsMatch(site, PLACES, CITY); // The pin's tip is on the exact spot
+        assert.match(site.getCanvasDots().at(-1)?.svg ?? "", /<path/, "On top of the others");
+      }
+      assert.equal(getIcons().length, PLACES.length);
+      assert.ok(getIcons().some((icon) => icon.includes("<path") && icon.includes(color)));
+      await site.pressNear(place, 0, -40);
+      assert.equal(site.park, place.name, "The pin can be pressed too");
+    }
+
+    await site.pressKey("Escape");
+    await site.settle();
+    assert.equal(countPins(), 0);
+  });
 
   test(`${drawing}: words appear when zooming in, and go away`, async (t) => {
     const site = await Site.open(t, { drawing });

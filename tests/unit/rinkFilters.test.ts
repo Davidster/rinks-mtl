@@ -6,6 +6,7 @@ import {
   filterRinks,
   filtersFromQuery,
   filtersToQuery,
+  getNearbyPlaces,
   getLocationKey,
   groupByLocation,
   simplifyForSearch,
@@ -163,6 +164,22 @@ test("search shows equally good matches with the open rinks first", () => {
   assert.deepEqual(filter({ searchTerm: "jarry" }, [closed, open]), [open, closed]);
 });
 
+test("near the visitor, the closest rinks come first, whatever is searched or filtered", () => {
+  const visitor = { lat: 45.5, lng: -73.6 };
+  const far = makeRink({ name: "Parc Jarry", lat: 45.6, lng: -73.6, isOpen: true });
+  const near = makeRink({ name: "Parc Jarry Nord", lat: 45.51, lng: -73.6 });
+  const nearAndOpen = makeRink({ ...near, isOpen: true });
+  const nowhere = makeRink({ name: "Parc Jarry", isOpen: true });
+  const rinks = [nowhere, far, near, nearAndOpen];
+  const sort = (filters: Partial<FilterState>) =>
+    filterRinks(rinks, { ...NO_FILTERS, ...filters }, createSearchIndex(rinks), visitor).map(
+      ({ rink }) => rink
+    );
+  assert.deepEqual(sort({}), [nearAndOpen, near, far, nowhere]);
+  assert.deepEqual(sort({ searchTerm: "jarry" }), [nearAndOpen, near, far, nowhere]);
+  assert.deepEqual(sort({ showOpenOnly: true }), [nearAndOpen, far, nowhere]);
+});
+
 test("search survives special characters", () => {
   for (const searchTerm of [
     "(",
@@ -208,6 +225,33 @@ test("rinks at the same place are grouped, in order", () => {
   assert.equal(getLocationKey(makeRink({})), null);
   assert.equal(getLocationKey(makeRink({ lat: 0, lng: 0 })), "0.000000,0.000000");
   assert.equal(groupByLocation([makeRink({})]).size, 0);
+});
+
+test("the closest places to a park match the filters, and it says how many rinks those hide", () => {
+  const at = (name: string, lat: number, isOpen: boolean) =>
+    makeRink({ name, lat, lng: -73.6, isOpen });
+  const rinks = [
+    at("Far", 45.54, true),
+    at("Here", 45.5, true),
+    at("Closed", 45.51, false),
+    at("Closed", 45.51, false),
+    at("Mixed", 45.52, false),
+    { ...at("Mixed, open", 45.52, true), hyperlink: "/longer" },
+    at("Closed and far", 45.53, false),
+    makeRink({ name: "Nowhere", isOpen: true }),
+  ];
+  const [, here] = rinks;
+  assert.ok(here);
+  const find = (filteredRinks: readonly Rink[], count: number) => {
+    const key = getLocationKey(here) ?? "";
+    const { places, hiddenRinkCount } = getNearbyPlaces(rinks, filteredRinks, key, count);
+    return [...places.map(({ shownRink }) => shownRink?.name), hiddenRinkCount];
+  };
+  assert.deepEqual(find(rinks, 2), ["Closed", "Mixed", 0]);
+  const open = rinks.filter((rink) => rink.isOpen);
+  assert.deepEqual(find(open, 2), ["Mixed, open", "Far", 2], "Only counts what would be shown");
+  assert.deepEqual(find(open, 3), ["Mixed, open", "Far", 3]);
+  assert.deepEqual(find([here], 2), [4]);
 });
 
 test("a link brings back exactly the same filters", () => {

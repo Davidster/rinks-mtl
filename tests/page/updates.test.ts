@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Rink } from "../../src/public/rinkFilters.js";
-import { CLOSED, OPEN_COUNT, RINKS, Site } from "./site.js";
+import { CLOSED, countPlaces, getType, OPEN_COUNT, PLACES, RINKS, Site } from "./site.js";
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -29,11 +29,11 @@ for (const isMobile of [false, true]) {
   test(`${isMobile ? "phone" : "computer"}: shows changes without losing the visitor's place`, async (t) => {
     const site = await Site.open(t, { isMobile });
     await site.pressNear(CLOSED);
-    assert.match(site.get(".rink-popup").textContent ?? "", /Fermée/);
+    assert.match(site.parkText, /Fermée/);
     const camera = site.map.camera;
     const { downloadCount } = site;
-    const card = site.rinks.find((rink) => rink.classList.contains("selected"));
-    card?.querySelector("button")?.focus();
+    const card = site.cards[site.cardNames.indexOf(CLOSED.name)];
+    card?.querySelector("a")?.focus();
     const scroller = site.get(
       isMobile ? "#mobile-list-scroller" : ".sidebar .rinks-list-container"
     );
@@ -44,8 +44,8 @@ for (const isMobile of [false, true]) {
 
     await site.updateServer(toServer(REOPENED));
     assert.equal(site.downloadCount, downloadCount + 1);
-    assert.match(site.get(".rink-popup").textContent ?? "", /Ouverte/);
-    assert.deepEqual(site.popups, [CLOSED.name]);
+    assert.match(site.parkText, /Ouverte/);
+    assert.equal(site.park, CLOSED.name);
     assert.equal(site.map.camera, camera, "The map doesn't move");
     const reopenedCount = REOPENED.filter((rink) => rink.isOpen).length;
     assert.ok(reopenedCount > OPEN_COUNT);
@@ -53,22 +53,28 @@ for (const isMobile of [false, true]) {
     assert.equal(site.get("#mobile-open-count").textContent, ` (${reopenedCount})`);
     assert.equal(scroller.scrollTop, 120);
     const focused = site.document.activeElement?.closest(".rink");
-    assert.ok(focused?.classList.contains("selected"), "Keeps the keyboard's place");
+    assert.ok(focused?.textContent?.includes(CLOSED.name), "Keeps the keyboard's place");
+
+    // Also in the details
+    site.getAll(".park-links a")[1]?.focus();
+    await site.updateServer(toServer(RINKS));
+    assert.match(site.parkText, /Fermée/);
+    assert.equal(site.document.activeElement, site.getAll(".park-links a")[1]);
 
     // The place disappears from the city's site
     await site.updateServer(toServer(RINKS.filter((rink) => rink.name !== CLOSED.name)));
-    assert.deepEqual(site.popups, []);
+    assert.equal(site.park, null);
   });
 }
 
 test("new rinks are filtered like the others", async (t) => {
   const type = "Anneau de glace";
   const site = await Site.open(t, { path: `/fr?open=true&types=${type}`, drawing: null });
-  assert.equal(site.rinks.length, 0);
+  assert.equal(site.cards.length, 0);
   await site.updateServer(
     toServer(RINKS.map((rink) => (rink.type === type ? { ...rink, isOpen: true } : rink)))
   );
-  assert.equal(site.rinks.length, RINKS.filter((rink) => rink.type === type).length);
+  assert.equal(site.cards.length, countPlaces(getType(type)));
   assert.equal(site.query, `?open=true&types=${type}`.replace(/ /g, "+"));
   // Another type appears, which changes the menu
   await site.updateServer(toServer(REOPENED.map((rink, i) => (i ? rink : { ...rink, type: "Z" }))));
@@ -88,7 +94,7 @@ test("says how old the data is, and warns after 2 hours", async (t) => {
 
   await site.settle(MINUTE_MS); // The page counts by itself too
   assert.equal(site.warning, `${OUTDATED} ${CANT_REACH} Dernière actualisation il y a 2 heures.`);
-  assert.equal(site.rinks.length, RINKS.length, "Still shows the rinks");
+  assert.equal(site.cards.length, PLACES.length, "Still shows the rinks");
 
   await site.updateServer({ isCityDown: false });
   await site.updateServer({ ageMs: 50 * HOUR_MS });
@@ -135,7 +141,7 @@ for (const isMobile of [false, true]) {
     assert.equal(site.warning, "");
     const expected = REOPENED.filter((rink) => rink.isOpen && rink.type === type);
     assert.ok(expected.length > 0 && expected.length < RINKS.length);
-    assert.equal(site.rinks.length, expected.length, "Keeps the link's filters");
+    assert.equal(site.cards.length, countPlaces(expected), "Keeps the link's filters");
     await site.settle(); // The dots' pictures load first
     assert.ok(site.getCanvasDots().length > 0);
   });
@@ -146,7 +152,7 @@ test("our own server being down isn't the city's fault, and the page recovers", 
   assert.equal(site.warning, `${CANT_LOAD} ${WILL_APPEAR}`);
   await site.updateServer({ isReachable: true });
   assert.equal(site.warning, "");
-  assert.equal(site.rinks.length, RINKS.length);
+  assert.equal(site.cards.length, PLACES.length);
 });
 
 test("the city having no rinks isn't an error", async (t) => {
@@ -155,7 +161,7 @@ test("the city having no rinks isn't an error", async (t) => {
   assert.equal(site.summary, "0 ouverte 0 fermée");
   assert.equal(site.get("#data-freshness").textContent, "Données actualisées à l'instant");
   await site.updateServer(toServer(RINKS));
-  assert.equal(site.rinks.length, RINKS.length);
+  assert.equal(site.cards.length, PLACES.length);
 });
 
 test("only stays connected while it is on screen, and doesn't warn before it has asked", async (t) => {

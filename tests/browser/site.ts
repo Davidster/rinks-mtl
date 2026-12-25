@@ -69,6 +69,16 @@ function prepareMaps(drawing: Drawing): void {
   }, 1);
 }
 
+/**
+ * Runs in the page before its own scripts. If someone uses the computer's keyboard during the tests, a
+ * click can count as a Ctrl+click, at least in WebKit on Windows, which opens links in new tabs.
+ */
+function ignoreModifierKeys(): void {
+  for (const key of ["ctrlKey", "metaKey", "shiftKey", "altKey"]) {
+    Object.defineProperty(MouseEvent.prototype, key, { get: () => false });
+  }
+}
+
 export class Site {
   readonly search: Locator;
   readonly chips: Locator;
@@ -83,9 +93,9 @@ export class Site {
     this.search = page.locator(isMobile ? "#mobile-search-input" : "#search-input");
     this.chips = page.locator(isMobile ? "#mobile-chips" : ".sidebar .filter-chips");
     this.rinks = page.locator(`${isMobile ? "#mobile-rinks-list" : "#rinks-list"} .rink`);
-    const list = isMobile ? "#mobile-list" : ".sidebar";
-    this.summary = page.locator(`${list} .results-summary`);
-    this.warning = page.locator(`${list} .data-warning`);
+    this.summary = page.locator(`${isMobile ? "#mobile-list" : ".sidebar"} .results-summary`);
+    const warnings = isMobile ? "#mobile-data-warnings" : ".sidebar > .data-warnings";
+    this.warning = page.locator(`${warnings} .data-warning`);
   }
 
   /**
@@ -125,16 +135,19 @@ export class Site {
         path: FUSE_FILE,
       })
     );
+    await this.page.addInitScript(ignoreModifierKeys);
     if (drawing) {
       await this.page.addInitScript(prepareMaps, drawing);
     } else {
-      await this.page.route(/googleapis\.com|gstatic\.com/, (route) => route.abort());
+      // Also in tabs that the page might open
+      const context = this.page.context();
+      await context.route(/googleapis\.com|gstatic\.com/, (route) => route.abort());
     }
     await this.page.goto(path);
     // The page's HTML can already have the server's rinks, so wait for the saved ones
     if (hasRinks) {
       await expect(this.summary).toContainText(/\d/);
-      await expect(this.rinks).toHaveCount(savedRinks.fr.length);
+      await expect(this.rinks).toHaveCount(PLACES.length);
     } else {
       await expect(this.rinks.filter({ visible: true })).toHaveCount(0);
     }

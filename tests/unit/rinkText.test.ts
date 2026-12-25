@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import savedRinks from "../data/rinks.json" with { type: "json" };
-import type { Rink } from "../../src/public/rinkFilters.js";
+import { createSearchIndex, filterRinks, type Rink } from "../../src/public/rinkFilters.js";
 import {
   escapeHtml,
+  formatDistance,
   formatUpdated,
   highlightText,
+  parkDetailsHtml,
+  rinksListHtml,
   updatedTimeHtml,
 } from "../../src/public/rinkText.js";
 import { getClientTranslations } from "../../src/public/translations.js";
@@ -71,6 +74,178 @@ test("has the full date and time ready for hovering and tapping", (t) => {
   assert.equal(time.getAttribute("data-short"), time.textContent);
   assert.match(time.getAttribute("data-full") ?? "", /22 décembre 2026/);
   assert.equal(time.getAttribute("title"), time.getAttribute("data-full"));
+});
+
+test("says how far away something is", () => {
+  const format = (km: number) =>
+    [EN, FR].map((t) => formatDistance(km, t).replace(/\s/g, " ")).join(" / ");
+  assert.equal(format(0), "0.1 km / 0,1 km", "Never nothing");
+  assert.equal(format(0.52), "0.5 km / 0,5 km");
+  assert.equal(format(2), "2.0 km / 2,0 km");
+  assert.equal(format(9.94), "9.9 km / 9,9 km");
+  assert.equal(format(9.96), "10 km / 10 km");
+  assert.equal(format(12.4), "12 km / 12 km");
+  assert.match(formatDistance(2, FR), /^\S+$|\u00a0|\u202f/, "Stays on one line");
+});
+
+interface ListState {
+  readonly language?: typeof EN;
+  readonly searchTerm?: string;
+  readonly showOpenOnly?: boolean;
+  readonly userLocation?: { readonly lat: number; readonly lng: number } | null;
+}
+
+/** Shows rinks in the list, and gets a text from each card, or null for cards that don't have it */
+function readCards(
+  rinks: readonly Rink[],
+  selector: string,
+  { language = EN, searchTerm = "", showOpenOnly = false, userLocation = null }: ListState = {}
+): readonly (string | null)[] {
+  const filters = {
+    showMultipleRinks: false,
+    selectedTypes: [],
+    lastUpdatedFilter: "all",
+  } as const;
+  const shown = filterRinks(
+    rinks,
+    { ...filters, searchTerm, showOpenOnly },
+    createSearchIndex(rinks)
+  );
+  body.innerHTML = rinksListHtml(shown, language, { allRinks: rinks, searchTerm, userLocation });
+  return [...body.querySelectorAll(".rink")].map(
+    (card) => card.querySelector(selector)?.textContent?.replace(/\s+/g, " ").trim() ?? null
+  );
+}
+
+/** Makes a park with an open or closed rink for each value */
+function makePark(name: string, lat: number, areOpen: readonly boolean[]): readonly Rink[] {
+  return areOpen.map((isOpen, index) => ({
+    ...RINK,
+    ...{ name, lat, lng: -73.6, isOpen, address: `${name} street`, type: `Ice ${index + 1}` },
+  }));
+}
+
+test("the list has one card per park, which counts its open rinks if there are several", () => {
+  const rinks = [
+    ...makePark("A", 45.51, [true]),
+    ...makePark("B", 45.52, [true, true]),
+    ...makePark("C", 45.53, [false, true, true]),
+    ...makePark("D", 45.54, [false, true]),
+    ...makePark("E", 45.55, [false]),
+    ...makePark("F", 45.56, [false, false]),
+  ];
+  const status = ".rink-status";
+  assert.deepEqual(readCards(rinks, ".rink-name"), ["A", "B", "C", "D", "E", "F"]);
+  assert.deepEqual(readCards(rinks, status), [
+    ...["Open", "2/2 open", "2/3 open", "1/2 open", "Closed", "0/2 open"],
+  ]);
+  assert.deepEqual(readCards(rinks, status, { language: FR }), [
+    ...["Ouverte", "2/2 ouvertes", "2/3 ouvertes", "1/2 ouverte", "Fermée", "0/2 ouverte"],
+  ]);
+  assert.equal(body.querySelectorAll(".rink.open .rink-status.open").length, 4, "Like the dots");
+  assert.equal(body.querySelectorAll(".rink-status.open").length, 4);
+  assert.doesNotMatch(body.textContent, /Ice/, "The types are in the park's details");
+
+  // Filters choose the parks, but don't hide that a park has other rinks
+  assert.deepEqual(readCards(rinks, status, { showOpenOnly: true }), [
+    ...["Open", "2/2 open", "2/3 open", "1/2 open"],
+  ]);
+  assert.deepEqual(readCards(rinks, status, { searchTerm: "ice 3" }), ["2/3 open"]);
+});
+
+test("a card has its park's latest update, and the name that was searched", () => {
+  const [first, second] = makePark("Parc X", 45.5, [true, true]);
+  assert.ok(first && second);
+  const rinks = [
+    { ...first, lastUpdated: "2025-01-02T17:00:00.000Z" },
+    {
+      ...second,
+      name: "Patinoire réfrigérée",
+      hyperlink: `${second.hyperlink}-refrigeree`,
+      lastUpdated: "2025-03-04T17:00:00.000Z",
+    },
+  ];
+  assert.deepEqual(readCards(rinks, ".rink-meta"), ["Parc X street · Mar 4, 2025"]);
+  assert.deepEqual(readCards(rinks, ".rink-name"), ["Parc X"]);
+  assert.deepEqual(readCards(rinks, ".rink-name", { searchTerm: "refrigeree" }), [
+    "Patinoire réfrigérée",
+  ]);
+});
+
+test("rinks without coordinates link to the city's page, together if they share it", () => {
+  const { lat: _lat, lng: _lng, ...rink } = RINK;
+  const rinks = [
+    { ...rink, hyperlink: "https://montreal.ca/a", isOpen: true },
+    { ...rink, hyperlink: "https://montreal.ca/a", isOpen: false },
+    { ...rink, hyperlink: "https://montreal.ca/b", isOpen: false },
+  ];
+  assert.deepEqual(readCards(rinks, ".rink-status"), ["1/2 open", "Closed"]);
+  assert.deepEqual(
+    [...body.querySelectorAll(".rink-name a")].map((link) => link.getAttribute("href")),
+    ["https://montreal.ca/a", "https://montreal.ca/b"]
+  );
+});
+
+test("the list only shows distances once the visitor's location is known", () => {
+  const { lat: _lat, lng: _lng, ...nowhere } = { ...RINK, isOpen: false };
+  const rinks = [...makePark("A", 45.5, [true]), nowhere];
+  const distance = ".rink-distance";
+  assert.deepEqual(readCards(rinks, distance), [null, null]);
+  const userLocation = { lat: 45.51, lng: -73.6 };
+  assert.deepEqual(readCards(rinks, distance, { userLocation }), ["1.1 km", null]);
+});
+
+test("a park's details say everything about its rinks", (t) => {
+  setNow(t, SAVED_ON);
+  const at = (lat: number, changes: Partial<Rink>): Rink => ({
+    ...RINK,
+    lat,
+    lng: -73.6,
+    ...changes,
+  });
+  const park = [
+    at(45.5, { name: "Parc <A>", address: "1 rue B", isOpen: false, type: "Glace 1" }),
+    at(45.5, { name: "Parc <A>", isOpen: true, type: "Glace 2" }),
+  ];
+  const near = [
+    at(45.51, { name: "Parc C", isOpen: false, type: "Glace 1" }),
+    at(45.51, { name: "Parc C", isOpen: true, type: "Glace 1" }),
+  ];
+  const places = [{ key: "c", rinks: near, shownRink: near[0] ?? null, distance: 1.23 }];
+  const show = (
+    language: typeof EN,
+    userLocation: { lat: number; lng: number } | null,
+    nearby = { places, hiddenRinkCount: 0 }
+  ) => {
+    body.innerHTML = parkDetailsHtml(park, language, { userLocation, nearby });
+    return (selector: string) =>
+      [...body.querySelectorAll(selector)].map((e) => e.textContent.replace(/\s+/g, " ").trim());
+  };
+  const english = show(EN, { lat: 45.51, lng: -73.6 });
+  assert.deepEqual(english(".park-name"), ["Parc <A>"]);
+  assert.deepEqual(english(".park-address"), ["1 rue B · 1.1 km"]);
+  assert.deepEqual(english(".park-rinks li"), ["Glace 1Closed", "Glace 2Open"]);
+  assert.match(english(".park-updated")[0] ?? "", /^Status updated by the city \S/);
+  assert.deepEqual(english(".nearby h3"), ["Rinks near Parc <A>"]);
+  assert.match(english(".nearby .rink")[0] ?? "", /^Parc C 1\/2 open 1\.2 km from here · /);
+
+  t.mock.timers.setTime(SAVED_ON.getTime() + 3 * 24 * 60 * 60 * 1000);
+  assert.match(show(EN, null)(".park-updated")[0] ?? "", / by the city on \w+ \d+$/);
+  assert.match(show(FR, null)(".park-updated")[0] ?? "", / par la Ville le \d+ \S+$/);
+
+  const french = show(FR, null);
+  assert.deepEqual(french(".all-rinks"), ["Patinoires"]);
+  assert.deepEqual(french(".park-address"), ["1 rue B"]);
+  assert.match(french(".nearby .rink")[0] ?? "", /1,2 km d'ici/);
+
+  // Rinks that the filters hide
+  assert.deepEqual(french(".no-matches"), []);
+  assert.deepEqual(show(EN, null, { places, hiddenRinkCount: 1 })(".no-matches"), [
+    "Show 1 hidden rink",
+  ]);
+  assert.deepEqual(show(EN, null, { places: [], hiddenRinkCount: 7 })(".no-matches"), [
+    "No matches with your filters on.Show 7 hidden rinks",
+  ]);
 });
 
 test("the city's data can't add HTML to the page", () => {

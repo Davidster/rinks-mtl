@@ -84,6 +84,21 @@ About them:
 - The `[LIVE]` logs say when pages connect to `/api/updates` and leave, and how many
   are open. Railway keeps logs for 7 days.
 
+## The parks' pages
+
+- Every park has an address in each language, like `/fr/patinoires/parc-jarry` and
+  `/en/rinks/parc-jarry` (`src/public/parkLinks.ts`). It opens the normal page with the park's details
+  open. The name in it is the end of the city's address, so it changes if the city changes that.
+- The names can differ between French and English, so the languages are matched by position. Four parks
+  have two of the city's names: the shorter one is the park's, and the longer one redirects to it.
+- The server puts the park's title and details in the HTML (`src/pages/parkPage.ts`), with the same code
+  as the page's scripts (`rinkText.ts`), which then keep them up to date.
+- A park that doesn't exist returns 404, but still shows the map. While the server has no rinks yet, it
+  returns 503, so that search engines don't forget the parks.
+- The back button goes from a park to the list. Going from one park to another replaces the address
+  rather than add a step (`src/public/parkHistory.ts`). The filters stay as they are.
+- These pages never ask for the visitor's location, and don't move the map away from the park.
+
 ## Rink types: leave them as the city writes them
 
 Decided with the user; don't suggest it again unless they bring it up. The city's labels, like
@@ -106,7 +121,7 @@ English pages.
 
 Almost nobody sees the fallback, so nobody will notice if it breaks. The tests
 check it in both of those cases (`raster` and `no-canvas`), so after changing
-`dotLayer.ts`, `rinkMarkers.ts`, or how `map.ts` handles dots and popups, also ask
+`dotLayer.ts`, `rinkMarkers.ts`, or how `map.ts` handles dots and parks' details, also ask
 to run `npm run test:perf`.
 
 The dots drifted during fast pinches when they were placed with

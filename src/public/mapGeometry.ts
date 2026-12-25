@@ -21,6 +21,15 @@ export function toPixels(
   return { x: lng * pixelsPerDegree, y: -mercatorLat * pixelsPerDegree };
 }
 
+/**
+ * Gets the approximate distance between two nearby locations, in kilometers.
+ */
+export function distanceKm(a: google.maps.LatLngLiteral, b: google.maps.LatLngLiteral): number {
+  const kmPerDegree = 111.2;
+  const middleLat = (((a.lat + b.lat) / 2) * Math.PI) / 180;
+  return kmPerDegree * Math.hypot(a.lat - b.lat, (a.lng - b.lng) * Math.cos(middleLat));
+}
+
 /** The opposite of toPixels */
 export function fromPixels(
   { x, y }: { readonly x: number; readonly y: number },

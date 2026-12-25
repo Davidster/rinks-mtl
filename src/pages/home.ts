@@ -1,7 +1,21 @@
 import { env } from "../env.js";
-import { filterRinks, filtersFromQuery, type Rink } from "../public/rinkFilters.js";
-import { rinksListHtml } from "../public/rinkText.js";
+import {
+  filterRinks,
+  filtersFromQuery,
+  getMainRink,
+  type FilterState,
+  type Rink,
+} from "../public/rinkFilters.js";
+import {
+  escapeHtml,
+  maintenanceChipText,
+  openCountText,
+  parkDetailsHtml,
+  rinksListHtml,
+  typeChipText,
+} from "../public/rinkText.js";
 import { getClientTranslations } from "../public/translations.js";
+import type { ParkPage } from "./parkPage.js";
 import { getTranslations, type Language, type Translations } from "./translations.js";
 
 const CHEVRON_ICON = `<svg class="chip-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>`;
@@ -17,13 +31,17 @@ function chipClearButton(t: Translations): string {
  * Generates the search box.
  * @param idPrefix - Prefix for element IDs (empty for desktop, "mobile-" for mobile)
  */
-function searchBoxHtml(idPrefix: string, t: Translations): string {
+function searchBoxHtml(
+  idPrefix: string,
+  t: Translations,
+  { searchTerm }: Pick<FilterState, "searchTerm">
+): string {
   return `
         <div class="search-box">
           <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-          <input type="text" id="${idPrefix}search-input" placeholder="${t.searchPlaceholder}" aria-label="${t.searchPlaceholder}" enterkeyhint="search" autocomplete="off" />
+          <input type="text" id="${idPrefix}search-input" placeholder="${t.searchPlaceholder}" aria-label="${t.searchPlaceholder}" enterkeyhint="search" autocomplete="off" value="${escapeHtml(searchTerm)}" />
           <span class="search-placeholder" aria-hidden="true">${t.searchPlaceholder}</span>
-          <button type="button" class="search-box-clear hidden" id="${idPrefix}search-clear" aria-label="${t.clearSearch}">
+          <button type="button" class="search-box-clear${searchTerm.trim() ? "" : " hidden"}" id="${idPrefix}search-clear" aria-label="${t.clearSearch}">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>`;
@@ -31,54 +49,66 @@ function searchBoxHtml(idPrefix: string, t: Translations): string {
 
 /**
  * Generates the filters as a row of chips. The chips wrap plain checkboxes and a select, which the
- * filtering and URL code reads.
+ * filtering and URL code reads. They already look like map.ts will make them, or they would move
+ * while the page loads.
  * @param idPrefix - Prefix for element IDs (empty for desktop, "mobile-" for mobile)
+ * @param rinks - Null if there are none yet
  */
-function filterChipsHtml(idPrefix: string, t: Translations): string {
+function filterChipsHtml(
+  idPrefix: string,
+  t: Translations,
+  filters: FilterState,
+  rinks: readonly Rink[] | null
+): string {
+  const { showOpenOnly, showMultipleRinks, selectedTypes, lastUpdatedFilter } = filters;
+  const clientT = getClientTranslations(t.lang);
+  const typeCount = selectedTypes.filter((type) =>
+    rinks?.some((rink) => rink.type === type)
+  ).length;
+  const getChecked = (isChecked: boolean): string => (isChecked ? " checked" : "");
+  const getSelection = (hasSelection: boolean): string => (hasSelection ? " has-selection" : "");
   const openCheckboxId = `${idPrefix}show-open-only`;
   const multipleCheckboxId = `${idPrefix}show-multiple-rinks`;
   const typeSelectId = `${idPrefix}type-filter`;
   const lastUpdatedSelectId = `${idPrefix}last-updated-filter`;
-  const maintenanceOptions: ReadonlyArray<readonly [string, string]> = [
-    ["all", t.anyTime],
-    ["4h", t.last4Hours],
-    ["12h", t.last12Hours],
-    ["24h", t.last24Hours],
-    ["7d", t.last7Days],
-  ];
+  const maintenanceOptions = Object.entries(clientT.maintenanceOptions);
 
   return `
         <div class="filter-chips">
-          <label class="chip">
-            <input type="checkbox" class="chip-input" id="${openCheckboxId}" />
-            <span class="status-dot" aria-hidden="true"></span><span>${t.showOpenOnly}<span id="${idPrefix}open-count"></span></span>
+          <!-- Sorts instead of filtering. Hidden by map.ts if the browser can't give locations. -->
+          <label class="chip near-me-chip">
+            <input type="checkbox" class="chip-input" id="${idPrefix}near-me" />
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20 4L4 11l7 2 2 7z" /></svg>${t.nearMe}
           </label>
-          <details class="maintenance-menu chip-menu">
+          <label class="chip">
+            <input type="checkbox" class="chip-input" id="${openCheckboxId}"${getChecked(showOpenOnly)} />
+            <span class="status-dot" aria-hidden="true"></span><span>${t.showOpenOnly}<span id="${idPrefix}open-count">${idPrefix && rinks ? openCountText(rinks) : ""}</span></span>
+          </label>
+          <details class="maintenance-menu chip-menu${getSelection(lastUpdatedFilter !== "all")}">
             <summary class="chip">
-              <span class="maintenance-summary">${t.recentMaintenance}</span>
+              <span class="maintenance-summary">${maintenanceChipText(lastUpdatedFilter, clientT)}</span>
               ${CHEVRON_ICON}
               ${chipClearButton(t)}
             </summary>
-            <div class="chip-menu-panel" role="radiogroup" aria-label="${t.recentMaintenance}">
+            <div class="chip-menu-panel" role="radiogroup" aria-label="${clientT.recentMaintenance}">
               ${maintenanceOptions
                 .map(
                   ([value, label]) =>
-                    `<label><input type="radio" name="${idPrefix}maintenance-choice" value="${value}"${value === "all" ? " checked" : ""} />${label}</label>`
+                    `<label><input type="radio" name="${idPrefix}maintenance-choice" value="${value}"${getChecked(value === lastUpdatedFilter)} />${label}</label>`
                 )
                 .join("")}
             </div>
-            <!-- The filter code reads and syncs this select; the radios above drive it. Its option
-                 texts are what the chip shows, so "all" shows the filter's name. -->
+            <!-- The filter code reads and syncs this select; the radios above drive it -->
             <select id="${lastUpdatedSelectId}" hidden>
-              ${maintenanceOptions.map(([value, label]) => `<option value="${value}">${value === "all" ? t.recentMaintenance : label}</option>`).join("")}
+              ${maintenanceOptions.map(([value]) => `<option value="${value}"${value === lastUpdatedFilter ? " selected" : ""}></option>`).join("")}
             </select>
           </details>
           <label class="chip">
-            <input type="checkbox" class="chip-input" id="${multipleCheckboxId}" />${t.showMultipleRinks}
+            <input type="checkbox" class="chip-input" id="${multipleCheckboxId}"${getChecked(showMultipleRinks)} />${t.showMultipleRinks}
           </label>
-          <details class="type-filter-details chip-menu">
+          <details class="type-filter-details chip-menu${getSelection(typeCount > 0)}">
             <summary class="chip">
-              <span class="type-filter-summary" data-label="${t.rinkType}" data-selected-one="${t.typesSelectedOne}" data-selected-other="${t.typesSelectedOther}">${t.rinkType}</span>
+              <span class="type-filter-summary">${typeChipText(typeCount, clientT)}</span>
               ${CHEVRON_ICON}
               ${chipClearButton(t)}
             </summary>
@@ -91,26 +121,93 @@ function filterChipsHtml(idPrefix: string, t: Translations): string {
 }
 
 /**
- * Generates the page.
- * @param rinks - Put in the list for search engines, until map.ts replaces it. Can be empty.
+ * Generates what search engines read about a park: its name, address and position.
  */
-export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): string {
-  const listHtml = rinksListHtml(
-    filterRinks(rinks, filtersFromQuery(""), null),
-    getClientTranslations(lang),
-    { searchTerm: "", selectedLocationKey: null }
+function getParkData({ name, address, lat, lng }: Rink, url: string): object {
+  return {
+    "@context": "https://schema.org",
+    "@type": "SportsActivityLocation",
+    name,
+    url,
+    address: {
+      "@type": "PostalAddress",
+      ...(address ? { streetAddress: address } : {}),
+      addressLocality: "Montreal",
+      addressRegion: "QC",
+      addressCountry: "CA",
+    },
+    geo: { "@type": "GeoCoordinates", latitude: lat, longitude: lng },
+  };
+}
+
+/**
+ * Generates the text that search engines may show below a park's title.
+ */
+function getParkDescription(
+  rinks: readonly Rink[],
+  { name, address }: Rink,
+  { parkDescription }: Translations
+): string {
+  const park = [name, address].filter((text) => text !== "").join(", ");
+  const types = [...new Set(rinks.map((rink) => rink.type))].join(", ");
+  return parkDescription.replace(/\{(park|types)\}/g, (blank) =>
+    blank === "{park}" ? park : types
   );
+}
+
+interface PageContent {
+  /** All of them, in the page's language. Null if there are none yet. */
+  readonly rinks?: readonly Rink[] | null;
+  /** The link's filters, like "?open=true" */
+  readonly query?: string;
+  /** The park whose details are open, if this is its page */
+  readonly park?: ParkPage | null;
+}
+
+/**
+ * Generates the page.
+ */
+export function homePage(
+  lang: Language = "fr",
+  { rinks = null, query = "", park = null }: PageContent = {}
+): string {
+  const clientT = getClientTranslations(lang);
+  const parkRink = park && getMainRink(park.rinks);
+  const parkHtml = park
+    ? parkDetailsHtml(park.rinks, clientT, { userLocation: null, nearby: park.nearby })
+    : "";
+  const filters = filtersFromQuery(query);
+  // For search engines, until map.ts replaces it. Links with filters start with an empty list, rather
+  // than show rinks that then disappear.
+  const listRinks = park || query !== "" || !rinks ? [] : rinks;
+  const listHtml = rinksListHtml(filterRinks(listRinks, filters, null), clientT, {
+    allRinks: listRinks,
+    searchTerm: "",
+    userLocation: null,
+  });
   const errorHtml = "";
   const t = getTranslations(lang);
   const siteUrl = env.SITE_URL;
-  const currentUrl = `${siteUrl}/${lang}`;
-  const imageUrl = `${siteUrl}/share-${lang}.jpg`;
   const alternateLang: Language = lang === "fr" ? "en" : "fr";
-  const alternateUrl = `${siteUrl}/${alternateLang}`;
+  const paths = park?.paths ?? { fr: "/fr", en: "/en" };
+  const currentUrl = `${siteUrl}${paths[lang] ?? clientT.homePath}`;
+  const alternateLinks = [lang, alternateLang, "x-default"].flatMap((hreflang) => {
+    const path = paths[hreflang === "en" ? "en" : "fr"];
+    return path === null
+      ? []
+      : [`<link rel="alternate" hreflang="${hreflang}" href="${siteUrl}${path}">`];
+  });
+  const title = escapeHtml(
+    parkRink ? clientT.parkTitle.replace("{name}", () => parkRink.name) : clientT.siteTitle
+  );
+  const description = escapeHtml(
+    parkRink ? getParkDescription(park.rinks, parkRink, t) : t.metaDescription
+  );
+  const imageUrl = `${siteUrl}/share-${lang}.jpg`;
   const dataSourceUrl = `https://montreal.ca/${lang === "fr" ? "conditions-des-patinoires-exterieures" : "en/outdoor-skating-rinks-conditions"}`;
 
   // Generate structured data (JSON-LD)
-  const structuredData = {
+  const siteData = {
     "@context": "https://schema.org",
     "@type": "WebApplication",
     name:
@@ -142,6 +239,7 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
       },
     },
   };
+  const structuredData = parkRink ? getParkData(parkRink, currentUrl) : siteData;
 
   return `
 <!DOCTYPE html>
@@ -155,9 +253,9 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
   <link rel="alternate icon" href="/favicon.svg">
   
   <!-- Primary SEO Meta Tags -->
-  <title>${t.siteTitle}</title>
-  <meta name="title" content="${t.siteTitle}">
-  <meta name="description" content="${t.metaDescription}">
+  <title>${title}</title>
+  <meta name="title" content="${title}">
+  <meta name="description" content="${description}">
   <meta name="author" content="${lang === "fr" ? "Patinoires Montréal" : "Montreal Outdoor Rinks"}">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="${currentUrl}">
@@ -165,8 +263,8 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website">
   <meta property="og:url" content="${currentUrl}">
-  <meta property="og:title" content="${t.siteTitle}">
-  <meta property="og:description" content="${t.metaDescription}">
+  <meta property="og:title" content="${title}">
+  <meta property="og:description" content="${description}">
   <meta property="og:image" content="${imageUrl}">
   <meta property="og:image:width" content="2400">
   <meta property="og:image:height" content="1260">
@@ -176,18 +274,16 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
   <!-- Twitter -->
   <meta property="twitter:card" content="summary_large_image">
   <meta property="twitter:url" content="${currentUrl}">
-  <meta property="twitter:title" content="${t.siteTitle}">
-  <meta property="twitter:description" content="${t.metaDescription}">
+  <meta property="twitter:title" content="${title}">
+  <meta property="twitter:description" content="${description}">
   <meta property="twitter:image" content="${imageUrl}">
   
   <!-- Bilingual Support -->
-  <link rel="alternate" hreflang="${lang}" href="${currentUrl}">
-  <link rel="alternate" hreflang="${alternateLang}" href="${alternateUrl}">
-  <link rel="alternate" hreflang="x-default" href="${siteUrl}/fr">
+  ${alternateLinks.join("\n  ")}
   
   <!-- Structured Data -->
   <script type="application/ld+json">
-    ${JSON.stringify(structuredData, null, 2)}
+    ${JSON.stringify(structuredData, null, 2).replace(/</g, "\\u003c")}
   </script>
   
   <script src="https://maps.googleapis.com/maps/api/js?key=${env.GOOGLE_MAPS_FRONTEND_API_KEY}&amp;v=quarterly"></script>
@@ -198,7 +294,15 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
       }
     }
   </script>
+  <script>
+    // Hides "Near me" before it shows, where map.ts would remove it. That is only without HTTPS, like
+    // while testing on a phone.
+    document.documentElement.classList.toggle("no-location", !window.isSecureContext);
+  </script>
   <style>
+    .no-location .near-me-chip {
+      display: none;
+    }
     * {
       box-sizing: border-box;
     }
@@ -208,7 +312,9 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
       padding: 0;
     }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      /* Without naming Android's font, which sans-serif already is: Google Maps adds its own version of
+         it, with other weights, so the titles would get bolder once the map loads */
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Oxygen, Ubuntu, Cantarell, sans-serif;
       background-color: #f5f5f5;
     }
     /* Desktop: the header and the rinks pane on the left, the map filling the right */
@@ -341,6 +447,7 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
     .sheet-subtitle {
       margin: 0;
       font-size: 14px;
+      line-height: 1.5;
       color: #5a6570;
     }
     .sheet-subtitle a {
@@ -497,7 +604,8 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
       outline: 2px solid #2477b3;
       outline-offset: 2px;
     }
-    .locate-button.locating {
+    .locating .locate-button,
+    .locating .near-me-chip svg {
       color: #4285f4;
       animation: locating 1s ease-in-out infinite alternate;
     }
@@ -506,16 +614,18 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
         color: #b9d1fb;
       }
     }
+    /* Over the bottom of the map, but not inside it: on phones, the open list covers the map */
     .map-message {
-      position: absolute;
-      bottom: 32px;
-      left: 50%;
-      width: max-content;
+      position: relative;
+      z-index: 40;
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      align-self: end;
+      justify-self: center;
       max-width: 420px;
-      margin: 0;
+      margin: 0 0 32px;
       padding: 10px 16px;
       box-sizing: border-box;
-      transform: translateX(-50%);
       border-radius: 8px;
       background: #2c3e50;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
@@ -607,6 +717,9 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
     }
     .chip:hover {
       border-color: #a9b3bb;
+    }
+    .chip[hidden] {
+      display: none;
     }
     .chip-input {
       position: absolute;
@@ -763,14 +876,15 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
       min-height: 0;
       overflow-y: auto;
       padding: 14px 16px;
-      background: #f6f7f9;
+      background: #eef1f4;
     }
     .rinks-list {
       display: flex;
       flex-direction: column;
       gap: 10px;
     }
-    /* In place of the rinks, when a search only finds some that the filters hide */
+    /* In place of the rinks, when a search only finds some that the filters hide. Also below a park's
+       nearby rinks, when the filters hide closer ones. */
     .no-matches {
       padding: 28px 16px;
       color: #5a6570;
@@ -804,7 +918,7 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
       flex-direction: column;
       gap: 6px;
       padding: 14px 16px;
-      border: 1px solid #e3e7ea;
+      border: 1px solid #dbe1e6;
       border-radius: 12px;
       background: white;
       color: #2c3e50;
@@ -813,12 +927,6 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
     .rink.locatable:hover {
       border-color: #b9c3cb;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-    }
-    /* Listed after the hover style and at least as specific, so hovering keeps the outline */
-    .rink.selected,
-    .rink.locatable.selected:hover {
-      border-color: #2477b3;
-      box-shadow: inset 0 0 0 1px #2477b3;
     }
     .rink.hidden {
       display: none;
@@ -835,45 +943,44 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
       font-weight: 600;
       line-height: 1.3;
     }
-    .rink-name a,
-    .rink-name button {
-      padding: 0;
-      border: none;
-      background: none;
+    .rink-name a {
       color: inherit;
-      font: inherit;
-      text-align: left;
       text-decoration: none;
-      cursor: pointer;
     }
-    /* The name button covers the whole card, so the card is one keyboard-focusable control */
-    .rink-name button::after {
+    /* The name's link covers the whole card, so the card is one keyboard-focusable control */
+    .rink-name a::after {
       content: "";
       position: absolute;
       inset: 0;
       border-radius: 12px;
     }
-    .rink-name button:focus-visible {
+    .rink-name a:focus-visible {
       outline: none;
     }
-    .rink-name button:focus-visible::after {
+    .rink-name a:focus-visible::after {
       outline: 2px solid #2477b3;
       outline-offset: 2px;
     }
-    .rink-type,
     .rink-meta {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
       margin: 0;
-    }
-    .rink-type {
-      color: #3d4852;
-      font-size: 13px;
-    }
-    .rink-meta {
       color: #5f6b76;
       font-size: 12px;
     }
+    .rink-meta .updated-time {
+      white-space: nowrap;
+    }
+    .rink-distance {
+      flex-shrink: 0;
+      color: #3d4852;
+      font-size: 13px;
+      font-weight: 600;
+    }
     /* Hover shows the full date and time; a tap swaps it in. The dotted underline hints at that.
-       On cards, it sits above the name button that covers the card. */
+       On cards, it sits above the name's link that covers the card. */
     .updated-time {
       position: relative;
       z-index: 1;
@@ -911,86 +1018,151 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
       height: 9px;
       background: #747c84;
     }
-    /* Rink popup on the map */
-    .rink-popup-header {
-      padding-left: 4px;
+    /* How far a phone's details are from halfway (0) to pulled down (1), which folds the picture away.
+       Registered so that it can be animated. Older browsers switch at once instead. */
+    @property --lowered {
+      syntax: "<number>";
+      inherits: true;
+      initial-value: 0;
     }
-    .rink-popup-header h2 {
-      margin: 0;
+    /* A park's details (see public/detailsPanel.ts), in place of the filters and list */
+    .details,
+    .details-open .sidebar-header,
+    .details-open .sidebar > .results-summary,
+    .details-open .sidebar > .rinks-list-container {
+      display: none;
+    }
+    .details-open .details {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .details-grip,
+    .details .data-warnings {
+      display: none; /* Only on mobile. On computers, the sidebar has its own warnings. */
+    }
+    .details-content {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+      overflow-y: auto;
+      background: #eef1f4;
       color: #2c3e50;
-      font-size: 16px;
+    }
+    .park {
+      position: relative;
+      flex-shrink: 0;
+      padding: 0 20px 15px;
+      border-bottom: 1px solid #dbe1e6;
+      background: white;
+      font-size: 14px;
+    }
+    .park-picture {
+      display: block;
+      width: calc(100% + 40px);
+      height: var(--picture-height, 124px);
+      margin: 0 -20px 14px;
+    }
+    .park-name {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 600;
       line-height: 1.3;
+      overflow-wrap: break-word;
     }
-    .rink-popup-header p {
-      margin: 3px 0 0;
+    .park-name:focus {
+      outline: none; /* Only focused to tell screen readers that it's there */
+    }
+    /* Over the picture, which leaves the park's name the whole width */
+    .all-rinks {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      height: 34px;
+      padding: 0 14px 0 8px;
+      border-radius: 17px;
+      background: white;
+      box-shadow: 0 1px 4px rgba(20, 30, 40, 0.35);
+      color: #1d5f8f;
+      font-weight: 600;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .all-rinks:hover {
+      color: #2477b3;
+    }
+    .all-rinks:focus-visible,
+    .park-links .chip:focus-visible {
+      outline: 2px solid #2477b3;
+      outline-offset: 2px;
+    }
+    .park-address {
+      margin: 2px 0 0;
       color: #5f6b76;
-      font-size: 13px;
+      line-height: 1.4;
     }
-    .rink-popup {
+    .park-address strong {
+      color: #2c3e50;
+      font-weight: 600;
+    }
+    .park-links {
+      display: flex;
+      gap: 8px;
+      margin: 10px 0 12px;
+    }
+    .park-links .chip {
+      text-decoration: none;
+    }
+    .park-links .chip::after {
+      content: ""; /* Makes them 44px tall to tap */
+      position: absolute;
+      inset: -6px 0;
+    }
+    .park-links svg {
+      flex-shrink: 0;
+    }
+    .park-rinks {
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      min-width: 240px;
-      /* Google's popup pads only the left side, by 12px: pad to an even 16px all round, which
-         also lines the right edge up with the close button's cross. The top padding puts the
-         same space under the address as inside the rows below. */
-      padding: 10px 16px 16px 4px;
-      color: #2c3e50;
-    }
-    .rink-popup ul {
+      gap: 9px;
       margin: 0;
       padding: 0;
       list-style: none;
-      border-top: 1px solid #eef0f2;
     }
-    .rink-popup li {
+    .park-rinks li {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 10px 0;
-      border-bottom: 1px solid #eef0f2;
-      font-size: 14px;
     }
-    .rink-popup-updated {
-      margin: 0;
+    .park-updated {
+      margin: 11px 0 0;
       color: #5f6b76;
-      font-size: 12px;
-    }
-    .rink-popup-actions {
-      display: flex;
-      gap: 8px;
-    }
-    .rink-popup-actions a {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 5px;
-      height: 36px;
-      padding: 0 14px;
-      border-radius: 8px;
       font-size: 13px;
+      line-height: 1.4;
+    }
+    .nearby {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 14px 16px 20px;
+    }
+    .nearby h3 {
+      margin: 0 4px;
+      font-size: 15px;
       font-weight: 600;
-      line-height: 1;
-      text-decoration: none;
+      line-height: 1.4;
     }
-    .rink-popup-actions svg {
-      flex-shrink: 0;
+    .nearby .no-matches {
+      padding: 6px 0 0;
     }
-    .rink-popup-actions .primary {
-      flex: 1;
-      background: #2477b3;
-      color: white;
-    }
-    .rink-popup-actions .primary:hover {
-      background: #1d5f8f;
-    }
-    .rink-popup-actions .secondary {
-      background: #eef4f9;
-      color: #1d5f8f;
-    }
-    .rink-popup-actions .secondary:hover {
-      background: #dfeaf3;
+    .nearby .rink-name {
+      font-size: 15px;
     }
     /* Only on mobile: the search box in the header, the floating chips and the list sheet */
     .app-header .search-box,
@@ -1001,6 +1173,31 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
     }
     .about-sheet:focus {
       outline: none;
+    }
+    /* Only on computers: what makes a park's details stand out next to the map */
+    @media not all and (max-width: 768px) {
+      /* A shadow of the sidebar on the map */
+      .map-container::before {
+        content: "";
+        position: absolute;
+        inset: 0 auto 0 0;
+        z-index: 1;
+        width: 7px;
+        background: linear-gradient(to right, rgba(20, 30, 40, 0.2), transparent);
+        pointer-events: none;
+      }
+      .details-open .app-header {
+        padding-bottom: 16px;
+      }
+      .appearing > * {
+        animation: appearing 0.3s ease-out;
+      }
+      @keyframes appearing {
+        from {
+          opacity: 0;
+          transform: translateX(-28px);
+        }
+      }
     }
     /* Mobile responsive styles. The width is also in map.ts (MOBILE_QUERY). */
     @media (max-width: 768px) {
@@ -1013,8 +1210,105 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
         height: 100vh;
         height: 100dvh; /* Use dynamic viewport height for mobile browsers */
       }
+      /* Only the details in it are for phones too, where they are a sheet */
       .sidebar {
+        display: contents;
+      }
+      .sidebar > :not(.details) {
         display: none;
+      }
+      .details,
+      .details-open .details {
+        position: fixed;
+        inset: 154px 0 0; /* As high as the list's sheet can go */
+        z-index: 25;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        border-radius: 18px 18px 0 0;
+        background: white;
+        box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.2);
+        transform: translateY(100%);
+        visibility: hidden;
+        transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1), visibility 0s 0.28s, --lowered 0s 0.28s;
+        --picture-height: 124px;
+      }
+      .details-open .details {
+        transform: translateY(29%); /* Also in sheetDrag.ts */
+        visibility: visible;
+        transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1), --lowered 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
+      }
+      .details-full .details {
+        transform: translateY(0);
+      }
+      .details-low .details {
+        transform: translateY(calc(100% - var(--details-low-height))); /* Set by detailsPanel.ts */
+        --lowered: 1;
+      }
+      /* Over the picture, on which it is white. It is gray on white, once the picture is out of sight. */
+      .details-grip {
+        position: absolute;
+        inset: 0 0 auto;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 24px;
+        --gray: var(--lowered, 0);
+      }
+      .details-grip.past-picture,
+      .details:has(> .data-warnings:not(:empty)) .details-grip {
+        --gray: 1;
+      }
+      .details-grip.past-picture {
+        background: white;
+      }
+      .details-grip .sheet-handle {
+        background: rgb(calc(255 - 42 * var(--gray)) calc(255 - 38 * var(--gray)) calc(255 - 34 * var(--gray)) / calc(0.8 + 0.2 * var(--gray)));
+      }
+      .details-content {
+        scroll-padding-top: 24px; /* The grip covers it */
+      }
+      /* Pulling the sheet down moves the picture up out of it, until the name is right below the grip:
+         21px from the top (also in detailsPanel.ts), rather than 14px below the picture */
+      .details-content > * {
+        transform: translateY(calc(var(--lowered, 0) * (7px - var(--picture-height))));
+      }
+      .park-picture {
+        opacity: calc(1 - var(--lowered, 0));
+      }
+      /* Without the picture, the button goes next to the name. It fades out, moves halfway there, and
+         fades in again. */
+      .park {
+        --moved: clamp(0, 1000 * (var(--lowered, 0) - 0.5), 1);
+      }
+      .measuring-low .park {
+        --moved: 1; /* See detailsPanel.ts */
+      }
+      .all-rinks {
+        top: calc(20px + var(--moved) * (var(--picture-height) - 10px));
+        left: calc(14px + var(--moved) * (100% - 20px));
+        box-shadow: 0 1px 4px rgba(20, 30, 40, calc(0.35 * (1 - var(--moved))));
+        opacity: max(1 - 3 * var(--lowered, 0), 3 * var(--lowered, 0) - 2);
+        transform: translateX(calc(-100% * var(--moved)));
+      }
+      .all-rinks::after {
+        content: ""; /* Makes it 44px tall to tap */
+        position: absolute;
+        inset: -5px 0;
+      }
+      .park-name {
+        padding-right: calc(112px * var(--moved));
+      }
+      .details .data-warnings {
+        display: block;
+        margin-top: 24px; /* Below the grip */
+      }
+      .details .data-warnings:empty {
+        display: none;
+      }
+      .details-open:not(.details-full) .details-content {
+        overflow-y: hidden; /* Pulling it up shows the rest */
       }
       /* The header floats over the map as a search bar, with the filter chips below. The list is a
          sheet that stops under those, so they also filter it while open. While it is closed, its
@@ -1220,6 +1514,15 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
       .list-open .mobile-list-sheet {
         transform: translateY(0);
       }
+      .list-half .mobile-list-sheet {
+        transform: translateY(29%); /* Also in sheetDrag.ts */
+      }
+      .list-half .mobile-list .rinks-list-container {
+        overflow-y: hidden; /* Pulling it up shows the rest */
+      }
+      .details .data-warning {
+        padding: 10px 20px;
+      }
       .mobile-list .data-warning {
         margin-top: 8px;
         padding: 10px 16px;
@@ -1257,8 +1560,10 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
         transform: none;
       }
       .map-message {
-        bottom: 88px;
+        grid-column: 1;
+        grid-row: 1;
         max-width: calc(100% - 24px);
+        margin-bottom: 88px;
       }
       .map-container {
         flex: 1;
@@ -1297,6 +1602,7 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
         user-select: none;
       }
       .about-sheet,
+      .details-content,
       .mobile-list .rinks-list-container {
         overscroll-behavior: contain; /* Pulling down moves the sheet instead of refreshing */
       }
@@ -1311,10 +1617,14 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
       }
     }
     @media (prefers-reduced-motion: reduce) {
-      .locate-button.locating {
+      .locating .locate-button,
+      .locating .near-me-chip svg,
+      .appearing > * {
         animation: none;
       }
       .mobile-list-sheet,
+      .details,
+      .details-open .details,
       .list-toggle svg,
       .about-overlay,
       .about-overlay.open,
@@ -1324,17 +1634,17 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
     }
   </style>
 </head>
-<body>
+<body${park ? ' class="details-open"' : ""}>
   <div class="main-container">
     <header class="app-header">
       <div class="header-title">
         <h1>${t.welcomeTitle}</h1>
-        ${searchBoxHtml("mobile-", t)}
+        ${searchBoxHtml("mobile-", t, filters)}
       </div>
       <div class="language-picker">
-        <a href="/fr" class="language-link ${lang === "fr" ? "active" : ""}" data-lang="fr" lang="fr"${lang === "fr" ? ' aria-current="page"' : ""}><span>FR</span></a>
+        <a href="${paths.fr ?? "/fr"}" class="language-link ${lang === "fr" ? "active" : ""}" data-lang="fr" lang="fr"${lang === "fr" ? ' aria-current="page"' : ""}><span>FR</span></a>
         <span class="separator"></span>
-        <a href="/en" class="language-link ${lang === "en" ? "active" : ""}" data-lang="en" lang="en"${lang === "en" ? ' aria-current="page"' : ""}><span>EN</span></a>
+        <a href="${paths.en ?? "/en"}" class="language-link ${lang === "en" ? "active" : ""}" data-lang="en" lang="en"${lang === "en" ? ' aria-current="page"' : ""}><span>EN</span></a>
         <button type="button" class="info-button" id="info-button" aria-label="${t.aboutThisMap}" aria-controls="about-overlay">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <circle cx="12" cy="12" r="10" />
@@ -1346,7 +1656,7 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
     </header>
     <div class="mobile-chips" id="mobile-chips">
       <div class="mobile-chips-scroller">
-        ${filterChipsHtml("mobile-", t)}
+        ${filterChipsHtml("mobile-", t, filters, rinks)}
       </div>
     </div>
     <div class="main-content">
@@ -1380,13 +1690,13 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
         <button type="button" class="locate-button" id="locate-button" aria-label="${t.showMyLocation}" title="${t.showMyLocation}" hidden>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" /></svg>
         </button>
-        <p class="map-message" id="map-message" role="status"></p>
       </div>
     </div>
+    <p class="map-message" id="map-message" role="status"></p>
     <aside class="sidebar">
       <div class="sidebar-header">
-        ${searchBoxHtml("", t)}
-        ${filterChipsHtml("", t)}
+        ${searchBoxHtml("", t, filters)}
+        ${filterChipsHtml("", t, filters, rinks)}
       </div>
       <!-- Filled by freshness.ts. Always there, so that screen readers notice new warnings -->
       <div class="data-warnings" role="status"></div>
@@ -1395,10 +1705,18 @@ export function homePage(lang: Language = "fr", rinks: readonly Rink[] = []): st
       <div class="rinks-list-container">
         <div class="rinks-list" id="rinks-list">${listHtml}</div>
       </div>
+      <!-- A park's details, shown while the body has the class details-open. Filled by map.ts, except
+           at first on the park's own page. -->
+      <div class="details" id="details">
+        <div class="details-grip sheet-grip" id="details-grip" aria-hidden="true"><div class="sheet-handle"></div></div>
+        <div class="data-warnings" role="status"></div>
+        <div class="details-content" id="details-content">${parkHtml}</div>
+      </div>
     </aside>
   </div>
-  <!-- The list on mobile, a bottom sheet that is open while the body has the class list-open -->
-  <div class="mobile-list" id="mobile-list">
+  <!-- The list on mobile, a bottom sheet that is open while the body has the class list-open, or
+       halfway open while it has list-half -->
+  <div class="mobile-list" id="mobile-list"${park ? " inert" : ""}>
     <div class="mobile-list-sheet" id="mobile-list-sheet">
       <div class="sheet-handle sheet-grip" aria-hidden="true"></div>
       <div class="data-warnings sheet-grip" id="mobile-data-warnings" role="status"></div>

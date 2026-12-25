@@ -2,7 +2,7 @@
  * The places that rinks are at. Each one is a dot on the map.
  */
 
-import { groupByLocation, type Rink } from "../../src/public/rinkFilters.js";
+import { getMainRink, groupByLocation, type Rink } from "../../src/public/rinkFilters.js";
 
 export interface Place {
   readonly lat: number;
@@ -13,10 +13,10 @@ export interface Place {
 
 export function getPlaces(allRinks: readonly Rink[]): readonly Place[] {
   return [...groupByLocation(allRinks).values()].flatMap((rinks) => {
-    const [first] = rinks;
+    const main = getMainRink(rinks);
     const isOpen = rinks.some((rink) => rink.isOpen);
-    return first?.lat !== undefined && first.lng !== undefined
-      ? [{ lat: first.lat, lng: first.lng, name: first.name, isOpen }]
+    return main?.lat !== undefined && main.lng !== undefined
+      ? [{ lat: main.lat, lng: main.lng, name: main.name, isOpen }]
       : [];
   });
 }

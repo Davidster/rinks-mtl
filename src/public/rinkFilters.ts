@@ -4,6 +4,7 @@
  */
 
 import Fuse from "fuse.js";
+import { distanceKm } from "./mapGeometry.js";
 
 // Client-side type definitions (can't import from server-side types)
 export interface Rink {
@@ -18,6 +19,9 @@ export interface Rink {
   readonly lat?: number;
   readonly lng?: number;
 }
+
+/** How many places near a park its details show */
+export const NEARBY_PARK_COUNT = 5;
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -58,13 +62,31 @@ export function getLocationKey(rink: Rink): string | null {
 }
 
 /**
+ * Gets the key of the park that a rink is at, for lists that also have rinks without coordinates.
+ * Those are together if they have the same page on the city's site.
+ */
+export function getParkKey(rink: Rink): string {
+  return getLocationKey(rink) ?? `${rink.hyperlink} ${rink.name}`;
+}
+
+/**
  * Groups rinks by location, without those that have no coordinates. Both the locations and the rinks
  * at each one stay in order.
  */
 export function groupByLocation(rinks: readonly Rink[]): ReadonlyMap<string, readonly Rink[]> {
+  return groupRinks(rinks, getLocationKey);
+}
+
+/**
+ * Groups rinks by a key, without those whose key is null. Everything stays in order.
+ */
+export function groupRinks(
+  rinks: readonly Rink[],
+  getKey: (rink: Rink) => string | null
+): ReadonlyMap<string, readonly Rink[]> {
   const groups = new Map<string, Rink[]>();
   for (const rink of rinks) {
-    const key = getLocationKey(rink);
+    const key = getKey(rink);
     if (key === null) {
       continue;
     }
@@ -111,6 +133,22 @@ export function createSearchIndex(rinks: readonly Rink[]): Fuse<Rink> {
 }
 
 /**
+ * Gets the rink whose name, address and page on the city's site stand for a whole park. At a few
+ * parks, a refrigerated rink or a snow park has a page of its own, with a longer address.
+ */
+export function getMainRink(rinks: readonly Rink[]): Rink | undefined {
+  return [...rinks].sort((a, b) => a.hyperlink.length - b.hyperlink.length)[0];
+}
+
+/**
+ * Gets the rink whose name a park's card has: the main one, or if that doesn't match the filters or
+ * the search, the first one that does. Null if none do.
+ */
+export function getShownRink(rinks: readonly Rink[], matches: ReadonlySet<Rink>): Rink | null {
+  return getMainRink(rinks.filter((rink) => matches.has(rink))) ?? null;
+}
+
+/**
  * Checks if a rink's lastUpdated date is within the specified time window.
  */
 function isWithinTimeWindow(lastUpdatedIso: string, filter: LastUpdatedFilter): boolean {
@@ -121,14 +159,70 @@ function isWithinTimeWindow(lastUpdatedIso: string, filter: LastUpdatedFilter): 
 }
 
 /**
+ * Gets how far a rink is from a position in kilometers, or null if the rink has no coordinates.
+ */
+export function getRinkDistance(
+  { lat, lng }: Rink,
+  position: google.maps.LatLngLiteral
+): number | null {
+  return lat === undefined || lng === undefined ? null : distanceKm(position, { lat, lng });
+}
+
+/** Another place with rinks, and how far it is */
+export interface NearbyPlace {
+  /** All the rinks there, including those that don't match the filters */
+  readonly rinks: readonly Rink[];
+  /** From getShownRink. Null if no rink there matches the filters. */
+  readonly shownRink: Rink | null;
+  readonly distance: number; // In kilometers
+}
+
+/**
+ * Gets the places that are the closest to another one and have rinks that match the filters.
+ * @param filteredRinks - The rinks that match the filters
+ * @param locationKey - The other place's key, from getLocationKey
+ * @returns Also how many rinks the filters hide at the places that would otherwise be the closest
+ */
+export function getNearbyPlaces(
+  allRinks: readonly Rink[],
+  filteredRinks: readonly Rink[],
+  locationKey: string,
+  count: number
+): { readonly places: readonly NearbyPlace[]; readonly hiddenRinkCount: number } {
+  const groups = groupByLocation(allRinks);
+  const place = groups.get(locationKey)?.[0];
+  if (place?.lat === undefined || place.lng === undefined) {
+    return { places: [], hiddenRinkCount: 0 };
+  }
+  const position = { lat: place.lat, lng: place.lng };
+  const matches = new Set(filteredRinks);
+  const closest = Array.from(groups)
+    .flatMap(([key, rinks]) => {
+      const distance = rinks[0] ? getRinkDistance(rinks[0], position) : null;
+      const shownRink = getShownRink(rinks, matches);
+      return key === locationKey || distance === null ? [] : [{ key, rinks, shownRink, distance }];
+    })
+    .sort((a, b) => a.distance - b.distance);
+  return {
+    places: closest.filter(({ shownRink }) => shownRink !== null).slice(0, count),
+    hiddenRinkCount: closest
+      .slice(0, count)
+      .filter(({ shownRink }) => shownRink === null)
+      .flatMap(({ rinks }) => rinks).length,
+  };
+}
+
+/**
  * Filters rinks based on filter state, and sorts them: the best search matches first, then open
  * rinks, then the most recently updated.
  * @param searchIndex - From createSearchIndex, for the same rinks
+ * @param nearTo - Sorts the rinks closest to here first, before all of the above
  */
 export function filterRinks(
   allRinks: readonly Rink[],
   filterState: FilterState,
-  searchIndex: Fuse<Rink> | null
+  searchIndex: Fuse<Rink> | null,
+  nearTo: google.maps.LatLngLiteral | null = null
 ): readonly FilteredRink[] {
   const { showOpenOnly, showMultipleRinks, selectedTypes, searchTerm, lastUpdatedFilter } =
     filterState;
@@ -161,7 +255,16 @@ export function filterRinks(
     );
   }
 
+  const distances = new Map(
+    nearTo ? filtered.map(({ rink }) => [rink, getRinkDistance(rink, nearTo) ?? Infinity]) : []
+  );
+
   return [...filtered].sort((a, b) => {
+    const aDistance = distances.get(a.rink) ?? 0;
+    const bDistance = distances.get(b.rink) ?? 0;
+    if (aDistance !== bDistance) {
+      return aDistance < bDistance ? -1 : 1;
+    }
     if (a.searchScore !== b.searchScore) {
       return a.searchScore - b.searchScore;
     }

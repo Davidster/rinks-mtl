@@ -1,30 +1,51 @@
+import type { LastUpdatedFilter } from "./rinkFilters.js";
+
 export type Language = "en" | "fr";
 
 export interface ClientTranslations {
   /** BCP 47 locale for dates and times */
   readonly locale: string;
+  readonly homePath: string;
+  /** {park} is like "parc-jarry" (see parkLinks.ts) */
+  readonly parkPath: string;
+  readonly siteTitle: string;
+  /** {name} is the park */
+  readonly parkTitle: string;
   readonly statusOpen: string;
   readonly statusClosed: string;
   /** Lowercase; capitalized where it starts a line */
   readonly today: string;
   readonly yesterday: string;
-  /** Followed by when, e.g. "Updated today 10:06 a.m." */
-  readonly updated: string;
   readonly directions: string;
   readonly cityPage: string;
+  /** Goes from a park's details to the list. Short, since it is next to the park's name. */
+  readonly allRinks: string;
+  /** {when} is like "today 10:06 a.m.", or like "Dec 22" in the second one */
+  readonly statusUpdated: string;
+  readonly statusUpdatedOn: string;
+  /** Above the rinks closest to a park; {name} is the park */
+  readonly nearbyRinks: string;
+  /** {distance} is like "1.2 km" */
+  readonly distanceFromHere: string;
   /** {shown} rinks match the filters out of {total} */
   readonly shownOfTotal: string;
-  /** {n} is the number of rinks */
+  /** {n} is the number of rinks, or for a park like "2/3" */
   readonly openCountOne: string;
   readonly openCountOther: string;
   readonly closedCountOne: string;
   readonly closedCountOther: string;
+  readonly rinkType: string;
+  /** Shown after rinkType when some types are checked; {n} is the count */
+  readonly typesSelectedOne: string;
+  readonly typesSelectedOther: string;
+  readonly recentMaintenance: string;
+  /** The maintenance menu's options, in order. The first one turns the filter off. */
+  readonly maintenanceOptions: Readonly<Record<LastUpdatedFilter, string>>;
   /** Shown when a search only finds rinks that the filters hide */
   readonly noMatchesWithFilters: string;
   /** Buttons that turn the filters off; {n} is the number of rinks they hide */
   readonly showHiddenOne: string;
   readonly showHiddenOther: string;
-  readonly noRinkInfo: string;
   readonly unknown: string;
   readonly locationDenied: string;
   readonly locationUnavailable: string;
@@ -42,22 +63,40 @@ export interface ClientTranslations {
 const translations: Record<Language, ClientTranslations> = {
   fr: {
     locale: "fr-CA",
+    homePath: "/fr",
+    parkPath: "/fr/patinoires/{park}",
+    siteTitle: "Patinoires extérieures à Montréal : carte et conditions",
+    parkTitle: "{name} : patinoire extérieure et conditions de glace",
     statusOpen: "Ouverte",
     statusClosed: "Fermée",
     today: "aujourd'hui",
     yesterday: "hier",
-    updated: "Mis à jour",
     directions: "Itinéraire",
     cityPage: "Page de la Ville",
+    allRinks: "Patinoires",
+    statusUpdated: "Statut mis à jour par la Ville {when}",
+    statusUpdatedOn: "Statut mis à jour par la Ville le {when}",
+    nearbyRinks: "Patinoires à proximité",
+    distanceFromHere: "{distance} d'ici",
     shownOfTotal: "{shown} sur {total} patinoires",
     openCountOne: "{n} ouverte",
     openCountOther: "{n} ouvertes",
     closedCountOne: "{n} fermée",
     closedCountOther: "{n} fermées",
+    rinkType: "Type de patinoire",
+    typesSelectedOne: "{n} sélectionné",
+    typesSelectedOther: "{n} sélectionnés",
+    recentMaintenance: "Entretien récent",
+    maintenanceOptions: {
+      all: "N'importe quand",
+      "4h": "Entretien il y a moins de 4 h",
+      "12h": "Entretien il y a moins de 12 h",
+      "24h": "Entretien il y a moins de 24 h",
+      "7d": "Entretien il y a moins de 7 jours",
+    },
     noMatchesWithFilters: "Aucun résultat avec vos filtres.",
     showHiddenOne: "Afficher {n} patinoire masquée",
     showHiddenOther: "Afficher {n} patinoires masquées",
-    noRinkInfo: "Aucune information sur la patinoire disponible.",
     unknown: "Inconnu",
     locationDenied:
       "L'accès à votre position est bloqué. Autorisez-le dans les paramètres de votre navigateur.",
@@ -72,22 +111,40 @@ const translations: Record<Language, ClientTranslations> = {
   },
   en: {
     locale: "en-CA",
+    homePath: "/en",
+    parkPath: "/en/rinks/{park}",
+    siteTitle: "Montreal Outdoor Skating Rinks: Live Map & Ice Conditions",
+    parkTitle: "{name}: Outdoor Skating Rink & Ice Conditions",
     statusOpen: "Open",
     statusClosed: "Closed",
     today: "today",
     yesterday: "yesterday",
-    updated: "Updated",
     directions: "Directions",
     cityPage: "City page",
+    allRinks: "All rinks",
+    statusUpdated: "Status updated by the city {when}",
+    statusUpdatedOn: "Status updated by the city on {when}",
+    nearbyRinks: "Rinks near {name}",
+    distanceFromHere: "{distance} from here",
     shownOfTotal: "{shown} of {total} rinks",
     openCountOne: "{n} open",
     openCountOther: "{n} open",
     closedCountOne: "{n} closed",
     closedCountOther: "{n} closed",
+    rinkType: "Rink type",
+    typesSelectedOne: "{n} selected",
+    typesSelectedOther: "{n} selected",
+    recentMaintenance: "Recent maintenance",
+    maintenanceOptions: {
+      all: "Any time",
+      "4h": "Maintained in last 4 h",
+      "12h": "Maintained in last 12 h",
+      "24h": "Maintained in last 24 h",
+      "7d": "Maintained in last 7 days",
+    },
     noMatchesWithFilters: "No matches with your filters on.",
     showHiddenOne: "Show {n} hidden rink",
     showHiddenOther: "Show {n} hidden rinks",
-    noRinkInfo: "No rink information available.",
     unknown: "Unknown",
     locationDenied: "Location access is blocked. Allow it in your browser's settings.",
     locationUnavailable: "Couldn't find your location.",

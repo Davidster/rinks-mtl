@@ -4,18 +4,14 @@ In order, except for "Later" and "To discuss".
 
 ## 1. Getting found on Google
 
-Done: page titles, the rinks in the page's HTML, compression, Google Search Console, and a picture for
+Done: page titles, a page per park, the rinks in the pages' HTML, compression, Google Search Console, and a picture for
 shared links.
 
-- [ ] **A page per park.** People search for rinks by park name, like "patinoire parc jarry". Plan it
-      before writing code: what a page shows, its address, how people get to it from the map, and how
-      much code it adds. Each page needs useful content of its own, or Google may skip it.
-      Keep it simple, without a framework.
-  - Google Search Console, January to early August 2026: 695 clicks, 38,100 impressions, average
-    position 11.8, and 74% of clicks from phones. 151 different searches contain "parc".
-    "patinoire montreal" had 2,175 impressions, at position 9.5.
-  - There are 149 parks with 226 rinks. For 14 parks, the address of the city's page has a different
-    name in French and English, but both pages have the same position.
+- [ ] **Check that Google finds the parks' pages**, a few weeks after they are live: the "Pages" report
+      in Search Console, and searches that contain "parc". People search for rinks by park name, like
+      "patinoire parc jarry". Before these pages, from January to early August 2026: 695 clicks, 38,100
+      impressions, average position 11.8, and 74% of clicks from phones. 151 different searches
+      contained "parc". "patinoire montreal" had 2,175 impressions, at position 9.5.
 - [ ] **Links from other sites**, once the rest is done: Tourisme Montréal's
       [page about where to skate](https://www.mtl.org/fr/experience/ou-patiner-a-montreal), Montreal
       subreddits and hockey groups.
@@ -38,10 +34,24 @@ shared links.
 - [ ] **Fix dots when someone notices that they're off**, in `CORRECTED_POSITIONS` in
       `parkPositions.ts`. Anywhere inside the park is fine, so there's no need to go looking for them.
 - [ ] **New favicon.** It is still the hockey puck, which the map doesn't use anymore.
+- [ ] **Real travel distances** for the park whose details are open, from Google Routes, with a daily
+      limit so that it stays free. Distances are in a straight line for now.
+- [ ] **Measure how long visitors see old rinks.** The server refreshes them when someone opens the site
+      and its copy is more than 10 minutes old, but the page shows the old ones until that is done. It
+      seems to take a couple of seconds, which was never measured. Find out how long it takes (typical
+      and slowest), how often visitors get an old copy, how old it is, and how often the rinks had
+      really changed.
 - [ ] **ETags**, so that browsers don't download the page, scripts and rinks again when they haven't
       changed.
 
 ## To discuss
+
+- [ ] **Should the map move when the filters change?** On phones, the list now opens halfway, so the
+      matching rinks can end up behind it. Nothing is decided. The first idea was to center and zoom the
+      map on the matching rinks. The question is what to do when there are many: "Open now" can match
+      most of the city in January, and zooming out to all of them would make people lose their place.
+      - One option: make sure that the 3 matching parks closest to the middle of what is on screen are
+        visible, and don't move if they already are.
 
 - [ ] **Do people think that they're just using Google Maps?** The map fills most of the screen and
       looks like Google's, so visitors may not realize that this is its own site, with the city's rink

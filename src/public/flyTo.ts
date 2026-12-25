@@ -17,11 +17,6 @@ interface FlightPath {
   readonly at: (s: number) => { readonly travelled: number; readonly zoomDelta: number };
 }
 
-interface FlightCallbacks {
-  /** Called once the map is at the destination (not if cancelled). */
-  readonly onArrive?: () => void;
-}
-
 function easeInOut(t: number): number {
   return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
 }
@@ -74,8 +69,7 @@ function createFlightPath(viewportSize: number, distance: number, zoomDelta: num
 export function flyTo(
   map: google.maps.Map,
   center: google.maps.LatLngLiteral,
-  zoom: number,
-  { onArrive }: FlightCallbacks = {}
+  zoom: number
 ): () => void {
   const flight = new AbortController();
   const { signal } = flight;
@@ -83,7 +77,6 @@ export function flyTo(
   const arrive = (): void => {
     flight.abort();
     map.moveCamera({ center, zoom });
-    onArrive?.();
   };
 
   const viewport = map.getDiv();

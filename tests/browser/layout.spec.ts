@@ -71,6 +71,78 @@ test("warnings about the data can be seen, and don't cover the map", async ({
   }
 });
 
+for (const path of ["/fr", "/en"]) {
+  test(`a park's details fit on the screen, in ${path}`, async ({ site, page, isMobile }) => {
+    await site.open(path, null);
+    const getTop = (): Promise<number> =>
+      page.locator("#details").evaluate((element) => element.getBoundingClientRect().top);
+    if (isMobile) {
+      await site.press(page.locator("#mobile-list-header"));
+    }
+    await site.press(site.rinks.first());
+    const updated = page.locator(".park-updated");
+    const picture = page.locator(".park-picture");
+    await expect(picture).toBeInViewport({ ratio: 1 });
+    const spaceAboveCross = await picture.evaluate((svg) => {
+      const cross = svg.querySelector(".cross")?.getBoundingClientRect();
+      return (cross?.top ?? NaN) - svg.getBoundingClientRect().top;
+    });
+    expect(spaceAboveCross, "the picture isn't cut off").toBeGreaterThan(15);
+    expect((await picture.boundingBox())?.height, "stays thin").toBeLessThan(125);
+    await expect(page.locator(".park-links a").last()).toBeInViewport({ ratio: 1 });
+    await expect(updated).toBeInViewport({ ratio: 1 });
+    await expect(site.rinks.first()).not.toBeInViewport();
+
+    if (isMobile) {
+      const height = page.viewportSize()?.height ?? NaN;
+      expect(await getTop(), "leaves room for the map").toBeGreaterThan(height * 0.3);
+      await page.setViewportSize({ width: 320, height });
+
+      // Pulled down, only the park's name and address show, and the map ends above them
+      const { x, y } = (await page.locator("#details-grip").boundingBox()) ?? { x: NaN, y: NaN };
+      await page.mouse.move(x + 100, y + 5);
+      await page.mouse.down();
+      await page.mouse.move(x + 100, y + 100, { steps: 5 });
+      await page.mouse.move(x + 100, height - 20, { steps: 5 });
+      await page.mouse.up();
+      await expect(picture, "folds away").toHaveCSS("opacity", "0");
+      await expect(async () => {
+        // Not 1, since heights aren't whole numbers and the button's tap area is cut off a bit
+        await expect(page.locator(".park-address")).toBeInViewport({ ratio: 0.9, timeout: 500 });
+        await expect(page.locator(".all-rinks")).toBeInViewport({ ratio: 0.9, timeout: 500 });
+        await expect(page.locator(".park-links a").first()).not.toBeInViewport({ timeout: 500 });
+        const gap = await page.evaluate(() => {
+          const button = document.querySelector(".all-rinks")?.getBoundingClientRect();
+          const text = document.createRange();
+          text.selectNodeContents(document.querySelector(".park-name") ?? document.body);
+          const name = text.getBoundingClientRect();
+          return button && button.top < name.bottom ? button.left - name.right : NaN;
+        });
+        expect(gap, "the button is next to the name").toBeGreaterThanOrEqual(0);
+        const map = await page.locator("#map-container").boundingBox();
+        expect((map?.y ?? NaN) + (map?.height ?? NaN)).toBeLessThanOrEqual((await getTop()) + 1);
+      }).toPass({ timeout: 5_000 });
+      await site.press(page.locator("#details-grip"));
+      await expect(picture).toHaveCSS("opacity", "1");
+    }
+    const overflow = await page
+      .locator("#details-content")
+      .evaluate((element) => element.scrollWidth - element.clientWidth);
+    expect(overflow, "can't scroll sideways").toBe(0);
+
+    if (isMobile) {
+      await site.press(page.locator("#details-grip"));
+      await expect(async () => expect(await getTop()).toBeCloseTo(154, 0)).toPass();
+    }
+    await page.locator(".nearby .rink").last().scrollIntoViewIfNeeded();
+    await expect(page.locator(".nearby .rink").last()).toBeInViewport({ ratio: 1 });
+    await page.locator(".all-rinks").scrollIntoViewIfNeeded();
+    await site.press(page.locator(".all-rinks"));
+    await expect(site.rinks.first()).toBeInViewport();
+    await expect(page.locator(".park-name")).not.toBeInViewport();
+  });
+}
+
 test("everything fits on the screen and can be seen", async ({ site, page, isMobile }) => {
   await site.open("/fr", null);
   const overflow = await page.evaluate(
@@ -92,6 +164,18 @@ test("everything fits on the screen and can be seen", async ({ site, page, isMob
   const firstRink = site.rinks.first();
   if (isMobile) {
     await expect(firstRink).not.toBeInViewport();
+
+    // A filter shows the list halfway, and a park goes back to that
+    const body = page.locator("body");
+    await site.press(site.chips.locator("label").filter({ hasText: "Ouvertes" }));
+    await expect(firstRink).toBeInViewport({ ratio: 1 });
+    await site.press(firstRink);
+    await expect(page.locator(".park-picture")).toBeInViewport({ ratio: 1 });
+    await site.press(page.locator(".all-rinks"));
+    await expect(firstRink).toBeInViewport({ ratio: 1 });
+    await expect(body).toHaveClass(/list-half/);
+    await site.press(site.chips.locator("label").filter({ hasText: "Ouvertes" }));
+
     await site.press(site.search);
   }
   await site.search.fill("jarry");

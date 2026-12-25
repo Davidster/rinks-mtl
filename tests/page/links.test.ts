@@ -4,7 +4,9 @@
 
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { countType, OPEN_COUNT, RINKS, Site, type SiteOptions } from "./site.js";
+import { homePage } from "../../src/pages/home.js";
+import { JSDOM } from "./loadJsdom.js";
+import { getType, OPEN_COUNT, PLACES, RINKS, Site, type SiteOptions } from "./site.js";
 
 function open(t: TestContext, options: SiteOptions = {}): Promise<Site> {
   return Site.open(t, { drawing: null, ...options });
@@ -12,15 +14,15 @@ function open(t: TestContext, options: SiteOptions = {}): Promise<Site> {
 
 test("links with filters open with them, and keep them", async (t) => {
   const links = [
-    ["?open=true", OPEN_COUNT],
+    ["?open=true", PLACES.filter((place) => place.isOpen).length],
     ["?types=Patinoire+avec+bandes&search=grier", 1],
     ["?open=true&types=Anneau+de+glace", 0],
-    ["?open=nonsense&updated=nonsense&types=nonsense", RINKS.length],
+    ["?open=nonsense&updated=nonsense&types=nonsense", PLACES.length],
   ] as const;
-  assert.ok(countType("Patinoire avec bandes") > 1);
+  assert.ok(getType("Patinoire avec bandes").length > 1);
   for (const [query, count] of links) {
     const site = await open(t, { path: `/fr${query}` });
-    assert.equal(site.rinks.length, count, query);
+    assert.equal(site.cards.length, count, query);
     assert.equal(site.query, query.includes("nonsense") ? "" : query);
   }
 });
@@ -28,7 +30,7 @@ test("links with filters open with them, and keep them", async (t) => {
 test("the list from the server is the same as the page's own, which replaces it", async (t) => {
   for (const isMobile of [false, true]) {
     const lists = [];
-    for (const rinksInHtml of [[], RINKS, RINKS.slice(1)]) {
+    for (const rinksInHtml of [undefined, RINKS, RINKS.slice(1)]) {
       const site = await open(t, { isMobile, rinksInHtml });
       lists.push(site.getAll(".rinks-list").map((list) => list.innerHTML));
     }
@@ -37,18 +39,43 @@ test("the list from the server is the same as the page's own, which replaces it"
   }
 });
 
-test("the back button brings the filters back", async (t) => {
-  const site = await open(t);
-  await site.goBack("?open=true&updated=24h");
-  assert.equal(site.query, "?open=true&updated=24h");
-  await site.goBack("");
-  assert.equal(site.rinks.length, RINKS.length);
+test("the server's search and filters are the same as the page's own, so nothing moves", async (t) => {
+  for (const query of [
+    "",
+    "?open=true&updated=24h",
+    "?multiple=true&types=Anneau+de+glace&search=%22%3Cparc",
+    "?types=Anneau+de+glace,Patinoire+avec+bandes,nonsense&updated=7d",
+  ]) {
+    const site = await open(t, { path: `/fr${query}` });
+    const { document } = new JSDOM(homePage("fr", { rinks: RINKS, query })).window;
+    assert.deepEqual(readFilters(document), readFilters(site.document), query);
+  }
 });
+
+/** Gets everything about the search and filters that can be seen before opening a menu */
+function readFilters(document: Document): readonly unknown[] {
+  return [
+    ...[...document.querySelectorAll(".chip")].map((chip) => [
+      chip.textContent?.replace(/\s+/g, " ").trim(),
+      chip.querySelector("input")?.checked,
+      chip.parentElement?.classList.contains("has-selection"),
+    ]),
+    ...[...document.querySelectorAll<HTMLInputElement>(".search-box input")].map(
+      ({ value, parentElement }) => [
+        value,
+        parentElement?.querySelector(".search-box-clear")?.classList.contains("hidden"),
+      ]
+    ),
+    ...[...document.querySelectorAll<HTMLInputElement>(".maintenance-menu input:checked")].map(
+      ({ value }) => value
+    ),
+  ];
+}
 
 test("is also in English", async (t) => {
   const site = await open(t, { path: "/en?open=true" });
   assert.match(site.summary, new RegExp(`^${OPEN_COUNT} of \\d+ rinks$`));
-  assert.match(site.rinks[0]?.textContent ?? "", /Open/);
+  assert.match(site.cards[0]?.textContent ?? "", /Open/);
 });
 
 test("the update time and the information window", async (t) => {
@@ -97,12 +124,21 @@ test("phone: the list opens and closes by pressing, with Escape, or by pulling i
   const [slow, fast] = [0.2, 2];
   await site.drag(header, -60, slow);
   expectOpen(false, "A small pull up isn't enough");
-  await site.drag(header, -400, slow);
-  expectOpen(true, "A long one is");
-  await site.drag(header, 60, slow);
+  assert.equal(site.isListHalf, false);
+  await site.drag(header, -300, slow);
+  assert.ok(site.isListHalf, "A longer one opens it halfway");
+  await site.press(header);
+  expectOpen(true);
+  await site.press(header);
+  await site.drag(header, -500, slow);
+  expectOpen(true, "A long one opens it all the way");
+  await site.drag(header, 40, slow);
   expectOpen(true, "A small pull down isn't enough");
-  await site.drag(header, 60, fast);
-  expectOpen(false, "But a flick is");
+  await site.drag(header, 40, fast);
+  assert.ok(site.isListHalf, "But a flick is");
+  await site.drag(header, 40, fast);
+  assert.equal(site.isListHalf, false);
+  expectOpen(false);
   await site.drag(header, 60, fast);
   expectOpen(false, "Pulling the wrong way does nothing");
 

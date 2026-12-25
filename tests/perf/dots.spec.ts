@@ -21,7 +21,7 @@ for (const drawing of ["canvas", "raster", "no-canvas"] as const) {
 
     await site.moveMap(CLOSED, 15);
     await site.pressMiddleOfMap();
-    await expect(page.locator(".rink-popup-header h2:visible")).toHaveText([CLOSED.name]);
-    await expect(page.locator(".rink-popup-actions a").last()).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".park-name")).toHaveText(CLOSED.name);
+    await expect(page.locator(".park-links a").last()).toBeInViewport({ ratio: 1 });
   });
 }

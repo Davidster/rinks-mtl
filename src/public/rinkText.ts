@@ -3,7 +3,22 @@
  * the page.
  */
 
-import { getLocationKey, simplifyForSearch, type FilteredRink, type Rink } from "./rinkFilters.js";
+import { getParkPath } from "./parkLinks.js";
+import { parkPictureHtml } from "./parkPicture.js";
+import {
+  getLocationKey,
+  getMainRink,
+  getParkKey,
+  getRinkDistance,
+  getShownRink,
+  groupRinks,
+  simplifyForSearch,
+  type FilteredRink,
+  type getNearbyPlaces,
+  type LastUpdatedFilter,
+  type NearbyPlace,
+  type Rink,
+} from "./rinkFilters.js";
 import type { ClientTranslations } from "./translations.js";
 
 // The city's times are Montreal times, so "today" means today in Montreal
@@ -46,6 +61,31 @@ export function highlightText(originalText: string, searchTerm: string): string 
     html += `<span class="highlight">${escapeHtml(text.slice(start, end))}</span>`;
   }
   return html + escapeHtml(text.slice(end));
+}
+
+/**
+ * Gets what the "open" chip shows after its name, like " (3)".
+ */
+export function openCountText(rinks: readonly Rink[]): string {
+  return ` (${rinks.filter((rink) => rink.isOpen).length})`;
+}
+
+/**
+ * Gets what the maintenance chip shows: the chosen option, or the filter's name if it is off.
+ */
+export function maintenanceChipText(filter: LastUpdatedFilter, t: ClientTranslations): string {
+  return filter === "all" ? t.recentMaintenance : t.maintenanceOptions[filter];
+}
+
+/**
+ * Gets what the rink type chip shows: how many types are checked, or only the filter's name if none
+ * are, which means all types.
+ */
+export function typeChipText(checkedCount: number, t: ClientTranslations): string {
+  const template = isSingular(checkedCount, t) ? t.typesSelectedOne : t.typesSelectedOther;
+  return checkedCount === 0
+    ? t.rinkType
+    : `${t.rinkType} (${template.replace("{n}", String(checkedCount))})`;
 }
 
 /**
@@ -99,6 +139,27 @@ export function formatUpdated(rink: Rink, t: ClientTranslations): string {
   return (isSameYear ? formats.day : formats.dayAndYear).format(date);
 }
 
+const distanceFormats = new Map<string, Intl.NumberFormat>();
+
+/**
+ * Formats a distance: "0.5 km", or "12 km" from 10 km, where the decimal doesn't matter anymore.
+ */
+export function formatDistance(km: number, { locale }: ClientTranslations): string {
+  const rounded = Math.max(0.1, Math.round(km * 10) / 10);
+  const digits = rounded < 10 ? 1 : 0;
+  const key = `${locale} ${digits}`;
+  const format =
+    distanceFormats.get(key) ??
+    new Intl.NumberFormat(locale, {
+      style: "unit",
+      unit: "kilometer",
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+  distanceFormats.set(key, format);
+  return format.format(rounded).replace(/\s/g, "\u00a0"); // Keeps the unit on the same line
+}
+
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -121,62 +182,212 @@ export function updatedTimeHtml(
   return `<time class="updated-time" datetime="${date.toISOString()}" title="${escapeHtml(full)}" data-short="${escapeHtml(short)}" data-full="${escapeHtml(full)}">${escapeHtml(short)}</time>`;
 }
 
+const pluralRules = new Map<string, Intl.PluralRules>();
+
 /**
- * Formats a rink's status like on the map: a green or gray dot and a word.
+ * Checks whether a number of rinks is singular. In French, zero is too.
  */
-export function rinkStatusHtml(rink: Rink, t: ClientTranslations): string {
-  return rink.isOpen
-    ? `<span class="rink-status open"><span class="status-dot" aria-hidden="true"></span>${t.statusOpen}</span>`
-    : `<span class="rink-status"><span class="status-dot closed" aria-hidden="true"></span>${t.statusClosed}</span>`;
+export function isSingular(count: number, { locale }: ClientTranslations): boolean {
+  const rules = pluralRules.get(locale) ?? new Intl.PluralRules(locale);
+  pluralRules.set(locale, rules);
+  return rules.select(count) === "one";
+}
+
+/**
+ * Formats a status like on the map: a green or gray dot and its text.
+ */
+export function statusHtml(isOpen: boolean, text: string): string {
+  return isOpen
+    ? `<span class="rink-status open"><span class="status-dot" aria-hidden="true"></span>${text}</span>`
+    : `<span class="rink-status"><span class="status-dot closed" aria-hidden="true"></span>${text}</span>`;
+}
+
+/**
+ * Formats the status of a park's rinks: "Open" or "Closed", or if there are several, how many are
+ * open, like "2/2 open". That also tells visitors that there are several. It is green if any is
+ * open, like the park's dot on the map.
+ */
+function parkStatusHtml(rinks: readonly Rink[], t: ClientTranslations): string {
+  const openCount = rinks.filter((rink) => rink.isOpen).length;
+  if (rinks.length === 1) {
+    return statusHtml(openCount > 0, openCount > 0 ? t.statusOpen : t.statusClosed);
+  }
+  const text = isSingular(openCount, t) ? t.openCountOne : t.openCountOther;
+  return statusHtml(openCount > 0, text.replace("{n}", `${openCount}/${rinks.length}`));
 }
 
 interface ListOptions {
+  /** Including those that don't match the filters, since the cards count all of a park's rinks */
+  readonly allRinks: readonly Rink[];
   readonly searchTerm: string;
-  /** Location whose rinks are outlined */
-  readonly selectedLocationKey: string | null;
+  /** Where the visitor is, to show how far the parks are. Null if that isn't known. */
+  readonly userLocation: google.maps.LatLngLiteral | null;
 }
 
 /**
- * Formats a single rink for the list. A rink on the map is one button (its name, stretched over the
- * card) that flies to it; one that isn't links to the city's page instead.
+ * Formats a park's card, which is one link (its name, stretched over the card) to the park's page. A
+ * park that isn't on the map has none, so it links to the city's page instead.
+ * @param rinks - All the rinks there
+ * @param shownRink - The one whose name and link the card has
  */
-function rinkCardHtml(
-  { rink, index }: FilteredRink,
+function parkCardHtml(
+  rinks: readonly Rink[],
+  shownRink: Rink,
   t: ClientTranslations,
-  { searchTerm, selectedLocationKey }: ListOptions
+  content: { readonly heading: "h3" | "h4"; readonly nameHtml: string; readonly metaHtml: string }
 ): string {
-  const nameHtml = highlightText(rink.name, searchTerm);
-  const locationKey = getLocationKey(rink);
+  const { heading, nameHtml, metaHtml } = content;
+  const locationKey = getLocationKey(shownRink);
   const classes = [
     "rink",
-    rink.isOpen ? "open" : "closed",
+    rinks.some((rink) => rink.isOpen) ? "open" : "closed",
     locationKey !== null ? "locatable" : "",
-    locationKey !== null && locationKey === selectedLocationKey ? "selected" : "",
   ].join(" ");
   const name =
     locationKey !== null
-      ? `<button type="button">${nameHtml}</button>`
-      : `<a href="${escapeHtml(rink.hyperlink)}" target="_blank" rel="noopener noreferrer">${nameHtml}</a>`;
-
+      ? `<a href="${getParkPath(rinks, t)}">${nameHtml}</a>`
+      : `<a href="${escapeHtml(shownRink.hyperlink)}" target="_blank" rel="noopener noreferrer">${nameHtml}</a>`;
   return `
-    <div class="${classes}" data-rink-index="${index}" data-is-open="${rink.isOpen}" data-location-key="${locationKey ?? ""}">
+    <div class="${classes}" data-park-key="${escapeHtml(getParkKey(shownRink))}" data-location-key="${locationKey ?? ""}">
       <div class="rink-head">
-        <h3 class="rink-name">${name}</h3>
-        ${rinkStatusHtml(rink, t)}
+        <${heading} class="rink-name">${name}</${heading}>
+        ${parkStatusHtml(rinks, t)}
       </div>
-      <p class="rink-type">${highlightText(rink.type, searchTerm)}</p>
-      <p class="rink-meta">${highlightText(rink.address, searchTerm)} · ${updatedTimeHtml(rink, t, { capitalizeFirst: true })}</p>
+      <p class="rink-meta">${metaHtml}</p>
     </div>
   `;
 }
 
 /**
- * Formats the list of rinks.
+ * Formats the list of rinks: one card for every park that has any of them, in the same order. The
+ * types are only in the park's details, since there is no short way to say them (see AGENTS.md).
  */
 export function rinksListHtml(
   filteredRinks: readonly FilteredRink[],
   t: ClientTranslations,
-  options: ListOptions
+  { allRinks, searchTerm, userLocation }: ListOptions
 ): string {
-  return filteredRinks.map((filteredRink) => rinkCardHtml(filteredRink, t, options)).join("");
+  const shownRinks = new Set(filteredRinks.map(({ rink }) => rink));
+  const parks = groupRinks(allRinks, getParkKey);
+  return [...new Set(filteredRinks.map(({ rink }) => getParkKey(rink)))]
+    .map((parkKey) => {
+      const rinks = parks.get(parkKey) ?? [];
+      const shownRink = getShownRink(rinks, shownRinks);
+      if (!shownRink) {
+        return "";
+      }
+      const distance = userLocation && getRinkDistance(shownRink, userLocation);
+      const distanceHtml =
+        distance === null
+          ? ""
+          : `<strong class="rink-distance">${formatDistance(distance, t)}</strong>`;
+      const updatedHtml = updatedTimeHtml(getLatest(rinks) ?? shownRink, t, {
+        capitalizeFirst: true,
+      });
+      return parkCardHtml(rinks, shownRink, t, {
+        heading: "h3",
+        nameHtml: highlightText(shownRink.name, searchTerm),
+        metaHtml: `<span>${highlightText(shownRink.address, searchTerm)} · ${updatedHtml}</span>${distanceHtml}`,
+      });
+    })
+    .join("");
+}
+
+/**
+ * Gets the most recently updated of the rinks at one place.
+ */
+function getLatest(rinks: readonly Rink[]): Rink | undefined {
+  return [...rinks].sort((a, b) => ((a.lastUpdated ?? "") < (b.lastUpdated ?? "") ? 1 : -1))[0];
+}
+
+/**
+ * Formats a park near the one whose details are shown, like a card in the list.
+ */
+function nearbyCardHtml(
+  { rinks, shownRink, distance }: NearbyPlace,
+  t: ClientTranslations
+): string {
+  const latest = getLatest(rinks);
+  if (!shownRink || !latest) {
+    return "";
+  }
+  const distanceText = t.distanceFromHere.replace("{distance}", formatDistance(distance, t));
+  return parkCardHtml(rinks, shownRink, t, {
+    heading: "h4",
+    nameHtml: escapeHtml(shownRink.name),
+    metaHtml: `<span>${distanceText} · ${updatedTimeHtml(latest, t, { capitalizeFirst: true })}</span>`,
+  });
+}
+
+/**
+ * Formats the button that turns the filters off, for when they hide rinks.
+ * @param isEmpty - Whether no other rinks are shown, which it then says
+ */
+export function hiddenRinksHtml(
+  hiddenCount: number,
+  t: ClientTranslations,
+  { isEmpty }: { readonly isEmpty: boolean }
+): string {
+  if (hiddenCount === 0) {
+    return "";
+  }
+  const text = isSingular(hiddenCount, t) ? t.showHiddenOne : t.showHiddenOther;
+  return `<div class="no-matches">${isEmpty ? `<p>${t.noMatchesWithFilters}</p>` : ""}<button type="button" class="show-hidden-rinks">${text.replace("{n}", String(hiddenCount))}</button></div>`;
+}
+
+interface DetailsOptions {
+  /** Where the visitor is, to show how far the park is. Null if that isn't known. */
+  readonly userLocation: google.maps.LatLngLiteral | null;
+  readonly nearby: ReturnType<typeof getNearbyPlaces>;
+}
+
+/**
+ * Formats the details of a park: its name and address, links to directions and the city's page, the
+ * status of each of its rinks, and the rinks near it.
+ * @param rinks - The rinks there, which all have the same coordinates
+ */
+export function parkDetailsHtml(
+  rinks: readonly Rink[],
+  t: ClientTranslations,
+  { userLocation, nearby }: DetailsOptions
+): string {
+  const mainRink = getMainRink(rinks);
+  const latest = getLatest(rinks);
+  if (!mainRink || !latest) {
+    return "";
+  }
+  const { name, address, hyperlink, lat, lng } = mainRink;
+  const distance = userLocation && getRinkDistance(mainRink, userLocation);
+  const distanceHtml =
+    distance === null ? "" : ` · <strong>${formatDistance(distance, t)}</strong>`;
+  const destination = lat !== undefined && lng !== undefined ? `${lat},${lng}` : address;
+  const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`;
+  const rows = rinks
+    .map((rink) => `<li><span>${escapeHtml(rink.type)}</span>${parkStatusHtml([rink], t)}</li>`)
+    .join("");
+  const when = formatUpdated(latest, t);
+  const isRecent = when.startsWith(t.today) || when.startsWith(t.yesterday);
+  const updatedHtml = (isRecent ? t.statusUpdated : t.statusUpdatedOn).replace("{when}", () =>
+    updatedTimeHtml(latest, t, { capitalizeFirst: false })
+  );
+
+  return `
+    <div class="park" data-location-key="${getLocationKey(mainRink) ?? ""}">
+      ${parkPictureHtml(rinks.some((rink) => rink.isOpen))}
+      <h2 class="park-name" tabindex="-1">${escapeHtml(name)}</h2>
+      <a class="all-rinks" href="${t.homePath}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>${t.allRinks}</a>
+      <p class="park-address">${escapeHtml(address || t.unknown)}${distanceHtml}</p>
+      <div class="park-links">
+        <a class="chip" href="${directionsUrl}" target="_blank" rel="noopener noreferrer"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-7a3 3 0 0 1 3-3h11M15 6l4 4-4 4" /></svg>${t.directions}</a>
+        <a class="chip" href="${escapeHtml(hyperlink)}" target="_blank" rel="noopener noreferrer">${t.cityPage}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg></a>
+      </div>
+      <ul class="park-rinks">${rows}</ul>
+      <p class="park-updated">${updatedHtml}</p>
+    </div>
+    <section class="nearby">
+      <h3>${t.nearbyRinks.replace("{name}", () => escapeHtml(name))}</h3>
+      ${nearby.places.map((place) => nearbyCardHtml(place, t)).join("")}
+      ${hiddenRinksHtml(nearby.hiddenRinkCount, t, { isEmpty: nearby.places.length === 0 })}
+    </section>
+  `;
 }
