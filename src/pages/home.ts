@@ -1111,6 +1111,23 @@ export function homePage(
       text-underline-offset: 2px;
       cursor: help;
     }
+    /* An open rink's date, with a warning sign, when it is old (see public/rinkText.ts) */
+    .old-update,
+    .park-updated.old {
+      color: #8a5200;
+      font-weight: 600;
+    }
+    .old-update {
+      white-space: nowrap;
+    }
+    .old-update svg {
+      margin-right: 3px;
+      vertical-align: -2px;
+    }
+    .old-update .updated-time,
+    .old .updated-time {
+      text-decoration-color: #c9a063;
+    }
     .rink .highlight {
       background-color: #fff3cd;
       border-radius: 2px;
@@ -1273,6 +1290,14 @@ export function homePage(
       color: #5f6b76;
       font-size: 13px;
       line-height: 1.4;
+    }
+    .park-updated.old {
+      display: flex;
+      gap: 7px;
+    }
+    .park-updated.old svg {
+      flex-shrink: 0;
+      margin-top: 1px;
     }
     .nearby {
       display: flex;

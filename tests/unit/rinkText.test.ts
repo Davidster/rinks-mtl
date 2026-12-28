@@ -23,6 +23,8 @@ const RINK: Rink = FIRST_RINK;
 
 const { body } = new JSDOM().window.document;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** Formats a date in both languages as seen at some moment, with plain spaces */
 function format(t: TestContext, updated: string, now: string): readonly [string, string] {
   t.mock.timers.reset();
@@ -197,10 +199,12 @@ test("the list only shows distances once the visitor's location is known", () =>
 
 test("a park's details say everything about its rinks", (t) => {
   setNow(t, SAVED_ON);
+  const lastUpdated = new Date(SAVED_ON.getTime() - DAY_MS).toISOString();
   const at = (lat: number, changes: Partial<Rink>): Rink => ({
     ...RINK,
     lat,
     lng: -73.6,
+    lastUpdated,
     ...changes,
   });
   const park = [
@@ -230,7 +234,7 @@ test("a park's details say everything about its rinks", (t) => {
   assert.deepEqual(english(".nearby h3"), ["Rinks near Parc <A>"]);
   assert.match(english(".nearby .rink")[0] ?? "", /^Parc C 1\/2 open 1\.2 km from here · /);
 
-  t.mock.timers.setTime(SAVED_ON.getTime() + 3 * 24 * 60 * 60 * 1000);
+  t.mock.timers.setTime(SAVED_ON.getTime() + 1.5 * DAY_MS);
   assert.match(show(EN, null)(".park-updated")[0] ?? "", / by the city on \w+ \d+$/);
   assert.match(show(FR, null)(".park-updated")[0] ?? "", / par la Ville le \d+ \S+$/);
 
@@ -247,6 +251,64 @@ test("a park's details say everything about its rinks", (t) => {
   assert.deepEqual(show(EN, null, { places: [], hiddenRinkCount: 7 })(".no-matches"), [
     "No matches with your filters on.Show 7 hidden rinks",
   ]);
+});
+
+test("an open rink's date stands out after 3 days without an update", (t) => {
+  const NOW = "2026-12-28T17:00:00.000Z";
+  setNow(t, NOW);
+  /** Shows a park in the list and by itself. Every rink is open or closed, and was updated some days ago. */
+  const show = (rinks: readonly (readonly [isOpen: boolean, days: number])[], language = EN) => {
+    const park = makePark(
+      "A",
+      45.5,
+      rinks.map(([isOpen]) => isOpen)
+    ).map((rink, index) => ({
+      ...rink,
+      lastUpdated: new Date(Date.parse(NOW) - (rinks[index]?.[1] ?? NaN) * DAY_MS).toISOString(),
+    }));
+    const [card] = readCards(park, ".rink-meta", { language });
+    const label = body.querySelector(".old-update svg")?.getAttribute("aria-label");
+    body.innerHTML = parkDetailsHtml(park, language, {
+      userLocation: null,
+      nearby: { places: [], hiddenRinkCount: 0 },
+    });
+    const details = body.querySelector(".park-updated");
+    const text = details?.textContent.replace(/\s+/g, " ").trim();
+    assert.equal(details?.classList.contains("old"), label !== undefined, "The same in both");
+    return [card, label, text];
+  };
+
+  assert.deepEqual(show([[true, 12]]), [
+    ...["A street · Dec 16", "Not updated since", "Not updated since December 16"],
+  ]);
+  assert.deepEqual(show([[true, 12]], FR), [
+    "A street · 16 déc.",
+    "Aucune mise à jour depuis le",
+    "Aucune mise à jour depuis le 16 décembre",
+  ]);
+  assert.equal(show([[true, 3.01]])[2], "Not updated since December 25");
+  assert.equal(show([[true, 400]])[2], "Not updated since November 23, 2025");
+
+  // Recent ones, and closed rinks, for which an old date means nothing
+  const onDec25 = ["A street · Dec 25", undefined, "Status updated by the city on Dec 25"];
+  assert.deepEqual(show([[true, 2.99]]), onDec25);
+  assert.equal(show([[false, 12]])[2], "Status updated by the city on Dec 16");
+
+  // Another rink's update doesn't say anything about the open one
+  assert.deepEqual(
+    show([
+      [false, 2.99],
+      [true, 12],
+    ]).slice(0, 2),
+    [...["A street · Dec 16", "Not updated since"]]
+  );
+  assert.deepEqual(
+    show([
+      [true, 2.99],
+      [false, 12],
+    ]),
+    onDec25
+  );
 });
 
 test("the city's data can't add HTML to the page", () => {

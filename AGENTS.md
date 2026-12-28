@@ -130,6 +130,10 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
   - If it isn't, or you can't tell, don't mark it: tell the user.
   - All 149 parks were checked on 2026-12-24. For about 25 big ones, no source showed exactly where in
     the park the rink is.
+- An open rink that wasn't updated for 3 days stays green and under "Open now", since we never contradict the city, but
+  its date stands out (`getOldOpenRink` in `src/public/rinkText.ts`). The user chose the 3 days on 2026-12-28, as a
+  judgment call. Closed rinks don't get this: 141 of Montreal's 222 had not been updated in over a month, which means
+  nothing.
 - `/api/updates` tells open pages about every refresh. `src/public/liveRinks.ts`
   listens to it, and only downloads `/api/rinks` again if the rinks changed.
 - `src/public/freshness.ts` says how old the rinks are, and warns after 2 hours. It

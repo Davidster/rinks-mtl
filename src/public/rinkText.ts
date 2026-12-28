@@ -24,6 +24,12 @@ import type { ClientTranslations } from "./translations.js";
 // The city's times are Montreal times, so "today" means today in Montreal
 const MONTREAL_TIME_ZONE = "America/Toronto";
 
+/**
+ * How long ago an open rink can have been updated before its date stands out, since snow and
+ * skaters change the ice in a few days. The user's judgment, on 2026-12-28.
+ */
+const MAX_OPEN_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+
 const montrealDay = new Intl.DateTimeFormat("en-CA", { timeZone: MONTREAL_TIME_ZONE });
 
 /**
@@ -36,6 +42,15 @@ export function escapeHtml(text: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+/**
+ * Draws a warning sign.
+ * @param label - What it tells screen readers, if there are no words next to it that say it
+ */
+export function warningIconHtml(size: number, label?: string): string {
+  const role = label === undefined ? `aria-hidden="true"` : `role="img" aria-label="${label}"`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${role}><path d="M12 3.5L2.5 20h19z" /><path d="M12 10v4.5" /><path d="M12 17.3h.01" /></svg>`;
 }
 
 /**
@@ -98,6 +113,8 @@ function createDateFormats(locale: string) {
     time: create({ hour: "numeric", minute: "2-digit" }),
     day: create({ month: "short", day: "numeric" }),
     dayAndYear: create({ month: "short", day: "numeric", year: "numeric" }),
+    longDay: create({ month: "long", day: "numeric" }),
+    longDayAndYear: create({ month: "long", day: "numeric", year: "numeric" }),
     full: create({ dateStyle: "long", timeStyle: "short" }),
   };
 }
@@ -113,8 +130,9 @@ function getDateFormats({ locale }: ClientTranslations): ReturnType<typeof creat
 /**
  * Formats when a rink was last updated: "today 10:06 a.m.", "yesterday 4:12 p.m." or "Apr 14",
  * with the year added when it isn't this year. Falls back to the city's own text.
+ * @param hasLongMonth - Whether to write the whole month, like "April 14"
  */
-export function formatUpdated(rink: Rink, t: ClientTranslations): string {
+export function formatUpdated(rink: Rink, t: ClientTranslations, hasLongMonth = false): string {
   if (!rink.lastUpdated) {
     return rink.lastUpdatedRaw;
   }
@@ -136,6 +154,9 @@ export function formatUpdated(rink: Rink, t: ClientTranslations): string {
     return `${t.yesterday} ${formats.time.format(date)}`;
   }
   const isSameYear = day.slice(0, 4) === today.slice(0, 4);
+  if (hasLongMonth) {
+    return (isSameYear ? formats.longDay : formats.longDayAndYear).format(date);
+  }
   return (isSameYear ? formats.day : formats.dayAndYear).format(date);
 }
 
@@ -171,9 +192,13 @@ function capitalize(text: string): string {
 export function updatedTimeHtml(
   rink: Rink,
   t: ClientTranslations,
-  { capitalizeFirst }: { readonly capitalizeFirst: boolean }
+  {
+    capitalizeFirst,
+    hasLongMonth = false,
+  }: { readonly capitalizeFirst: boolean; readonly hasLongMonth?: boolean }
 ): string {
-  const short = capitalizeFirst ? capitalize(formatUpdated(rink, t)) : formatUpdated(rink, t);
+  const text = formatUpdated(rink, t, hasLongMonth);
+  const short = capitalizeFirst ? capitalize(text) : text;
   const date = rink.lastUpdated ? new Date(rink.lastUpdated) : null;
   if (!date || Number.isNaN(date.getTime())) {
     return escapeHtml(short);
@@ -281,13 +306,10 @@ export function rinksListHtml(
         distance === null
           ? ""
           : `<strong class="rink-distance">${formatDistance(distance, t)}</strong>`;
-      const updatedHtml = updatedTimeHtml(getLatest(rinks) ?? shownRink, t, {
-        capitalizeFirst: true,
-      });
       return parkCardHtml(rinks, shownRink, t, {
         heading: "h3",
         nameHtml: highlightText(shownRink.name, searchTerm),
-        metaHtml: `<span>${highlightText(shownRink.address, searchTerm)} · ${updatedHtml}</span>${distanceHtml}`,
+        metaHtml: `<span>${highlightText(shownRink.address, searchTerm)} · ${cardUpdatedHtml(rinks, t)}</span>${distanceHtml}`,
       });
     })
     .join("");
@@ -301,21 +323,60 @@ function getLatest(rinks: readonly Rink[]): Rink | undefined {
 }
 
 /**
+ * Gets the open rink whose old date should stand out, if none of the open rinks at one place were
+ * updated recently. The closed ones don't count: they often stay the same for months.
+ */
+function getOldOpenRink(rinks: readonly Rink[]): Rink | undefined {
+  const latest = getLatest(rinks.filter((rink) => rink.isOpen));
+  const age = Date.now() - Date.parse(latest?.lastUpdated ?? "");
+  return age > MAX_OPEN_AGE_MS ? latest : undefined; // Not if there is no date
+}
+
+/**
+ * Formats when a park was last updated for its card, with a warning sign if it is open and that was
+ * a while ago. There is no room for the words there: the park's details have them.
+ */
+function cardUpdatedHtml(rinks: readonly Rink[], t: ClientTranslations): string {
+  const oldRink = getOldOpenRink(rinks);
+  if (oldRink) {
+    const icon = warningIconHtml(13, t.notUpdatedSince.replace("{when}", "").trim());
+    return `<span class="old-update">${icon}${updatedTimeHtml(oldRink, t, { capitalizeFirst: true })}</span>`;
+  }
+  const latest = getLatest(rinks);
+  return latest ? updatedTimeHtml(latest, t, { capitalizeFirst: true }) : "";
+}
+
+/**
+ * Formats when a park was last updated for its details. If it is open and that was a while ago, it
+ * says so and stands out.
+ */
+function parkUpdatedHtml(rinks: readonly Rink[], latest: Rink, t: ClientTranslations): string {
+  const oldRink = getOldOpenRink(rinks);
+  if (oldRink) {
+    const timeHtml = updatedTimeHtml(oldRink, t, { capitalizeFirst: false, hasLongMonth: true });
+    return `<p class="park-updated old">${warningIconHtml(16)}<span>${t.notUpdatedSince.replace("{when}", () => timeHtml)}</span></p>`;
+  }
+  const when = formatUpdated(latest, t);
+  const isRecent = when.startsWith(t.today) || when.startsWith(t.yesterday);
+  const timeHtml = updatedTimeHtml(latest, t, { capitalizeFirst: false });
+  return `<p class="park-updated">${(isRecent ? t.statusUpdated : t.statusUpdatedOn).replace("{when}", () => timeHtml)}</p>`;
+}
+
+/**
  * Formats a park near the one whose details are shown, like a card in the list.
  */
 function nearbyCardHtml(
   { rinks, shownRink, distance }: NearbyPlace,
   t: ClientTranslations
 ): string {
-  const latest = getLatest(rinks);
-  if (!shownRink || !latest) {
+  if (!shownRink) {
     return "";
   }
   const distanceText = t.distanceFromHere.replace("{distance}", formatDistance(distance, t));
   return parkCardHtml(rinks, shownRink, t, {
     heading: "h4",
     nameHtml: escapeHtml(shownRink.name),
-    metaHtml: `<span>${distanceText} · ${updatedTimeHtml(latest, t, { capitalizeFirst: true })}</span>`,
+    metaHtml: `<span>${distanceText} · ${cardUpdatedHtml(rinks, t)}</span>`,
   });
 }
 
@@ -373,11 +434,6 @@ export function parkDetailsHtml(
   const destination = lat !== undefined && lng !== undefined ? `${lat},${lng}` : address;
   const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`;
   const rows = rinks.map((rink) => rinkRowHtml(rink, t)).join("");
-  const when = formatUpdated(latest, t);
-  const isRecent = when.startsWith(t.today) || when.startsWith(t.yesterday);
-  const updatedHtml = (isRecent ? t.statusUpdated : t.statusUpdatedOn).replace("{when}", () =>
-    updatedTimeHtml(latest, t, { capitalizeFirst: false })
-  );
 
   return `
     <div class="park" data-location-key="${getLocationKey(mainRink) ?? ""}">
@@ -390,7 +446,7 @@ export function parkDetailsHtml(
         <a class="chip" data-count="city-page" href="${escapeHtml(hyperlink)}" target="_blank" rel="noopener noreferrer">${t.cityPage}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg></a>
       </div>
       <ul class="park-rinks">${rows}</ul>
-      <p class="park-updated">${updatedHtml}</p>
+      ${parkUpdatedHtml(rinks, latest, t)}
     </div>
     <section class="nearby">
       <h3>${t.nearbyRinks.replace("{name}", () => escapeHtml(name))}</h3>

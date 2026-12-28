@@ -51,15 +51,13 @@ shared links. The sitemap was accepted on 2026-12-25, with 292 pages.
 Decided on 2026-12-28: show most of the outdoor rinks in Greater Montreal, always from each city's own site or data.
 First the designs, then one small piece at a time. The user tests each one before it goes live.
 
-Done: every rink has a city and a source, and each source loads by itself.
+Done: every rink has a city and a source, and each source loads by itself. An open rink's date stands out after 3 days
+without an update (see `AGENTS.md`).
 
-- [ ] **First, before any new city: make the date stand out when an open rink's is old**, on the park's page, like "Not
-      updated since December 16. Check the city's page before you go." Decided on 2026-12-28, for every city: the rink
-      stays green and under "Open now", since we never contradict the city. After about a week, to confirm with the user
-      when they see it. Not for closed rinks: 141 of Montreal's 222 had not been updated in over a month, which means
-      nothing. Use the open rinks' own date: another rink in the same park can have a newer one.
 - [ ] **First cities, in this order: Pointe-Claire, Côte-Saint-Luc, Candiac.** They all had an open rink on 2026-12-28, and
       give every rink a status. In Côte-Saint-Luc, "Good" means open.
+- [ ] **Put the city's name in the parks' addresses, also for Montreal**, like `/en/rinks/montreal/parc-jarry`. Decided on
+      2026-12-28. The old addresses redirect permanently. Goes online with the first new city.
 - [ ] **Show what each city lists.** Decided on 2026-12-28: parks that it no longer lists are hidden, also in spring. If its
       page can't be read, keep the rinks that we had.
 - [ ] **Then the others, once they have an open rink.** Vaudreuil-Dorion had one, but only for its residents.

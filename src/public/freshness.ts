@@ -4,7 +4,7 @@
  */
 
 import type { Freshness } from "./liveRinks.js";
-import { escapeHtml } from "./rinkText.js";
+import { escapeHtml, warningIconHtml } from "./rinkText.js";
 import type { ClientTranslations } from "./translations.js";
 
 const MINUTE_MS = 60 * 1000;
@@ -13,8 +13,6 @@ const DAY_MS = 24 * HOUR_MS;
 
 /** How old the rinks can be without a warning */
 const MAX_AGE_MS = 2 * HOUR_MS;
-
-const WARNING_ICON = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5L2.5 20h19z" /><path d="M12 10v4.5" /><path d="M12 17.3h.01" /></svg>`;
 
 /**
  * Formats how long ago something was, like "4 minutes ago".
@@ -68,7 +66,7 @@ export function showFreshness(freshness: Freshness, t: ClientTranslations): void
 
   const warning = getWarning(freshness, t);
   const html = warning
-    ? `<div class="data-warning">${WARNING_ICON}<p><strong>${escapeHtml(warning.title)}</strong> ${escapeHtml(warning.details)}</p></div>`
+    ? `<div class="data-warning">${warningIconHtml(20)}<p><strong>${escapeHtml(warning.title)}</strong> ${escapeHtml(warning.details)}</p></div>`
     : "";
   document.body.classList.toggle("no-rinks", ageMs === null);
   document.querySelectorAll<HTMLElement>(".data-warnings").forEach((element) => {

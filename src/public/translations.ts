@@ -23,6 +23,8 @@ export interface ClientTranslations {
   /** {when} is like "today 10:06 a.m.", or like "Dec 22" in the second one */
   readonly statusUpdated: string;
   readonly statusUpdatedOn: string;
+  /** For open rinks whose last update is old; {when} is like "December 16" */
+  readonly notUpdatedSince: string;
   /** Above the rinks closest to a park; {name} is the park */
   readonly nearbyRinks: string;
   /** {distance} is like "1.2 km" */
@@ -77,6 +79,7 @@ const translations: Record<Language, ClientTranslations> = {
     allRinks: "Patinoires",
     statusUpdated: "Statut mis à jour par la Ville {when}",
     statusUpdatedOn: "Statut mis à jour par la Ville le {when}",
+    notUpdatedSince: "Aucune mise à jour depuis le {when}",
     nearbyRinks: "Patinoires à proximité",
     distanceFromHere: "{distance} d'ici",
     shownOfTotal: "{shown} sur {total} patinoires",
@@ -125,6 +128,7 @@ const translations: Record<Language, ClientTranslations> = {
     allRinks: "All rinks",
     statusUpdated: "Status updated by the city {when}",
     statusUpdatedOn: "Status updated by the city on {when}",
+    notUpdatedSince: "Not updated since {when}",
     nearbyRinks: "Rinks near {name}",
     distanceFromHere: "{distance} from here",
     shownOfTotal: "{shown} of {total} rinks",
