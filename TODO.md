@@ -14,6 +14,9 @@ Done: pages and clicks are counted (see "Counting visits" in `AGENTS.md`).
       within 8 hours, without bots. Only count the lines that say "Opened", which are the first
       connection after a page loads. Leave out our own visits, which GoatCounter doesn't count but the
       logs do. Railway only keeps them for 7 days.
+- [ ] **Take the IP addresses out of our own logs**, once that estimate is done: the `[LIVE]`, `[VISIT]`,
+      `[API]` and error lines in `src/server.ts`. Railway's own list of requests keeps them for 7 days
+      anyway, so the privacy notice still can't say that they are never recorded.
 - [ ] **Our own reports**, from its [API](https://www.goatcounter.com/help/api): the most popular parks
       with both languages combined, how many visits use "Near me", which sites visitors come from, and
       whether visits jump when rinks open. It can't tell if someone came back another day.
@@ -45,6 +48,9 @@ shared links. The sitemap was accepted on 2026-12-25, with 292 pages.
 
 ## Later
 
+- [ ] **Show the closest open rinks first** under a closed park. The list shows the closest ones, which are often closed
+      too. Most visitors land on a park's page and only open that one (see `VISITORS.md`). Compare a few looks in a
+      canvas first.
 - [ ] **Show the ice's condition**, like "Déblayée et resurfacée" ("Cleared and resurfaced"), in the
       parks' details. The city only writes it on each park's page, like
       [Parc du Mont-Royal](https://montreal.ca/lieux/parc-du-mont-royal), under "État de l'installation".

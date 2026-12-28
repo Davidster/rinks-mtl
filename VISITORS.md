@@ -1,0 +1,33 @@
+# What we learned about visitors
+
+The newest first. Only totals: never add anything about one visitor, since this repo is public.
+
+## December 25 to 28, 2026: the first days of counting
+
+50 visits from Canada, from December 25 at 16:22 to December 28 at 2:10. Few visits, over a holiday weekend: these
+are hints, not proof.
+
+- **Google brings most people:** 36 of 50 visits. Reddit brought 3.
+- **The parks' pages are the front door:** 28 of those 36 landed on a park's page, not on the main page.
+- **Mont-Royal is the most popular park:** 14 of 50 visits opened it. The next ones had about 4 each.
+- **Most people are on phones:** 41 of 50 visits.
+- **People come for one answer:** 42 visits opened a park, but only 10 opened more than one. 19 opened one page and did
+  nothing else that we count.
+- **The tools are used little:** "Open now" in 7 visits, the city's page in 4, directions in 3, "Near me" in 2 and the
+  search in 2.
+- **Almost nobody opens the information window:** 3 visits.
+- **It is growing:** 14 visits on Saturday and 30 on Sunday.
+
+What we took from it:
+
+- What matters most has to be on the parks' pages, like the ice's condition.
+- Someone whose rink is closed should easily find one that is open: 222 of 226 rinks were closed.
+
+The site moved to patinou.ca at the very end, on December 28 at about 1:50. Compare the visits from Google before and after.
+
+## How to count the same way
+
+- Use the raw data (see `GOATCOUNTER.md`), and group it by `Session`: these are visits, not pages.
+- Leave out the user's own visits, from before December 25 at 21:22 UTC.
+- Only keep visits from Canada. There were 34 others, mostly from the United States, and many look like bots.
+- Visitors with an ad blocker are often missing.

@@ -144,7 +144,8 @@ GoatCounter counts the pages that people open and what they press, at https://pa
 `src/public/visits.ts` does it, with GoatCounter's own script, `src/public/count.js`. That is an exact copy:
 don't edit it.
 
-- To read the statistics yourself, follow `GOATCOUNTER.md`.
+- To read the statistics yourself, follow `GOATCOUNTER.md`. `VISITORS.md` has what we learned from them: add to it when
+  you look at them again.
 - **When you add something that visitors can press or fill in, decide whether to count it. If it isn't
   obvious, ask the user**, and also ask what to call it. A test fails for every button, link and field that
   is neither counted nor in `NOT_COUNTED` in `tests/page/visits.test.ts`. Don't add to that list just to
