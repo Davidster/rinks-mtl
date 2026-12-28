@@ -279,15 +279,15 @@ test("an open rink's date stands out after 3 days without an update", (t) => {
   };
 
   assert.deepEqual(show([[true, 12]]), [
-    ...["A street · Dec 16", "Not updated since", "Not updated since December 16"],
+    ...["A street · Dec 16", "Status not updated since", "Status not updated since December 16"],
   ]);
   assert.deepEqual(show([[true, 12]], FR), [
     "A street · 16 déc.",
-    "Aucune mise à jour depuis le",
-    "Aucune mise à jour depuis le 16 décembre",
+    "Aucune mise à jour du statut depuis le",
+    "Aucune mise à jour du statut depuis le 16 décembre",
   ]);
-  assert.equal(show([[true, 3.01]])[2], "Not updated since December 25");
-  assert.equal(show([[true, 400]])[2], "Not updated since November 23, 2025");
+  assert.equal(show([[true, 3.01]])[2], "Status not updated since December 25");
+  assert.equal(show([[true, 400]])[2], "Status not updated since November 23, 2025");
 
   // Recent ones, and closed rinks, for which an old date means nothing
   const onDec25 = ["A street · Dec 25", undefined, "Status updated by the city on Dec 25"];
@@ -300,7 +300,7 @@ test("an open rink's date stands out after 3 days without an update", (t) => {
       [false, 2.99],
       [true, 12],
     ]).slice(0, 2),
-    [...["A street · Dec 16", "Not updated since"]]
+    [...["A street · Dec 16", "Status not updated since"]]
   );
   assert.deepEqual(
     show([
