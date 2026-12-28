@@ -74,9 +74,9 @@ const translations: Record<Language, Translations> = {
     close: "Fermer",
     countingTitle: "Vie privée",
     countingWhy:
-      "Je compte les visites et les fonctions utilisées, pour savoir quoi améliorer. Rien de tout cela ne permet de remonter jusqu'à vous. Ce que vous tapez dans la recherche et votre géolocalisation ne sont jamais enregistrés.",
+      "Je compte les visites et les fonctions utilisées, pour savoir quoi améliorer. Ce que vous tapez dans la recherche et votre géolocalisation ne sont jamais enregistrés.",
     countingWhat:
-      "Les statistiques passent par {goatcounter}, une plateforme libre et respectueuse de la vie privée, qui n'utilise pas de témoins (cookies) et ne conserve pas votre adresse IP. Elle enregistre les pages et les fonctions que vous utilisez, le site d'où vous venez, votre pays, ainsi que votre navigateur, votre système d'exploitation et la taille de votre écran.",
+      "Les statistiques passent par {goatcounter}, une plateforme libre et respectueuse de la vie privée, qui n'utilise pas de témoins (cookies). Elle enregistre les pages et les fonctions que vous utilisez, le site d'où vous venez, votre pays, ainsi que votre navigateur, votre système d'exploitation et la taille de votre écran.",
     countingChoice: "Si cela ne vous convient pas, n'hésitez pas à les désactiver ci-dessous :",
     allowAnalytics: "Autoriser les statistiques d'utilisation",
     welcomeTitle: "Patinou : patinoires extérieures de Montréal",
@@ -114,9 +114,9 @@ const translations: Record<Language, Translations> = {
     close: "Close",
     countingTitle: "Privacy",
     countingWhy:
-      "I count visits and which features get used, so I know what to improve. None of this can be traced back to you. What you type in the search box and your geolocation are never recorded.",
+      "I count visits and which features get used, so I know what to improve. What you type in the search box and your geolocation are never recorded.",
     countingWhat:
-      "The analytics run on {goatcounter}, an open-source, privacy-friendly platform that doesn't use cookies or store your IP address. It records the pages and features you use, the site you came from, your country, and your browser, operating system and screen size.",
+      "The analytics run on {goatcounter}, an open-source, privacy-friendly platform that doesn't use cookies. It records the pages and features you use, the site you came from, your country, and your browser, operating system and screen size.",
     countingChoice: "If you're not comfortable with that, feel free to turn it off below:",
     allowAnalytics: "Allow analytics",
     welcomeTitle: "Patinou: Montreal outdoor rinks",
