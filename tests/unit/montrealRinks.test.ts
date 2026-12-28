@@ -62,6 +62,8 @@ test("reads all the details of a rink", async (t) => {
     name: "Carré d'Hibernia",
     hyperlink: "https://montreal.ca/lieux/parc-test",
     address: "1, rue Test",
+    city: "Montréal",
+    source: "montreal",
   });
 });
 

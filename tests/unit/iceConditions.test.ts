@@ -30,6 +30,8 @@ function makeRink(park: string, changes: Partial<Rink> = {}): Rink {
     name: park,
     hyperlink: park,
     address: "",
+    city: "Montréal",
+    source: "montreal",
     ...changes,
   };
 }

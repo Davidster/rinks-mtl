@@ -9,6 +9,7 @@ import { getParkPage, sitemapXml, type PageRinks } from "./pages/parkPage.js";
 import { getNameInPath } from "./public/parkLinks.js";
 import { getClientTranslations } from "./public/translations.js";
 import { env } from "./env.js";
+import { combineRinkStores } from "./services/allRinks.js";
 import { createIceConditions, type IceConditions } from "./services/iceConditions.js";
 import { getRinksWithPositions } from "./services/parkPositions.js";
 import { createRinkStore, type RinkStore } from "./services/rinkStore.js";
@@ -22,11 +23,14 @@ const PUBLIC_FOLDER = join(__dirname, "..", "dist", "public");
 const STATUS_REPEAT_MS = 30 * 1000;
 
 const iceConditions: IceConditions = createIceConditions(() =>
-  rinkStore.update((rinks) => iceConditions.addKnown(rinks))
+  montreal.update((rinks) => iceConditions.addKnown(rinks))
 );
-const rinkStore: RinkStore = createRinkStore(async () =>
+const montreal: RinkStore = createRinkStore(async () =>
   iceConditions.addAll(await getRinksWithPositions())
 );
+
+/** The rinks of every source. Montreal is the only one for now. */
+const rinkStore = combineRinkStores(montreal, []);
 
 let openPageCount = 0; // Connected to /api/updates
 
@@ -151,7 +155,7 @@ export const server = http.createServer((req, res) => {
     // new version load the rinks. Nothing asks for this while developing.
     if (pathname === "/health") {
       void rinkStore.start();
-      const isReady = rinkStore.getRinks() !== null && iceConditions.isReady();
+      const isReady = rinkStore.isReady() && iceConditions.isReady();
       res.writeHead(isReady ? 200 : 503).end(isReady ? "Ready" : "Not ready yet");
       return;
     }
@@ -282,9 +286,9 @@ Sitemap: ${env.SITE_URL}/sitemap.xml
         console.info(`[VISIT] [v2] ${pathname} - IP: ${clientIp} - User-Agent: ${userAgent}`);
         const headers = { "Content-Type": "text/html" };
         if (parkName !== null && !park) {
-          // Shows the map with its list. If the rinks just haven't loaded yet, the page opens the
+          // Shows the map with its list. If some rinks just haven't loaded yet, the page opens the
           // park once they have, and search engines come back later.
-          const status = rinks ? 404 : 503;
+          const status = rinkStore.hasAll() ? 404 : 503;
           sendCompressed(
             req,
             res,

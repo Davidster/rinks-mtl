@@ -73,6 +73,7 @@ test("the city's data can't add HTML to a park's page", () => {
     ...{ type: attack, iceStatus: attack, lastUpdatedRaw: attack, lastUpdated: null },
     ...{ isOpen: true, name: attack, address: attack, lat: 45.5, lng: -73.6 },
     hyperlink: `https://montreal.ca/lieux/"><img>`,
+    ...{ city: attack, source: attack },
   };
   const park = getParkPage({ fr: [rink], en: [rink] }, "fr", '"><img>', "");
   assert.ok(park);

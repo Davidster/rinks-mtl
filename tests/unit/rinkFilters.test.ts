@@ -41,6 +41,8 @@ function makeRink(details: Partial<Rink>): Rink {
     name: "Parc Test",
     hyperlink: "",
     address: "1, rue Test",
+    city: "Montréal",
+    source: "montreal",
     ...details,
   };
 }

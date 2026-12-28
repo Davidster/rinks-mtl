@@ -46,8 +46,34 @@ shared links. The sitemap was accepted on 2026-12-25, with 292 pages.
   - Why are some pages not indexed (the "Pages" report)?
   - Did the new titles, from December 2026, bring more clicks?
 
+## 3. Rinks in more cities
+
+Decided on 2026-12-28: show most of the outdoor rinks in Greater Montreal, always from each city's own site or data.
+First the designs, then one small piece at a time. The user tests each one before it goes live.
+
+Done: every rink has a city and a source, and each source loads by itself.
+
+- [ ] **First cities, in this order: Pointe-Claire, Côte-Saint-Luc, Candiac.** They all had an open rink on 2026-12-28, and
+      give every rink a status. In Côte-Saint-Luc, "Good" means open.
+- [ ] **Then the others, once they have an open rink.** Vaudreuil-Dorion had one, but only for its residents.
+- [ ] **TOHU and Esplanade Tranquille**, with the schedules: they only say when they are open, not how the ice is.
+
+- [ ] **Decide how old a status can be**, together and very carefully, before adding the first city. An old date often
+      means nothing: 141 of Montreal's 222 closed rinks had not been updated in over a month on 2026-12-28.
+- [ ] **Decide what happens in spring.** Parks that their city no longer lists should be hidden. But a city's page that is
+      empty for an hour in January must not remove all of its rinks.
+- [ ] **Decide how to give parks an ID that never changes**, once the designs are done. Reviews will need it.
+- [ ] **Give every rink an address, checked by hand**, one city at a time. Better no street than a wrong one. How exactly
+      is left open until we build it. OpenStreetMap's closest street isn't reliable enough by itself.
+- [ ] **Find a city's rinks by searching its name**, like "Longueuil".
+- [ ] Low priority: the titles of parks' pages promise "Ice Conditions", also for rinks whose status we don't know.
+
 ## Later
 
+- [ ] **Find out why the yellow warning about old data flashes** for a second when coming back to the page after a while.
+      The user saw it on 2026-12-28. Probably, but not tested: in `handleStatus` in `src/public/liveRinks.ts`, when the
+      rinks changed in the meantime, the page starts downloading the new ones, but calls `report` right away with the age
+      of the old ones. If so, it should wait for the download, and only warn if that fails.
 - [ ] **Add a contact address** to the site, and to the user agent that the city sees (`src/parsers/cityPage.ts`), which
       only has the site's address for now. Both are public, so choose the address first: maybe one at patinou.ca
       that forwards, rather than a personal one.

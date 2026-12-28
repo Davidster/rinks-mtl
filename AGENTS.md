@@ -89,6 +89,12 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
 
 ## Where the rinks come from
 
+- Every rink has one `city`, where it is, and one `source`, where we read about it. Montreal is the only one of each for
+  now. Several sources can be in the same city, and one source could have rinks in several cities, so never guess one
+  from the other.
+- `src/services/allRinks.ts` puts the sources' rinks together. Each source has its own `rinkStore`, so one that is slow
+  or down keeps its old rinks and doesn't change anything for the others. A new version of the site waits up to 2 minutes
+  for the small ones, but never goes live without Montreal's.
 - `src/services/rinkStore.ts` keeps a copy of the city's rinks in memory and
   refreshes it in the background: every 10 minutes while someone has the site
   open, every hour otherwise. If that fails, it keeps the old copy and tries again

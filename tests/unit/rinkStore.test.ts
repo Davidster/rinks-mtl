@@ -23,6 +23,8 @@ function makeRinks(name: string): RinksByLanguage {
     name,
     hyperlink: "",
     address: "",
+    city: "Montréal",
+    source: "montreal",
   };
   return { en: [rink], fr: [rink] };
 }

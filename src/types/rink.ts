@@ -9,6 +9,10 @@ export interface Rink {
   readonly name: string;
   readonly hyperlink: string;
   readonly address: string;
+  /** Where the rink is, which is not always who runs it */
+  readonly city: string;
+  /** Where we read about it, like "montreal" for the city's site. Several can be in the same city. */
+  readonly source: string;
   readonly lat?: number;
   readonly lng?: number;
 }

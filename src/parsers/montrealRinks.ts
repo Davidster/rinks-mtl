@@ -238,6 +238,8 @@ function parseRinksPage(html: string, isFrench: boolean, baseUrl: string): Rink[
         name: name || "Unknown",
         hyperlink: hyperlink || baseUrl,
         address: address || "Unknown",
+        city: "Montréal",
+        source: "montreal",
       });
     } else {
       // The city lists some rinks as "Not available", without a date
