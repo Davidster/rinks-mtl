@@ -48,9 +48,6 @@ shared links. The sitemap was accepted on 2026-12-25, with 292 pages.
 
 ## Later
 
-- [ ] **Show the closest open rinks first** under a closed park. The list shows the closest ones, which are often closed
-      too. Most visitors land on a park's page and only open that one (see `VISITORS.md`). Compare a few looks in a
-      canvas first.
 - [ ] **Show the ice's condition**, like "Déblayée et resurfacée" ("Cleared and resurfaced"), in the
       parks' details. The city only writes it on each park's page, like
       [Parc du Mont-Royal](https://montreal.ca/lieux/parc-du-mont-royal), under "État de l'installation".
@@ -96,6 +93,9 @@ shared links. The sitemap was accepted on 2026-12-25, with 292 pages.
     replace them without reloading, which loads no map. Count the maps that a normal day of work loads
     before pushing it.
   - Never on the live site, and not in the tests, which use the same dev server.
+- [ ] **Show the closest open rinks first** under a closed park. Low impact for now, the user decided on 2026-12-28.
+      The list shows the closest ones, which are often closed too. Most visitors land on a park's page and only open
+      that one (see `VISITORS.md`). Compare a few looks in a canvas first.
 
 ## To discuss
 
