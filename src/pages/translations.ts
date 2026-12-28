@@ -8,6 +8,10 @@ export interface Translations {
   readonly parkDescription: string;
   readonly introText: string;
   readonly searchPlaceholder: string;
+  /** What phones show in the search instead, which has less room */
+  readonly shortSearchPlaceholder: string;
+  /** Name of the button that shows the search on phones, for screen readers */
+  readonly openSearch: string;
   readonly clearSearch: string;
   readonly nearMe: string;
   readonly showOpenOnly: string;
@@ -48,8 +52,10 @@ const translations: Record<Language, Translations> = {
     metaDescription:
       "Carte interactive des patinoires extérieures de Montréal avec conditions de glace en temps réel, mises à jour d'entretien récentes et emplacements dans toute la ville. Données provenant du site Web officiel de la Ville de Montréal.",
     introText:
-      "Carte interactive des patinoires extérieures de Montréal montrant les conditions de glace en temps réel, les mises à jour d'entretien récentes et les emplacements dans toute la ville. Trouvez votre patinoire extérieure la plus proche et vérifiez si elle est ouverte avant de partir.",
+      "La carte des patinoires extérieures de Montréal, pour le hockey et le patin libre. Voyez lesquelles sont ouvertes avant de chausser vos patins.",
     searchPlaceholder: "Rechercher par nom, parc ou rue",
+    shortSearchPlaceholder: "Nom, parc ou rue",
+    openSearch: "Rechercher",
     clearSearch: "Effacer la recherche",
     nearMe: "Près de moi",
     showOpenOnly: "Ouvertes",
@@ -64,7 +70,7 @@ const translations: Record<Language, Translations> = {
     no: "Non",
     rink: "Patinoire",
     language: "Langue",
-    aboutThisMap: "À propos de cette carte",
+    aboutThisMap: "À propos de Patinou",
     close: "Fermer",
     countingTitle: "Vie privée",
     countingWhy:
@@ -73,7 +79,7 @@ const translations: Record<Language, Translations> = {
       "Les statistiques passent par {goatcounter}, une plateforme libre et respectueuse de la vie privée, qui n'utilise pas de témoins (cookies) et ne conserve pas votre adresse IP. Elle enregistre les pages et les fonctions que vous utilisez, le site d'où vous venez, votre pays, ainsi que votre navigateur, votre système d'exploitation et la taille de votre écran.",
     countingChoice: "Si cela ne vous convient pas, n'hésitez pas à les désactiver ci-dessous :",
     allowAnalytics: "Autoriser les statistiques d'utilisation",
-    welcomeTitle: "Patinoires extérieures de Montréal",
+    welcomeTitle: "Patinou : patinoires extérieures de Montréal",
     welcomeSubtitle: "Conditions de glace en direct de la",
     cityOfMontreal: "Ville de Montréal",
     rinksList: "Liste des patinoires",
@@ -86,8 +92,10 @@ const translations: Record<Language, Translations> = {
     metaDescription:
       "Interactive map of Montreal's outdoor hockey rinks (patinoires extérieures) with real-time ice conditions, recent maintenance updates, and locations across the city. Data sourced from the official City of Montreal website.",
     introText:
-      "Interactive map of Montreal's outdoor hockey rinks (patinoires extérieures à Montréal) showing real-time ice conditions, recent maintenance updates, and locations across the city. Find your nearest outdoor rink (ODR) and check if it's open before you head out.",
+      "A map of Montreal's outdoor skating and hockey rinks. See which ones are open before you lace up.",
     searchPlaceholder: "Search by name, park or street",
+    shortSearchPlaceholder: "Name, park or street",
+    openSearch: "Search",
     clearSearch: "Clear search",
     nearMe: "Near me",
     showOpenOnly: "Open now",
@@ -102,7 +110,7 @@ const translations: Record<Language, Translations> = {
     no: "No",
     rink: "Rink",
     language: "Language",
-    aboutThisMap: "About this map",
+    aboutThisMap: "About Patinou",
     close: "Close",
     countingTitle: "Privacy",
     countingWhy:
@@ -111,7 +119,7 @@ const translations: Record<Language, Translations> = {
       "The analytics run on {goatcounter}, an open-source, privacy-friendly platform that doesn't use cookies or store your IP address. It records the pages and features you use, the site you came from, your country, and your browser, operating system and screen size.",
     countingChoice: "If you're not comfortable with that, feel free to turn it off below:",
     allowAnalytics: "Allow analytics",
-    welcomeTitle: "Montreal outdoor rinks",
+    welcomeTitle: "Patinou: Montreal outdoor rinks",
     welcomeSubtitle: "Live ice conditions from the",
     cityOfMontreal: "City of Montréal",
     rinksList: "List of rinks",

@@ -55,6 +55,7 @@ test("the server's search and filters are the same as the page's own, so nothing
 /** Gets everything about the search and filters that can be seen before opening a menu */
 function readFilters(document: Document): readonly unknown[] {
   return [
+    document.querySelector(".app-header")?.classList.contains("searching"),
     ...[...document.querySelectorAll(".chip")].map((chip) => [
       chip.textContent?.replace(/\s+/g, " ").trim(),
       chip.querySelector("input")?.checked,

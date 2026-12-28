@@ -22,6 +22,8 @@ const NOT_COUNTED = [
   ".show-hidden-rinks",
   "#about-close",
   "#list-toggle",
+  // Shows the search field on phones. Searches are counted.
+  "#mobile-search-open",
   // In the information window, which is counted
   "#about-sheet .sheet-subtitle a",
   ".counting summary",
@@ -165,7 +167,7 @@ test("doesn't say that visitors came from our own site", async (t) => {
   // Browsers send the whole address between pages of the same site, like after changing the language
   const site = await openLive(t, {
     path: "/en",
-    referrer: "https://www.patinoiresmtl.ca/fr?search=secret",
+    referrer: "https://patinou.ca/fr?search=secret",
   });
   assert.equal(read(site.beacons[0] ?? "").get("r"), null);
   assert.equal(read(site.beacons[0] ?? "").get("t"), getClientTranslations("en").siteTitle);

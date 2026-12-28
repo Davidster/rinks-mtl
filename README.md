@@ -1,10 +1,8 @@
-# Patinoires Montréal / Montreal Outdoor Rinks
+# Patinou
 
 An interactive map of outdoor skating rinks in Montreal, showing real-time status and conditions. The data is sourced from the [official City of Montreal website](https://montreal.ca/en/outdoor-skating-rinks-conditions) and updated regularly.
 
-![The site's map and list of rinks](src/public/share-en.jpg)
-
-_The conditions in this screenshot are sample data._
+![Patinou: see which Montreal rinks are open](src/public/share-en.jpg)
 
 ## Features
 
@@ -18,5 +16,5 @@ _The conditions in this screenshot are sample data._
 
 ## Live Site
 
-Visit [patinoiresmtl.ca](https://www.patinoiresmtl.ca)
+Visit [patinou.ca](https://patinou.ca)
 

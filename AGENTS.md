@@ -55,12 +55,37 @@ About them:
 ## The pictures for shared links
 
 `src/public/share-fr.jpg` and `share-en.jpg` show when someone shares a link to the site, and the README
-has the English one. `npm run share-pictures` makes both again, with made-up conditions.
+has the English one. `npm run share-pictures` makes both again, and the icon for phones' home screens,
+`src/public/apple-touch-icon.png`. They are drawn by
+`scripts/sharePictures.ts`, with the site's logo and its picture of an open rink, and don't use Google Maps.
 
-- After changing how the list, the filters or the map look on computers, the pictures are out of date:
-  tell the user, and offer to run it.
-- **Ask the user before running it.** Each run loads 2 maps with the site's own Google key.
-- Look at both pictures before committing them.
+- Run it after changing `src/pages/logo.ts` or how `src/public/parkPicture.ts` draws an open rink.
+- Look at the pictures before committing them.
+
+## The name and the logo
+
+The site is called Patinou, like "patine où". The logo is quiet on purpose: dark letters, with a puck
+as the i's dot, and a big orange accent on the u so that people see "où".
+
+- `BRANDING.md` has the colors, the font and where every picture is. Keep it up to date.
+- `src/pages/logo.ts` draws it. The tab's icon, `src/public/favicon.svg`, is the same puck, with an
+  outline so that it shows on light and dark tabs. Its orange is darker than the logo's, which was too bright
+  in a tab. When you change one puck, change the other.
+- Look at the tab's icon at its real size, 16 pixels: what looks good bigger can be a blur there.
+- On phones, the search takes the logo's place in the bar while there is one, or while someone types. The
+  link to the other language and the information button always stay.
+- The sign on closed rinks doesn't get a tuque.
+
+## The site's address
+
+The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end of December 2026.
+
+- Cloudflare has both addresses' DNS, and its redirect rules send `www.patinou.ca`, `patinoiresmtl.ca` and
+  `www.patinoiresmtl.ca` to the same page on patinou.ca. No test can check them, so try some old links after
+  changing them. Keep the old address and its rules for as long as possible: old links and Google use them.
+- `SITE_URL`, in Railway's variables, is the address in the sitemap and in the pages' links for search engines.
+- The Google Maps key only works on the addresses in its settings in the Google Cloud console.
+- GoatCounter's own address still has the old name.
 
 ## Where the rinks come from
 
@@ -74,7 +99,7 @@ has the English one. `npm run share-pictures` makes both again, with made-up con
   look up the addresses instead: some are wrong, or differ between French and English. The city's
   coordinates can be far from the rinks, mostly in big parks: correct those in `CORRECTED_POSITIONS`.
 - **Check new parks' positions.** At the start of every session, compare the rinks' `hyperlink`s on
-  https://www.patinoiresmtl.ca/api/rinks with `park_positions.json`, where `checked` is the date that
+  https://patinou.ca/api/rinks with `park_positions.json`, where `checked` is the date that
   a position was checked. For every park that isn't there or has no date:
   - Make sure that the dot is inside the right park, with a source other than the city: the park or a
     rink on OpenStreetMap, or the address. Anywhere inside the park is good enough: it doesn't have to

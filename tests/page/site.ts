@@ -126,7 +126,7 @@ class FakeEventSource {
 const PIXEL_RATIO = 2;
 const CHIPS_BOTTOM = 110;
 
-const LIVE_ORIGIN = "https://www.patinoiresmtl.ca";
+const LIVE_ORIGIN = "https://patinou.ca";
 
 /** GoatCounter's real script */
 const countScript = new Script(

@@ -207,9 +207,41 @@ test("phone: the details open halfway, and can be pulled up or down", async (t) 
   // Searching shows the list
   await site.pressNear(CLOSED);
   await site.drag(sheet, 300, slow);
-  await site.press("#mobile-search-input");
+  await site.press("#mobile-search-open");
   expectPark(null);
   assert.ok(site.isListOpen);
+});
+
+test("phone: the search takes the logo's place while there is one", async (t) => {
+  const site = await Site.open(t, { isMobile: true });
+  const input = site.get("#mobile-search-input");
+  const isSearching = (): boolean => site.get("#app-header").classList.contains("searching");
+  assert.ok(!isSearching());
+
+  await site.press("#mobile-search-open");
+  assert.ok(isSearching());
+  assert.ok(site.isListOpen);
+  assert.equal(site.document.activeElement, input, "Ready to type");
+  input.blur();
+  assert.ok(!isSearching(), "Nothing was typed");
+
+  await site.press("#mobile-search-open");
+  await site.search("jarry");
+  assert.equal(site.query, "?search=jarry");
+  input.blur();
+  assert.ok(isSearching(), "Shows what the list is filtered by");
+  // Pressing a button doesn't take the focus away on iPhones, nor here
+  input.focus();
+  await site.press("#mobile-search-clear");
+  assert.ok(!isSearching());
+  assert.equal(site.query, "");
+
+  await site.press("#mobile-search-open");
+  await site.press("#mobile-search-clear");
+  assert.ok(!isSearching(), "Also closes an empty search");
+
+  const shared = await Site.open(t, { isMobile: true, path: "/fr?search=jarry" });
+  assert.ok(shared.get("#app-header").classList.contains("searching"));
 });
 
 test("phone: changing the filters keeps the park open, even if they hide it", async (t) => {

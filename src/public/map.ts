@@ -859,7 +859,8 @@ function handleSearch(): void {
 }
 
 /**
- * Updates the visibility of the clear button based on search input value.
+ * Shows the clear buttons if there is a search. On phones, also shows the search instead of the logo
+ * while there is one, or while someone is typing one.
  */
 function updateClearButton(): void {
   const searchInput = document.getElementById("search-input") as HTMLInputElement;
@@ -881,7 +882,19 @@ function updateClearButton(): void {
     } else {
       mobileClearButton.classList.add("hidden");
     }
+    const isSearching =
+      mobileSearchInput.value.trim() !== "" || document.activeElement === mobileSearchInput;
+    document.getElementById("app-header")?.classList.toggle("searching", isSearching);
   }
+}
+
+/**
+ * Shows the search on phones, ready to type. The results are in the list, so this opens it.
+ */
+function openMobileSearch(): void {
+  document.getElementById("app-header")?.classList.add("searching"); // Or it can't get the focus
+  document.getElementById("mobile-search-input")?.focus({ preventScroll: true });
+  setListStop("full");
 }
 
 /**
@@ -1220,7 +1233,11 @@ function setUpFilters(): void {
 
   // Set up clear buttons
   document.getElementById("search-clear")?.addEventListener("click", clearSearch);
-  document.getElementById("mobile-search-clear")?.addEventListener("click", clearSearch);
+  document.getElementById("mobile-search-clear")?.addEventListener("click", () => {
+    document.getElementById("mobile-search-input")?.blur(); // Buttons don't take the focus on iPhones
+    clearSearch();
+  });
+  document.getElementById("mobile-search-open")?.addEventListener("click", openMobileSearch);
 
   // Set up mobile filter controls to sync with desktop
   for (const id of [
@@ -1239,8 +1256,8 @@ function setUpFilters(): void {
       setListStop("full");
       handleSearch();
     });
-    // The results are in the list, so searching opens it
     mobileSearchInput.addEventListener("click", () => setListStop("full"));
+    mobileSearchInput.addEventListener("blur", updateClearButton);
     mobileSearchInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         mobileSearchInput.blur(); // Hides the phone's keyboard, which covers the results

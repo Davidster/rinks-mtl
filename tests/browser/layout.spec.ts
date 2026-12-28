@@ -200,7 +200,21 @@ test("everything fits on the screen and can be seen", async ({ site, page, isMob
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth
   );
   expect(overflow, "can't scroll sideways").toBe(0);
-  await expect(site.search).toBeInViewport();
+  const logo = page.locator(".app-header .logo");
+  await expect(logo).toBeInViewport({ ratio: 1 });
+  const isAccentVisible = await logo.evaluate((svg) => {
+    const accent = svg.lastElementChild ?? svg;
+    const { left, top, width, height } = accent.getBoundingClientRect();
+    // The logo lets presses through on phones, which would also hide it from this
+    svg.closest("h1")?.style.setProperty("pointer-events", "auto");
+    const shown = document.elementFromPoint(left + width / 2, top + height / 2);
+    svg.closest("h1")?.style.removeProperty("pointer-events");
+    return shown === accent;
+  });
+  expect(isAccentVisible, "nothing hides the accent").toBe(true);
+  if (!isMobile) {
+    await expect(site.search).toBeInViewport();
+  }
   await expect(site.summary).toBeInViewport();
   await expectMenuVisible(site, site.chips.locator(".maintenance-menu"));
   await expectMenuVisible(site, site.chips.locator(".type-filter-details"));
@@ -233,7 +247,22 @@ test("everything fits on the screen and can be seen", async ({ site, page, isMob
     await expect(body).toHaveClass(/list-half/);
     await site.press(site.chips.locator("label").filter({ hasText: "Ouvertes" }));
 
-    await site.press(site.search);
+    await site.press(page.locator("#mobile-search-open"));
+    await expect(site.search).toBeFocused();
+    await expect(logo).toBeHidden();
+    const height = page.viewportSize()?.height ?? NaN;
+    await page.setViewportSize({ width: 320, height });
+    const gap = await page.evaluate(() => {
+      const placeholder = document.querySelector(".app-header .search-placeholder");
+      const clear = document.querySelector("#mobile-search-clear svg");
+      return clear && placeholder
+        ? clear.getBoundingClientRect().left - placeholder.getBoundingClientRect().right
+        : NaN;
+    });
+    expect(gap, "there is room for the placeholder").toBeGreaterThan(0);
+    for (const button of ["#mobile-search-clear", "#info-button", ".language-link:not(.active)"]) {
+      await expect(page.locator(button)).toBeInViewport({ ratio: 1 });
+    }
   }
   await site.search.fill("jarry");
   await expect(firstRink).toContainText("Jarry");

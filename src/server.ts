@@ -186,6 +186,13 @@ export const server = http.createServer((req, res) => {
       return;
     }
 
+    // The icon for phones' home screens
+    if (pathname === "/apple-touch-icon.png") {
+      const icon = readFileSync(join(__dirname, "..", "src", "public", pathname));
+      res.writeHead(200, { "Content-Type": "image/png" }).end(icon);
+      return;
+    }
+
     // GoatCounter's script (see public/visits.ts)
     if (pathname === "/count.js") {
       const script = readFileSync(join(__dirname, "..", "src", "public", "count.js"));

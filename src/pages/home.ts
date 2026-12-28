@@ -15,11 +15,14 @@ import {
   typeChipText,
 } from "../public/rinkText.js";
 import { getClientTranslations } from "../public/translations.js";
+import { logoSvg } from "./logo.js";
 import type { ParkPage } from "./parkPage.js";
 import { getTranslations, type Language, type Translations } from "./translations.js";
 
 /** Where GoatCounter gets the visits. They can be seen at https://patinoiresmtl.goatcounter.com. */
 const GOATCOUNTER_URL = "https://patinoiresmtl.goatcounter.com/count";
+
+const SITE_NAME = "Patinou";
 
 const CHEVRON_ICON = `<svg class="chip-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>`;
 
@@ -29,6 +32,8 @@ const CHEVRON_ICON = `<svg class="chip-chevron" width="14" height="14" viewBox="
 function chipClearButton(t: Translations): string {
   return `<button type="button" class="chip-clear" aria-label="${t.clearFilter}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>`;
 }
+
+const SEARCH_ICON = `<svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>`;
 
 /**
  * Generates the search box.
@@ -41,9 +46,9 @@ function searchBoxHtml(
 ): string {
   return `
         <div class="search-box">
-          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+          ${SEARCH_ICON}
           <input type="text" id="${idPrefix}search-input" data-count="search" placeholder="${t.searchPlaceholder}" aria-label="${t.searchPlaceholder}" enterkeyhint="search" autocomplete="off" value="${escapeHtml(searchTerm)}" />
-          <span class="search-placeholder" aria-hidden="true">${t.searchPlaceholder}</span>
+          <span class="search-placeholder" aria-hidden="true">${t.shortSearchPlaceholder}</span>
           <button type="button" class="search-box-clear${searchTerm.trim() ? "" : " hidden"}" id="${idPrefix}search-clear" aria-label="${t.clearSearch}">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
@@ -219,7 +224,8 @@ export function homePage(
   const siteData = {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    name:
+    name: SITE_NAME,
+    alternateName:
       lang === "fr"
         ? "Carte des patinoires extérieures de Montréal"
         : "Montreal Outdoor Hockey Rinks Map",
@@ -234,7 +240,7 @@ export function homePage(
     },
     provider: {
       "@type": "Organization",
-      name: lang === "fr" ? "Patinoires Montréal" : "Montreal Outdoor Rinks",
+      name: SITE_NAME,
     },
     about: {
       "@type": "SportsActivityLocation",
@@ -260,17 +266,21 @@ export function homePage(
   <!-- Favicon -->
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="alternate icon" href="/favicon.svg">
+  <!-- When someone adds the site to their phone's home screen -->
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="${SITE_NAME}">
   
   <!-- Primary SEO Meta Tags -->
   <title>${title}</title>
   <meta name="title" content="${title}">
   <meta name="description" content="${description}">
-  <meta name="author" content="${lang === "fr" ? "Patinoires Montréal" : "Montreal Outdoor Rinks"}">
+  <meta name="author" content="${SITE_NAME}">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="${currentUrl}">
   
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="${SITE_NAME}">
   <meta property="og:url" content="${currentUrl}">
   <meta property="og:title" content="${title}">
   <meta property="og:description" content="${description}">
@@ -341,16 +351,17 @@ export function homePage(
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 16px 20px 6px;
+      padding: 8px 20px 6px; /* The logo's letters are as far from the top as from the side */
       background: white;
       border-right: 1px solid #e3e7ea;
     }
     .app-header h1 {
       margin: 0;
-      color: #2c3e50;
-      font-size: 18px;
-      line-height: 1.25;
-      text-box: trim-both cap alphabetic; /* Centers the capitals themselves on the icon */
+    }
+    .logo {
+      display: block;
+      height: 32px;
+      overflow: visible; /* The letter p sticks out */
     }
     .main-content {
       grid-column: 2;
@@ -420,13 +431,13 @@ export function homePage(
     .about-sheet {
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
       width: 100%;
       max-width: 440px;
       max-height: 100%;
       overflow-y: auto;
       box-sizing: border-box;
-      padding: 24px;
+      padding: 12px 24px 24px; /* The logo's letters are as far from the top as from the side */
       background: white;
       border-radius: 16px;
       box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
@@ -444,14 +455,26 @@ export function homePage(
     }
     .sheet-header {
       display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px;
+      align-items: center;
+      gap: 16px;
+    }
+    .about-sheet > .sheet-handle {
+      margin-bottom: -4px;
     }
     .sheet-header h2 {
-      margin: 6px 0 4px;
-      font-size: 21px;
-      line-height: 1.25;
+      margin: 0;
+    }
+    .sheet-header .sheet-close {
+      margin-left: auto;
+    }
+    .tagline {
+      position: relative;
+      top: 3px; /* Centered on the logo's letters, without the accent and the p's tail */
+      margin: 0;
+      font-size: 16px;
+      line-height: 1;
+      color: #5a6570;
+      white-space: nowrap;
     }
     .sheet-subtitle {
       margin: 0;
@@ -489,6 +512,11 @@ export function homePage(
     .sheet-close:hover {
       background-color: #f0f2f4;
     }
+    .about-text {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
     .intro-text {
       margin: 0;
       font-size: 15px;
@@ -499,7 +527,8 @@ export function homePage(
       display: flex;
       align-items: center;
       gap: 7px;
-      padding-top: 16px;
+      margin-top: 6px;
+      padding-top: 14px;
       border-top: 1px solid #e3e7ea;
       color: #5a6570;
       font-size: 13px;
@@ -1258,8 +1287,8 @@ export function homePage(
     .nearby .rink-name {
       font-size: 15px;
     }
-    /* Only on mobile: the search box in the header, the floating chips and the list sheet */
-    .app-header .search-box,
+    /* Only on mobile: the search in the header, the floating chips and the list sheet */
+    .header-search,
     .search-placeholder,
     .mobile-chips,
     .mobile-list {
@@ -1404,7 +1433,7 @@ export function homePage(
       .details-open:not(.details-full) .details-content {
         overflow-y: hidden; /* Pulling it up shows the rest */
       }
-      /* The header floats over the map as a search bar, with the filter chips below. The list is a
+      /* The header floats over the map as a bar, with the filter chips below. The list is a
          sheet that stops under those, so they also filter it while open. While it is closed, its
          header still shows at the bottom of the screen, and the map ends above that so that
          Google's logo stays visible. */
@@ -1436,43 +1465,61 @@ export function homePage(
       .app-header:has(.search-box input:focus-visible) {
         box-shadow: 0 0 0 2px #2477b3;
       }
-      .header-title {
-        position: relative;
-        flex: 1;
-        min-width: 0;
-        overflow: hidden; /* Cuts the placeholder off on very narrow phones */
-      }
-      /* The page's name, only there for search engines and screen readers */
+      /* The logo is in the middle of the bar, with as much space above the accent as below the
+         letter p. The search takes its place while the bar has the class searching (see map.ts). */
       .app-header h1 {
         position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip: rect(0 0 0 0);
-        white-space: nowrap;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, calc(-50% - 2px));
+        pointer-events: none;
       }
-      .app-header .search-box {
-        display: flex;
+      .app-header .logo {
+        height: 36px;
+      }
+      .searching .logo,
+      .searching .search-open,
+      .app-header:not(.searching) .search-box {
+        display: none;
+      }
+      .header-search {
+        display: block;
+        flex: 1;
+        min-width: 0;
+      }
+      .search-open {
+        position: relative;
+        width: 48px;
+        height: 100%;
+        padding: 0;
+        border: none;
+        border-radius: 14px;
+        background: none;
+        cursor: pointer;
+      }
+      .search-open:focus-visible {
+        outline: 2px solid #2477b3;
+        outline-offset: -2px;
+      }
+      .header-search .search-box {
         height: 100%;
       }
-      .app-header .search-icon {
+      .header-search .search-icon {
+        top: 14px;
         left: 14px;
-        width: 18px;
-        height: 18px;
+        width: 20px;
+        height: 20px;
       }
       .app-header .search-box input,
       .app-header .search-box input:focus {
         height: 100%;
-        padding: 0 0 0 41px;
+        padding: 0 40px 0 43px;
         border: none;
         border-radius: 14px;
         background: none;
         font-size: 16px; /* iPhones zoom the page in on inputs with smaller text */
         /* Centers the letters of the typed text; measured in public/home.ts */
         transform: translateY(var(--search-text-shift, 0px));
-      }
-      .app-header .search-box input:not(:placeholder-shown) {
-        padding-right: 40px; /* Clear of the clear button */
       }
       /* An input's own placeholder can't be centered on its letters, which sit higher or lower
          depending on the phone's font. So this shows a copy of it instead. */
@@ -1483,7 +1530,7 @@ export function homePage(
         display: block;
         position: absolute;
         top: 50%;
-        left: 41px;
+        left: 43px;
         transform: translateY(-50%);
         color: #5f6b76;
         font-size: 14px;
@@ -1492,15 +1539,21 @@ export function homePage(
         white-space: nowrap;
         pointer-events: none;
       }
-      .app-header .search-box-clear {
+      /* It also closes the search, so it is there before anything is typed */
+      .app-header .search-box-clear,
+      .app-header .search-box-clear.hidden {
+        display: flex;
         right: 0;
         width: 40px;
         height: 100%;
       }
       /* The bar ends with a link to the other language and the about button */
       .language-picker {
-        margin: 8px 0;
-        border-left: 1px solid #e3e7ea;
+        margin: 8px 0 8px auto;
+        border-left: 1px solid transparent;
+      }
+      .searching .language-picker {
+        border-color: #e3e7ea;
       }
       .language-picker .active,
       .language-picker .separator {
@@ -1740,9 +1793,10 @@ export function homePage(
 </head>
 <body${park ? ' class="details-open"' : ""}>
   <div class="main-container">
-    <header class="app-header">
-      <div class="header-title">
-        <h1>${t.welcomeTitle}</h1>
+    <header class="app-header${filters.searchTerm.trim() ? " searching" : ""}" id="app-header">
+      <h1>${logoSvg()}<span class="visually-hidden">${t.welcomeTitle}</span></h1>
+      <div class="header-search">
+        <button type="button" class="search-open" id="mobile-search-open" aria-label="${t.openSearch}">${SEARCH_ICON}</button>
         ${searchBoxHtml("mobile-", t, filters)}
       </div>
       <div class="language-picker">
@@ -1768,18 +1822,20 @@ export function homePage(
         <div class="about-sheet" id="about-sheet" tabindex="-1" aria-labelledby="about-title">
           <div class="sheet-handle sheet-grip" aria-hidden="true"></div>
           <div class="sheet-header sheet-grip">
-            <div>
-              <h2 id="about-title">${t.aboutThisMap}</h2>
-              <p class="sheet-subtitle">
-                ${t.welcomeSubtitle} <a href="${dataSourceUrl}" target="_blank" rel="noopener noreferrer">${t.cityOfMontreal}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg></a>.
-              </p>
-            </div>
+            <h2 id="about-title">${logoSvg()}<span class="visually-hidden">${t.aboutThisMap}</span></h2>
+            <!-- Explains the name, so it's in French on the English page too -->
+            <p class="tagline" lang="fr">On patine où?</p>
             <button type="button" class="sheet-close" id="about-close" aria-label="${t.close}">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
             </button>
           </div>
           <!-- Only shown in the sheet, but always in the page's HTML for search engines -->
-          <p class="intro-text">${t.introText}</p>
+          <div class="about-text">
+            <p class="intro-text">${t.introText}</p>
+            <p class="sheet-subtitle">
+              ${t.welcomeSubtitle} <a href="${dataSourceUrl}" target="_blank" rel="noopener noreferrer">${t.cityOfMontreal}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg></a>.
+            </p>
+          </div>
           <div class="sheet-freshness">
             <svg width="15" height="15" viewBox="1.5 1.5 21 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 6.5V12l3.5 2" /></svg>
             <!-- Filled by freshness.ts -->

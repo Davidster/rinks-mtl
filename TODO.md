@@ -28,6 +28,8 @@ shared links. The sitemap was accepted on 2026-12-25, with 292 pages.
       "patinoire parc jarry". Before these pages, from January to early August 2026: 695 clicks, 38,100
       impressions, average position 11.8, and 74% of clicks from phones. 151 different searches
       contained "parc". "patinoire montreal" had 2,175 impressions, at position 9.5.
+- [ ] **Check the move to patinou.ca** in Search Console, in January 2027: did Google replace the old address
+      in its results, and did the clicks hold up?
 - [ ] **Links from other sites**, once visits are counted:
   - Email Tourisme Montréal around 2027-01-05 about its
     [page about where to skate](https://www.mtl.org/fr/experience/ou-patiner-a-montreal). Our link
@@ -43,6 +45,14 @@ shared links. The sitemap was accepted on 2026-12-25, with 292 pages.
 
 ## Later
 
+- [ ] **Show the ice's condition**, like "Déblayée et resurfacée" ("Cleared and resurfaced"), in the
+      parks' details. The city only writes it on each park's page, like
+      [Parc du Mont-Royal](https://montreal.ca/lieux/parc-du-mont-royal), under "État de l'installation".
+      The list that we read only says open or closed, which is what `iceStatus` has now.
+  - The parks' pages are only read once for now, for their positions. Decide which ones to read again
+    and when, like only parks with an open rink, or only when their date changes: there are 149 parks,
+    in 2 languages.
+  - A park can have several rinks, so match each condition to the right one.
 - [ ] **Fix the main pages' date in the sitemap.** It is always today's. It should be the last time that
       the city updated any rink, like the parks' pages do for theirs.
 - [ ] **Test a park that only exists in one language.** The code handles it, but no test covers it.
@@ -54,7 +64,6 @@ shared links. The sitemap was accepted on 2026-12-25, with 292 pages.
       courts during construction, so they may go back. Their position is in `parkPositions.ts`.
 - [ ] **Fix dots when someone notices that they're off**, in `CORRECTED_POSITIONS` in
       `parkPositions.ts`. Anywhere inside the park is fine, so there's no need to go looking for them.
-- [ ] **New favicon.** It is still the hockey puck, which the map doesn't use anymore.
 - [ ] **Real travel distances** for the park whose details are open, from Google Routes, with a daily
       limit so that it stays free. Distances are in a straight line for now.
 - [ ] **Measure how long visitors see old rinks.** The server refreshes them when someone opens the site
@@ -64,8 +73,39 @@ shared links. The sitemap was accepted on 2026-12-25, with 292 pages.
       really changed.
 - [ ] **ETags**, so that browsers don't download the page, scripts and rinks again when they haven't
       changed.
+- [ ] **Dark mode**, which follows the device's setting. Compare a few looks in a canvas before building it.
+  - The map is most of the screen, so it has to be dark too. Check how to do that with our map ID in
+    Google's documentation first.
+  - The dots, and green for open, have to stay as easy to see on a dark map.
+  - The logo's letters become white, but its dark puck could disappear on a dark background.
+  - The colors are written all over `src/pages/home.ts`, on about 100 lines. Give them names first.
+- [ ] **Reload the page by itself while developing.** The dev server already recompiles and restarts on
+      save, but the page has to be reloaded by hand. A small script that only the dev server adds would be
+      enough, without Vite or another package: reload once the server is back.
+  - **⚠️ WARNING: THIS CAN COST MONEY. Remind the user of this, loudly, before building it and again
+    before pushing it, and wait for their OK.** Every reload loads a Google map, also while developing,
+    from the same 10,000 free ones per month that visitors use. After those, Google charges for each one.
+    Reloading on every save could use them up without anyone noticing.
+  - So only reload the tab that is on screen, and wait until the saves stop. If only the styles changed,
+    replace them without reloading, which loads no map. Count the maps that a normal day of work loads
+    before pushing it.
+  - Never on the live site, and not in the tests, which use the same dev server.
 
 ## To discuss
+
+- [ ] **Could we show the rinks' schedules?** Nothing is decided: compare a few designs before building
+      anything. The city has weekly tables for 9 parks, including the 6 Bleu Blanc Bouge rinks, all in the
+      same format (checked on 2026-12-26). About 20 other parks may have hours in sentences.
+  - **What to show.** The favorite so far is to copy the city's schedule and notices as they are, with a
+    link to its page, rather than sort them into our own categories. The notices matter: that day, Parc
+    De Mésy's table had sessions, but its notice said that the rink was closed.
+  - **Where**, on a phone: all of it in the park's details, only today's, or only a link?
+  - **How to notice that the city changed its format.** The code can check what it reads, for free, and
+    hide a schedule that looks wrong. It can't see everything, like new hours in a picture. For that, Claude
+    could compare the pages at the start of a session, or Claude Haiku could do it every day, for
+    about US$0.40 a month for 6 rinks (an estimate).
+  - **In English**, the city's pages can be behind: that notice was only on the French one.
+  - It would read the same pages as the ice's condition, above, so plan them together.
 
 - [ ] **Should the map move when the filters change?** On phones, the list now opens halfway, so the
       matching rinks can end up behind it. Nothing is decided. The first idea was to center and zoom the
@@ -73,9 +113,3 @@ shared links. The sitemap was accepted on 2026-12-25, with 292 pages.
       most of the city in January, and zooming out to all of them would make people lose their place.
       - One option: make sure that the 3 matching parks closest to the middle of what is on screen are
         visible, and don't move if they already are.
-
-- [ ] **Do people think that they're just using Google Maps?** The map fills most of the screen and
-      looks like Google's, so visitors may not realize that this is its own site, with the city's rink
-      conditions. Most visitors are on phones, where the site's name isn't shown at all: only a search
-      bar over a map. Is it a real problem, and if so, what would make it clearer? For example: a more
-      visible name or logo, the map's colours, or the look of the dots.

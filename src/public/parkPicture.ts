@@ -10,17 +10,19 @@ interface Skater {
   readonly y: number;
   readonly scale: number;
   readonly coat: string;
-  readonly hat: string;
   /** Whether they skate to the left */
   readonly isLeft?: boolean;
 }
 
 const SKATERS: readonly Skater[] = [
-  { x: 142, y: 86, scale: 0.8, coat: "#e2574c", hat: "#2c3e50" },
-  { x: 192, y: 100, scale: 1.05, coat: "#f2b134", hat: "#c0392b", isLeft: true },
-  { x: 232, y: 87, scale: 0.8, coat: "#7b5ea7", hat: "#f2b134", isLeft: true },
-  { x: 109, y: 103, scale: 1.05, coat: "#2477b3", hat: "#e2574c" },
+  { x: 142, y: 86, scale: 0.8, coat: "#e2574c" },
+  { x: 192, y: 100, scale: 1.05, coat: "#f2b134", isLeft: true },
+  { x: 232, y: 87, scale: 0.8, coat: "#7b5ea7", isLeft: true },
+  { x: 109, y: 103, scale: 1.05, coat: "#2477b3" },
 ];
+
+/** Orange, like the accent in the logo (pages/logo.ts) */
+const TUQUE = `<path d="M-0.9-21a2.9 2.9 0 0 1 5.8 0z" fill="#f2672a" /><circle cx="2" cy="-24.9" r="1.6" fill="#f2672a" />`;
 
 const DAY = {
   sky: ["#4f9fd6", "#bfe1f5"],
@@ -50,8 +52,8 @@ const EVENING: typeof DAY = {
   brightest: "#c3ced7",
 };
 
-function skaterSvg({ x, y, scale, coat, hat, isLeft = false }: Skater): string {
-  return `<g transform="translate(${x} ${y}) scale(${isLeft ? -scale : scale} ${scale})" fill="none" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="0" cy="0.6" rx="7" ry="1.4" fill="#9cc7e0" /><path d="M0-9L3.5-5 2.5-0.6M0-9L-3-5.5-7-3" stroke="#34495e" stroke-width="2.4" /><path d="M1-15.5L0-9.5" stroke="${coat}" stroke-width="5" /><path d="M1-15L5.5-12M1-15L-4-12.5" stroke="${coat}" stroke-width="2.2" /><circle cx="2" cy="-20.5" r="2.9" fill="#f3c9a5" /><path d="M-0.9-21a2.9 2.9 0 0 1 5.8 0z" fill="${hat}" /></g>`;
+function skaterSvg({ x, y, scale, coat, isLeft = false }: Skater): string {
+  return `<g transform="translate(${x} ${y}) scale(${isLeft ? -scale : scale} ${scale})" fill="none" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="0" cy="0.6" rx="7" ry="1.4" fill="#9cc7e0" /><path d="M0-9L3.5-5 2.5-0.6M0-9L-3-5.5-7-3" stroke="#34495e" stroke-width="2.4" /><path d="M1-15.5L0-9.5" stroke="${coat}" stroke-width="5" /><path d="M1-15L5.5-12M1-15L-4-12.5" stroke="${coat}" stroke-width="2.2" /><circle cx="2" cy="-20.5" r="2.9" fill="#f3c9a5" />${TUQUE}</g>`;
 }
 
 function treeSvg(x: number, y: number, scale: number, colors: typeof DAY): string {

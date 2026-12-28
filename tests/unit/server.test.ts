@@ -136,6 +136,15 @@ test("serves the favicon", async () => {
   assert.ok(body.includes("<svg"));
 });
 
+test("serves the icon for phones' home screens, which the pages link to", async () => {
+  const { status, headers } = await get("/apple-touch-icon.png");
+  assert.equal(status, 200);
+  assert.equal(headers["content-type"], "image/png");
+  assert.ok(
+    (await get("/fr")).body.includes('rel="apple-touch-icon" href="/apple-touch-icon.png"')
+  );
+});
+
 test("serves the pictures for shared links", async () => {
   for (const lang of ["fr", "en"]) {
     const { status, headers } = await get(`/share-${lang}.jpg`);
@@ -308,7 +317,7 @@ test("lists every rink with its location, and tells pages about new ones", async
 
   const { body: park } = await get("/en/rinks/parc-de-vimy");
   for (const text of [
-    "<title>Parc de Vimy: Outdoor Skating Rink &amp; Ice Conditions</title>",
+    "<title>Parc de Vimy: Outdoor Skating Rink &amp; Ice Conditions | Patinou</title>",
     '<link rel="canonical" href="https://example.com/en/rinks/parc-de-vimy">',
     'hreflang="fr" href="https://example.com/fr/patinoires/parc-jacques-parizeau"',
     '<body class="details-open">',
