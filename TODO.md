@@ -53,18 +53,23 @@ First the designs, then one small piece at a time. The user tests each one befor
 
 Done: every rink has a city and a source, and each source loads by itself.
 
+- [ ] **First, before any new city: make the date stand out when an open rink's is old**, on the park's page, like "Not
+      updated since December 16. Check the city's page before you go." Decided on 2026-12-28, for every city: the rink
+      stays green and under "Open now", since we never contradict the city. After about a week, to confirm with the user
+      when they see it. Not for closed rinks: 141 of Montreal's 222 had not been updated in over a month, which means
+      nothing. Use the open rinks' own date: another rink in the same park can have a newer one.
 - [ ] **First cities, in this order: Pointe-Claire, Côte-Saint-Luc, Candiac.** They all had an open rink on 2026-12-28, and
       give every rink a status. In Côte-Saint-Luc, "Good" means open.
+- [ ] **Show what each city lists.** Decided on 2026-12-28: parks that it no longer lists are hidden, also in spring. If its
+      page can't be read, keep the rinks that we had.
 - [ ] **Then the others, once they have an open rink.** Vaudreuil-Dorion had one, but only for its residents.
 - [ ] **TOHU and Esplanade Tranquille**, with the schedules: they only say when they are open, not how the ice is.
 
-- [ ] **Decide how old a status can be**, together and very carefully, before adding the first city. An old date often
-      means nothing: 141 of Montreal's 222 closed rinks had not been updated in over a month on 2026-12-28.
-- [ ] **Decide what happens in spring.** Parks that their city no longer lists should be hidden. But a city's page that is
-      empty for an hour in January must not remove all of its rinks.
 - [ ] **Decide how to give parks an ID that never changes**, once the designs are done. Reviews will need it.
 - [ ] **Give every rink an address, checked by hand**, one city at a time. Better no street than a wrong one. How exactly
       is left open until we build it. OpenStreetMap's closest street isn't reliable enough by itself.
+- [ ] Later: a city's rinks could disappear for a few hours if its page is wrong or empty for a while. See if that happens
+      often enough to do something about it.
 - [ ] **Find a city's rinks by searching its name**, like "Longueuil".
 - [ ] Low priority: the titles of parks' pages promise "Ice Conditions", also for rinks whose status we don't know.
 
