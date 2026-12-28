@@ -34,7 +34,7 @@ shared links. The sitemap was accepted on 2026-12-25, with 292 pages.
 - [ ] **Check the move to patinou.ca** in Search Console, in January 2027: did Google replace the old address
       in its results, and did the clicks hold up?
 - [ ] **Links from other sites**, once visits are counted:
-  - Email Tourisme Montréal around 2027-01-05 about its
+  - On hold, the user decided on 2026-12-28: email Tourisme Montréal about its
     [page about where to skate](https://www.mtl.org/fr/experience/ou-patiner-a-montreal). Our link
     would fit in "Trouver plus de patinoires".
   - Post on Montreal subreddits and in hockey groups, in French and English, once more rinks are open.
@@ -48,14 +48,9 @@ shared links. The sitemap was accepted on 2026-12-25, with 292 pages.
 
 ## Later
 
-- [ ] **Show the ice's condition**, like "Déblayée et resurfacée" ("Cleared and resurfaced"), in the
-      parks' details. The city only writes it on each park's page, like
-      [Parc du Mont-Royal](https://montreal.ca/lieux/parc-du-mont-royal), under "État de l'installation".
-      The list that we read only says open or closed, which is what `iceStatus` has now.
-  - The parks' pages are only read once for now, for their positions. Decide which ones to read again
-    and when, like only parks with an open rink, or only when their date changes: there are 149 parks,
-    in 2 languages.
-  - A park can have several rinks, so match each condition to the right one.
+- [ ] **Add a contact address** to the site, and to the user agent that the city sees (`src/parsers/cityPage.ts`), which
+      only has the site's address for now. Both are public, so choose the address first: maybe one at patinou.ca
+      that forwards, rather than a personal one.
 - [ ] **Fix the main pages' date in the sitemap.** It is always today's. It should be the last time that
       the city updated any rink, like the parks' pages do for theirs.
 - [ ] **Test a park that only exists in one language.** The code handles it, but no test covers it.
@@ -111,7 +106,8 @@ shared links. The sitemap was accepted on 2026-12-25, with 292 pages.
     could compare the pages at the start of a session, or Claude Haiku could do it every day, for
     about US$0.40 a month for 6 rinks (an estimate).
   - **In English**, the city's pages can be behind: that notice was only on the French one.
-  - It would read the same pages as the ice's condition, above, so plan them together.
+  - `iceConditions.ts` already reads the same pages: when a rink's date or status changes, and otherwise every hour
+    for parks with an open rink, and every day for the others.
 
 - [ ] **Should the map move when the filters change?** On phones, the list now opens halfway, so the
       matching rinks can end up behind it. Nothing is decided. The first idea was to center and zoom the

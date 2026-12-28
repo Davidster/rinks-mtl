@@ -90,6 +90,7 @@ for (const path of ["/fr", "/en"]) {
     expect(spaceAboveCross, "the picture isn't cut off").toBeGreaterThan(15);
     expect((await picture.boundingBox())?.height, "stays thin").toBeLessThan(125);
     await expect(page.locator(".park-links a").last()).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".ice-condition").first()).toBeInViewport({ ratio: 1 });
     await expect(updated).toBeInViewport({ ratio: 1 });
     await expect(site.rinks.first()).not.toBeInViewport();
 
@@ -135,7 +136,8 @@ for (const path of ["/fr", "/en"]) {
       await expect(async () => expect(await getTop()).toBeCloseTo(154, 0)).toPass();
     }
     await page.locator(".nearby .rink").last().scrollIntoViewIfNeeded();
-    await expect(page.locator(".nearby .rink").last()).toBeInViewport({ ratio: 1 });
+    // Not 1, since heights aren't whole numbers
+    await expect(page.locator(".nearby .rink").last()).toBeInViewport({ ratio: 0.99 });
     await page.locator(".all-rinks").scrollIntoViewIfNeeded();
     await site.press(page.locator(".all-rinks"));
     await expect(site.rinks.first()).toBeInViewport();

@@ -205,7 +205,7 @@ test("a park's details say everything about its rinks", (t) => {
   });
   const park = [
     at(45.5, { name: "Parc <A>", address: "1 rue B", isOpen: false, type: "Glace 1" }),
-    at(45.5, { name: "Parc <A>", isOpen: true, type: "Glace 2" }),
+    at(45.5, { name: "Parc <A>", isOpen: true, type: "Glace 2", iceCondition: "Lisse <b>" }),
   ];
   const near = [
     at(45.51, { name: "Parc C", isOpen: false, type: "Glace 1" }),
@@ -224,7 +224,8 @@ test("a park's details say everything about its rinks", (t) => {
   const english = show(EN, { lat: 45.51, lng: -73.6 });
   assert.deepEqual(english(".park-name"), ["Parc <A>"]);
   assert.deepEqual(english(".park-address"), ["1 rue B · 1.1 km"]);
-  assert.deepEqual(english(".park-rinks li"), ["Glace 1Closed", "Glace 2Open"]);
+  assert.deepEqual(english(".park-rinks li"), ["Glace 1Closed", "Glace 2Lisse <b>Open"]);
+  assert.deepEqual(english(".ice-condition"), ["Lisse <b>"], "Only if it is known");
   assert.match(english(".park-updated")[0] ?? "", /^Status updated by the city \S/);
   assert.deepEqual(english(".nearby h3"), ["Rinks near Parc <A>"]);
   assert.match(english(".nearby .rink")[0] ?? "", /^Parc C 1\/2 open 1\.2 km from here · /);

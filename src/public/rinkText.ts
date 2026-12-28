@@ -342,8 +342,18 @@ interface DetailsOptions {
 }
 
 /**
+ * Formats one of a park's rinks: its type, the condition of its ice if it is known, and its status.
+ */
+function rinkRowHtml(rink: Rink, t: ClientTranslations): string {
+  const conditionHtml = rink.iceCondition
+    ? `<div class="ice-condition">${escapeHtml(rink.iceCondition)}</div>`
+    : "";
+  return `<li><div>${escapeHtml(rink.type)}${conditionHtml}</div>${parkStatusHtml([rink], t)}</li>`;
+}
+
+/**
  * Formats the details of a park: its name and address, links to directions and the city's page, the
- * status of each of its rinks, and the rinks near it.
+ * status and ice of each of its rinks, and the rinks near it.
  * @param rinks - The rinks there, which all have the same coordinates
  */
 export function parkDetailsHtml(
@@ -362,9 +372,7 @@ export function parkDetailsHtml(
     distance === null ? "" : ` · <strong>${formatDistance(distance, t)}</strong>`;
   const destination = lat !== undefined && lng !== undefined ? `${lat},${lng}` : address;
   const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`;
-  const rows = rinks
-    .map((rink) => `<li><span>${escapeHtml(rink.type)}</span>${parkStatusHtml([rink], t)}</li>`)
-    .join("");
+  const rows = rinks.map((rink) => rinkRowHtml(rink, t)).join("");
   const when = formatUpdated(latest, t);
   const isRecent = when.startsWith(t.today) || when.startsWith(t.yesterday);
   const updatedHtml = (isRecent ? t.statusUpdated : t.statusUpdatedOn).replace("{when}", () =>

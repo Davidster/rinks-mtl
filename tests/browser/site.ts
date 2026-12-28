@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import { getPlaces, type Place } from "../data/places.js";
 import savedRinks from "../data/rinks.json" with { type: "json" };
+import type { Rink } from "../../src/public/rinkFilters.js";
 import { SAVED_ON } from "../data/savedOn.js";
 import type { Drawing } from "../page/fakeMaps.js";
 
@@ -20,6 +21,10 @@ declare global {
 const FUSE_FILE = fileURLToPath(import.meta.resolve("fuse.js"));
 
 export const PLACES = getPlaces(savedRinks.fr);
+
+function addConditions(rinks: readonly Rink[]): readonly Rink[] {
+  return rinks.map((rink) => ({ ...rink, iceCondition: "Déblayée, resurfacée et arrosée" }));
+}
 
 /** Runs in the page before its own scripts: keeps the map for the tests, and forces how it draws */
 function prepareMaps(drawing: Drawing): void {
@@ -99,7 +104,8 @@ export class Site {
   }
 
   /**
-   * Opens the site with the saved rinks, as if they had just been saved.
+   * Opens the site with the saved rinks, as if they had just been saved. They all have a long
+   * condition, since that takes the most space.
    * @param drawing - How the map draws the dots, or null to block Google Maps. Google has a monthly
    *   limit, so this only loads it for tests that need it.
    * @param data - How old the server's rinks are, or null if it has none
@@ -113,7 +119,12 @@ export class Site {
     const hasRinks = ageMs !== null;
     const status = { version: hasRinks ? "1" : null, ageMs, isCityDown };
     const body = JSON.stringify(
-      { rinks: hasRinks ? savedRinks : null, ...status },
+      {
+        rinks: hasRinks
+          ? { fr: addConditions(savedRinks.fr), en: addConditions(savedRinks.en) }
+          : null,
+        ...status,
+      },
       (key, value: unknown) =>
         key === "lastUpdated" && typeof value === "string"
           ? new Date(Date.parse(value) + age).toISOString()

@@ -3,4 +3,5 @@
 node_modules
 dist
 test-results
+ice_conditions.json
 .DS_Store

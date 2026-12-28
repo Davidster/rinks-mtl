@@ -169,6 +169,23 @@ test("keeps the old copy when a refresh fails, and waits longer and longer", asy
   assert.equal(city.count, count + 2);
 });
 
+test("rinks can change between refreshes, which doesn't make them newer", async (t) => {
+  const { store, wait } = setUp(t);
+  store.update(() => makeRinks("Too early"));
+  assert.equal(store.getRinks(), null);
+
+  await store.start();
+  const { version } = store.getStatus();
+  let count = 0;
+  store.subscribe(() => count++);
+  await wait(5);
+  store.update(({ en }) => ({ en, fr: makeRinks("B").fr }));
+  assert.deepEqual(store.getRinks(), { en: makeRinks("A").en, fr: makeRinks("B").fr });
+  assert.equal(count, 1);
+  assert.notEqual(store.getStatus().version, version);
+  assert.equal(store.getStatus().ageMs, 5 * MINUTE_MS);
+});
+
 test("only says that the city is down if that is the reason", async (t) => {
   const { store, city, wait } = setUp(t);
   city.answer = new Error("Can't read the page");

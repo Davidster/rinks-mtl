@@ -9,8 +9,9 @@ import { getParkPage, sitemapXml, type PageRinks } from "./pages/parkPage.js";
 import { getNameInPath } from "./public/parkLinks.js";
 import { getClientTranslations } from "./public/translations.js";
 import { env } from "./env.js";
+import { createIceConditions, type IceConditions } from "./services/iceConditions.js";
 import { getRinksWithPositions } from "./services/parkPositions.js";
-import { createRinkStore } from "./services/rinkStore.js";
+import { createRinkStore, type RinkStore } from "./services/rinkStore.js";
 import type { Rink } from "./types/rink.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -20,7 +21,12 @@ const PUBLIC_FOLDER = join(__dirname, "..", "dist", "public");
 
 const STATUS_REPEAT_MS = 30 * 1000;
 
-const rinkStore = createRinkStore(getRinksWithPositions);
+const iceConditions: IceConditions = createIceConditions(() =>
+  rinkStore.update((rinks) => iceConditions.addKnown(rinks))
+);
+const rinkStore: RinkStore = createRinkStore(async () =>
+  iceConditions.addAll(await getRinksWithPositions())
+);
 
 let openPageCount = 0; // Connected to /api/updates
 
@@ -141,12 +147,12 @@ export const server = http.createServer((req, res) => {
     }
 
     // For Railway's health check, if it is on in the service's settings: visitors only get a new
-    // version once this returns 200. It also makes the new version load the rinks. Nothing asks for
-    // this while developing.
+    // version once this returns 200, so it waits for the conditions of the ice too. It also makes the
+    // new version load the rinks. Nothing asks for this while developing.
     if (pathname === "/health") {
       void rinkStore.start();
-      const isReady = rinkStore.getRinks() !== null;
-      res.writeHead(isReady ? 200 : 503).end(isReady ? "Ready" : "No rinks yet");
+      const isReady = rinkStore.getRinks() !== null && iceConditions.isReady();
+      res.writeHead(isReady ? 200 : 503).end(isReady ? "Ready" : "Not ready yet");
       return;
     }
 

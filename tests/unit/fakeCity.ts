@@ -57,25 +57,55 @@ export function listingPage(lang: Language, items: readonly string[], page: numb
   return `<!DOCTYPE html><html><body><h2 class="h5 mb-0">${heading}</h2><ul class="row cards mb-0">${shown.join("")}</ul><h2>Menu</h2></body></html>`;
 }
 
+/** Makes a rink's HTML like on the city's page about its park */
+export function parkRinkHtml({
+  type = "Patinoire avec bandes",
+  condition = "Déblayée et resurfacée",
+  updated = "Mis à jour le 5&nbsp;mars à 11&nbsp;h&nbsp;30",
+  badge = "Ouvert",
+}: {
+  readonly type?: string;
+  /** Null if the city doesn't say */
+  readonly condition?: string | null;
+  readonly updated?: string;
+  readonly badge?: string;
+} = {}): string {
+  return `<li class="col-12 col-sm-6 col-lg-4 mb-4 d-flex"><div class="encart border"><strong class="h4 mb-2">${type}</strong><div class="encart-body d-flex h-100 flex-column"><div class="list-item "><div class="list-item-content"><div class="list-item-label">État de l'installation</div>${condition === null ? "" : `<div>${condition}</div>`}${updated}<div class="mt-1"><span class="badge badge-success  ">${badge}</span></div></div></div></div></div></li>`;
+}
+
+/** Makes a page about a park like the city's */
+export function parkPage(items: readonly string[]): string {
+  return `<!DOCTYPE html><html><body><section class="pt-8 border-top mb-4" id="section-installations" tabindex="-1"><h2>Installations</h2><ul class="row list-unstyled mb-0"><li class="col-12"><h3 class="mb-1">Patinoires extérieures</h3><ul class="row list-unstyled">${items.join("")}</ul></li></ul></section></body></html>`;
+}
+
 /**
  * Replaces fetch until the test ends. Requests to the city get pages of these listings, and any
  * other request fails.
+ * @param parkPages - The city's pages about parks, by their address. The others don't exist.
  * @returns The addresses requested so far
  */
 export function fakeCity(
   t: TestContext,
-  listings: { readonly en: readonly string[]; readonly fr: readonly string[] }
+  listings: { readonly en: readonly string[]; readonly fr: readonly string[] },
+  parkPages: Readonly<Record<string, string | Promise<string>>> = {}
 ): readonly string[] {
   const requests: string[] = [];
-  t.mock.method(globalThis, "fetch", (input: string) => {
+  t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
     requests.push(input);
     const url = new URL(input);
     if (url.hostname !== "montreal.ca") {
-      return Promise.reject(new TypeError(`Unexpected request to ${url.hostname}`));
+      throw new TypeError(`Unexpected request to ${url.hostname}`);
+    }
+    if (!new Headers(init?.headers).get("User-Agent")?.includes("https://patinou.ca")) {
+      throw new TypeError("The city can't tell who we are");
+    }
+    if (/^\/(en\/places|lieux)\//.test(url.pathname)) {
+      const page = await parkPages[input];
+      return new Response(page ?? "", { status: page === undefined ? 404 : 200 });
     }
     const lang = url.pathname.startsWith("/en/") ? "en" : "fr";
     const page = Number(url.searchParams.get("page"));
-    return Promise.resolve(new Response(listingPage(lang, listings[lang], page)));
+    return new Response(listingPage(lang, listings[lang], page));
   });
   return requests;
 }

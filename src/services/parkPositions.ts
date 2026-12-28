@@ -4,6 +4,7 @@
  */
 
 import { existsSync, readFileSync, writeFileSync } from "fs";
+import { fetchCityPage } from "../parsers/cityPage.js";
 import { parseMontrealRinks } from "../parsers/montrealRinks.js";
 import { distanceKm } from "../public/mapGeometry.js";
 import type { Rink } from "../types/rink.js";
@@ -73,11 +74,7 @@ function parsePosition(html: string): Position | null {
 
 async function fetchPosition(url: string, signal: AbortSignal): Promise<Position | null> {
   try {
-    const response = await fetch(url, { signal });
-    if (!response.ok) {
-      throw new Error(`${response.status} ${response.statusText}`);
-    }
-    const position = parsePosition(await response.text());
+    const position = parsePosition(await fetchCityPage(url, signal));
     console.info(`[POSITION] ${url}: ${position ? "found" : "the page has no coordinates"}`);
     return position;
   } catch (error) {

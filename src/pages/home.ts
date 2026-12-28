@@ -1263,6 +1263,11 @@ export function homePage(
       justify-content: space-between;
       gap: 10px;
     }
+    .ice-condition {
+      color: #5f6b76;
+      font-size: 13px;
+      line-height: 1.4;
+    }
     .park-updated {
       margin: 11px 0 0;
       color: #5f6b76;

@@ -1,5 +1,6 @@
 import { parse, type HTMLElement } from "node-html-parser";
 import type { Rink } from "../types/rink.js";
+import { fetchCityPage } from "./cityPage.js";
 import { fromMontrealTime } from "./montrealTime.js";
 
 const MONTREAL_RINKS_URL_EN = "https://montreal.ca/en/outdoor-skating-rinks-conditions";
@@ -143,6 +144,60 @@ function getText(parent: HTMLElement | undefined, selector: string): string {
     .trim();
 }
 
+/** What the city says about a rink, the same way in its listing and on the park's page */
+interface RinkState {
+  readonly type: string;
+  /** Like "Déblayée et resurfacée". Empty in the listing, which only says open or closed. */
+  readonly condition: string;
+  readonly badgeText: string;
+  readonly lastUpdatedRaw: string;
+}
+
+/**
+ * Reads the state of a rink from the element that has its type and state.
+ */
+function parseRinkState(element: HTMLElement, isFrench: boolean): RinkState {
+  const content = element.querySelector(".list-item-content");
+  // The condition is in the only div without a class, between the "Facility status" label and the date
+  const condition = element.querySelector(
+    ".list-item-content > div:not(.list-item-label):not(.mt-1)"
+  );
+  // Match pattern like "Last updated November 7 - 5:19 pm" or "Mis à jour le 4 janvier à 13 h 05"
+  const lastUpdatedPattern = isFrench
+    ? /Mis à jour le\s+(\d+(?:er)?\s+[a-zéèêàùûôîç]+\s+à\s+\d+\s+h\s+\d+)/i
+    : /Last updated\s+(\w+\s+\d+\s*-\s*\d+:\d+\s*(?:am|pm))/i;
+  return {
+    type: getText(element, "strong.h4.mb-2"),
+    condition: condition?.textContent.trim() ?? "",
+    badgeText: content ? getText(content, ".badge") : "",
+    lastUpdatedRaw: content?.textContent.match(lastUpdatedPattern)?.[1]?.trim() ?? "",
+  };
+}
+
+/** The condition of a rink's ice, from the city's page about its park */
+export interface IceCondition {
+  /** The city's exact words. Empty if it doesn't say. */
+  readonly condition: string;
+  // Which rink it is about, and when
+  readonly type: string;
+  readonly lastUpdatedRaw: string;
+  readonly isOpen: boolean;
+}
+
+/**
+ * Reads the ice's condition at every rink on the city's page about a park. It can also have other
+ * things, like ski trails.
+ */
+export function parseIceConditions(html: string, isFrench: boolean): readonly IceCondition[] {
+  return parse(html)
+    .querySelectorAll("#section-installations .encart")
+    .map((element) => parseRinkState(element, isFrench))
+    .map(({ type, condition, badgeText, lastUpdatedRaw }) => ({
+      ...{ type, condition, lastUpdatedRaw },
+      isOpen: determineIsOpen(badgeText, isFrench),
+    }));
+}
+
 /**
  * Parses a single Montreal rinks page (English or French).
  */
@@ -152,47 +207,13 @@ function parseRinksPage(html: string, isFrench: boolean, baseUrl: string): Rink[
   // Each rink is in a li.list-element
   const elements = parse(html).querySelectorAll("li.list-element");
   elements.forEach((element) => {
-    // Type: strong.h4.mb-2
-    const type = getText(element, "strong.h4.mb-2");
-
+    const { type, condition, badgeText, lastUpdatedRaw } = parseRinkState(element, isFrench);
     if (!type) {
       console.warn("Failed to parse rink: No type found");
       return;
     }
-
-    // Status: First .list-group-info-item > .list-item-content > div (the div after "Facility status" label)
-    // The status div is the first div without a class, or we can get the second div child
+    const iceStatus = condition || badgeText;
     const infoItems = element.querySelectorAll(".list-group-info-item");
-    const firstInfoItem = infoItems.at(0);
-    const statusDiv = firstInfoItem?.querySelector(
-      ".list-item-content > div:not(.list-item-label):not(.mt-1)"
-    );
-    let iceStatus = statusDiv?.textContent.trim() ?? "";
-
-    // If status is empty, it might be missing - check if there's text directly after the label
-    if (!iceStatus) {
-      const allDivs = firstInfoItem?.querySelectorAll(".list-item-content > div");
-      iceStatus = allDivs?.at(1)?.textContent.trim() ?? "";
-    }
-
-    // Extract badge text to determine open/closed status
-    const badgeText = getText(firstInfoItem, ".badge");
-
-    // Last updated: Extract from .list-item-content text after "Last updated" or "Mis à jour le"
-    const contentText = getText(firstInfoItem, ".list-item-content");
-    // Match pattern like "Last updated November 7 - 5:19 pm" or "Mis à jour le 4 janvier à 13 h 05" or "Mis à jour le 30 décembre à 6 h 03"
-    const lastUpdatedPattern = isFrench
-      ? /Mis à jour le\s+(\d+(?:er)?\s+[a-zéèêàùûôîç]+\s+à\s+\d+\s+h\s+\d+)/i
-      : /Last updated\s+(\w+\s+\d+\s*-\s*\d+:\d+\s*(?:am|pm))/i;
-    const lastUpdatedMatch = contentText.match(lastUpdatedPattern);
-    let lastUpdatedRaw = "";
-    let lastUpdated: Date | null = null;
-    if (lastUpdatedMatch) {
-      lastUpdatedRaw = lastUpdatedMatch[1]?.trim() || "";
-      if (lastUpdatedRaw) {
-        lastUpdated = parseLastUpdated(lastUpdatedRaw, isFrench);
-      }
-    }
 
     // Name and hyperlink: Second .list-group-info-item > .list-item-action > a
     const secondInfoItem = infoItems.at(-1);
@@ -211,8 +232,8 @@ function parseRinksPage(html: string, isFrench: boolean, baseUrl: string): Rink[
       rinks.push({
         type,
         iceStatus,
-        lastUpdatedRaw: lastUpdatedRaw,
-        lastUpdated,
+        lastUpdatedRaw,
+        lastUpdated: parseLastUpdated(lastUpdatedRaw, isFrench),
         isOpen: determineIsOpen(badgeText, isFrench),
         name: name || "Unknown",
         hyperlink: hyperlink || baseUrl,
@@ -234,11 +255,7 @@ function parseRinksPage(html: string, isFrench: boolean, baseUrl: string): Rink[
 async function fetchRinksPage(baseUrl: string, page: number): Promise<string> {
   const url = `${baseUrl}?page=${page}`;
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(PAGE_TIME_LIMIT_MS) });
-    if (!response.ok) {
-      throw new Error(`${response.status} ${response.statusText}`);
-    }
-    return await response.text();
+    return await fetchCityPage(url, AbortSignal.timeout(PAGE_TIME_LIMIT_MS));
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new CityUnreachableError(`Failed to fetch ${url}: ${reason}`, { cause: error });

@@ -94,10 +94,25 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
   open, every hour otherwise. If that fails, it keeps the old copy and tries again
   after 1, 2, 4... up to 30 minutes. Requests never wait for the city's site,
   except the first ones after the server starts.
+- Every request to the city's site goes through `src/parsers/cityPage.ts`, which says that it comes from patinou.ca.
 - `src/services/parkPositions.ts` finds where the rinks are, from the coordinates on the city's page
   about each park. They are saved in `park_positions.json`, so only new parks' pages are read. Don't
   look up the addresses instead: some are wrong, or differ between French and English. The city's
   coordinates can be far from the rinks, mostly in big parks: correct those in `CORRECTED_POSITIONS`.
+- `src/services/iceConditions.ts` adds the condition of the ice, like "Déblayée et resurfacée", which is only on the
+  city's page about each park. It reads a page again right away when the listing has a new date or status for one of
+  its rinks, and finds the right rink by its type, date and status. All 226 matched on 2026-12-28, in both languages.
+  - It reads 10 pages at a time. On 2026-12-28, 15 took 17 seconds instead of 21, more than that wasn't faster, and the
+    city's site got slower with each step. Don't measure that again without a good reason: it takes over 1,000 requests.
+  - Show the city's exact words, also when the English ones are odd, like "Out of order" for "Non praticable".
+  - After every deploy, it reads all 298 pages, those of open rinks first, and visitors stay on the old version in
+    the meantime (see `/health`). A refresh waits 3 seconds for new conditions at most: open pages get the rest later.
+  - The city may change a condition without changing the date: we don't know. So it also reads the pages of parks with
+    an open rink again every hour, and the others every day. The `[ICE]` logs say "changed without a new date" when
+    that finds something. If they never do after a few busy weeks, it could be done less often.
+  - The dev server keeps what it read in `ice_conditions.json`, which isn't in the repo.
+  - The `[ICE]` logs say when a page didn't have what the listing says. If that is most of them, the city probably
+    changed its pages.
 - **Check new parks' positions.** At the start of every session, compare the rinks' `hyperlink`s on
   https://patinou.ca/api/rinks with `park_positions.json`, where `checked` is the date that
   a position was checked. For every park that isn't there or has no date:
@@ -113,7 +128,8 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
   listens to it, and only downloads `/api/rinks` again if the rinks changed.
 - `src/public/freshness.ts` says how old the rinks are, and warns after 2 hours. It
   only blames the city's site if the server says that this is the reason.
-- `/health` returns 200 once there are rinks. Railway's health check uses it: a new
+- `/health` returns 200 once there are rinks and the parks' pages were read for the conditions of the ice, which
+  takes about 20 seconds. It waits 2 minutes for those at most, so that a slow city site can't block a deploy. Railway's health check uses it: a new
   version only goes live once it returns 200 (tested on 2026-12-22). It is turned on
   in Railway's settings, not in `railway.json`, which Railway stops reading on
   2027-01-01.

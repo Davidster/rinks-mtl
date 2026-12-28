@@ -9,7 +9,15 @@ import savedRinks from "../data/rinks.json" with { type: "json" };
 import { env } from "../../src/env.js";
 import { escapeHtml } from "../../src/public/rinkText.js";
 import { server } from "../../src/server.js";
-import { fakeCity, getSavedListing, hideLogs, SAVED_ON, useParkPositions } from "./fakeCity.js";
+import {
+  fakeCity,
+  getSavedListing,
+  hideLogs,
+  parkPage,
+  parkRinkHtml,
+  SAVED_ON,
+  useParkPositions,
+} from "./fakeCity.js";
 
 hideLogs();
 
@@ -273,24 +281,51 @@ test("lists every rink with its location, and tells pages about new ones", async
 
   // It is back when the server tries again
   down.mock.restore();
-  const requests = fakeCity(t, listings);
+  const [rink] = savedRinks.en.filter(({ hyperlink }) => hyperlink.endsWith("/parc-de-vimy"));
+  assert.ok(rink);
+  const rinkOnPage = parkRinkHtml({
+    type: rink.type,
+    condition: "Cleared and resurfaced",
+    updated: `Last updated ${rink.lastUpdatedRaw}`,
+    badge: rink.iceStatus,
+  });
+  let finishPage: (html: string) => void = () => undefined;
+  const slowPage = new Promise<string>((resolve) => (finishPage = resolve));
+  const allRequests = fakeCity(t, listings, { [rink.hyperlink]: slowPage });
+  const getListingRequests = () => allRequests.filter((url) => url.includes("?page="));
   t.mock.timers.tick(60 * 1000);
-  const { version, ...status } = await updates.next();
-  assert.equal(typeof version, "string");
+  for (let i = 0; i < 10_000 && !allRequests.includes(rink.hyperlink); i++) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  t.mock.timers.tick(3000); // Then it doesn't wait for the conditions of the ice anymore
+  const { version: firstVersion, ...status } = await updates.next();
+  assert.equal(typeof firstVersion, "string");
   assert.deepEqual(status, { ageMs: 0, isCityDown: false });
-  assert.equal(requests.length, 24);
-  // The pages about the parks aren't needed, since the repo has every position
-  assert.ok(requests.every((url) => url.startsWith("https://montreal.ca/")));
+  assert.equal((await get("/fr/patinoires/parc-jarry")).status, 200, "Already works");
+  assert.equal((await get("/health")).status, 503, "Visitors stay on the old version for now");
+  finishPage(parkPage([rinkOnPage]));
+  const { version } = await updates.next();
+  assert.notEqual(version, firstVersion, "Tells open pages about the conditions");
+  assert.equal(getListingRequests().length, 24);
+  assert.ok(allRequests.every((url) => url.startsWith("https://montreal.ca/")));
+  assert.equal(new Set(allRequests).size, allRequests.length, "Reads each page once");
+  const requestCount = allRequests.length;
   assert.equal((await get("/health")).status, 200);
 
   const { headers, body } = await get("/api/rinks");
   assert.equal(headers["content-type"], "application/json");
-  assert.equal(requests.length, 24, "Answers from its copy");
+  assert.equal(allRequests.length, requestCount, "Answers from its copy");
   const response = parseObject(body);
   assert.equal(response.version, version);
   // As lines of text, so that only the ones that differ are shown
   const toLines = (rinks: unknown) => JSON.stringify(rinks).split("},");
-  assert.deepEqual(toLines(response.rinks), toLines(savedRinks));
+  const conditions: string[] = [];
+  const rinksWithoutConditions: unknown = JSON.parse(
+    JSON.stringify(response.rinks),
+    (key, value: unknown) => (key === "iceCondition" ? void conditions.push(String(value)) : value)
+  );
+  assert.deepEqual(toLines(rinksWithoutConditions), toLines(savedRinks));
+  assert.deepEqual(conditions, ["Cleared and resurfaced"], "From the only page that exists");
 
   // The parks are in the page's HTML, except for links with filters
   for (const lang of ["en", "fr"] as const) {
@@ -322,6 +357,7 @@ test("lists every rink with its location, and tells pages about new ones", async
     'hreflang="fr" href="https://example.com/fr/patinoires/parc-jacques-parizeau"',
     '<body class="details-open">',
     "Rinks near Parc de Vimy",
+    "Cleared and resurfaced",
   ]) {
     assert.ok(park.includes(text), text);
   }
@@ -353,7 +389,7 @@ test("lists every rink with its location, and tells pages about new ones", async
   }
   assert.deepEqual(logs, [
     "[LIVE] Opened - Open pages: 1 - IP: 127.0.0.1 - User-Agent: unknown",
-    "[LIVE] Left after 60 s - Open pages: 0 - IP: 127.0.0.1 - User-Agent: unknown",
+    "[LIVE] Left after 63 s - Open pages: 0 - IP: 127.0.0.1 - User-Agent: unknown",
   ]);
 
   // Only a page's first connection counts as opening it

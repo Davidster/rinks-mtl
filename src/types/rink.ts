@@ -1,6 +1,8 @@
 export interface Rink {
   readonly type: string;
   readonly iceStatus: string;
+  /** The city's words about the ice, like "Déblayée et resurfacée". Not known at first. */
+  readonly iceCondition?: string;
   readonly lastUpdatedRaw: string;
   readonly lastUpdated: Date | null;
   readonly isOpen: boolean;

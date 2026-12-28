@@ -37,9 +37,11 @@ export interface RinkStore {
   getStatus(): RinksStatus;
   /** Loads the rinks if that was never tried, and waits for it. Later tries are on a schedule. */
   start(): Promise<void>;
+  /** Changes the rinks between refreshes, which subscribers are told about. Does nothing without rinks. */
+  update(change: (rinks: RinksByLanguage) => RinksByLanguage): void;
   /**
    * Refreshes more often while someone is subscribed, and right away if the copy is too old for that.
-   * @param onRefreshed - Called after every refresh, whether it worked or not
+   * @param onRefreshed - Called after every refresh, whether it worked or not, and after updates
    * @returns Unsubscribes
    */
   subscribe(onRefreshed: () => void): () => void;
@@ -61,11 +63,14 @@ export function createRinkStore(loadRinks: () => Promise<RinksByLanguage>): Rink
   let timer: ReturnType<typeof setTimeout> | null = null;
   const subscribers = new Set<() => void>();
 
+  const setCopy = (rinks: RinksByLanguage, loadedAt: number): void => {
+    const version = createHash("sha1").update(JSON.stringify(rinks)).digest("hex");
+    copy = { rinks, version, loadedAt };
+  };
+
   const load = async (): Promise<void> => {
     try {
-      const rinks = await loadRinks();
-      const version = createHash("sha1").update(JSON.stringify(rinks)).digest("hex");
-      copy = { rinks, version, loadedAt: Date.now() };
+      setCopy(await loadRinks(), Date.now());
       failureCount = 0;
       isCityDown = false;
     } catch (error) {
@@ -111,6 +116,12 @@ export function createRinkStore(loadRinks: () => Promise<RinksByLanguage>): Rink
     start: async () => {
       if (lastTryAt === null) {
         await refresh();
+      }
+    },
+    update: (change) => {
+      if (copy) {
+        setCopy(change(copy.rinks), copy.loadedAt);
+        subscribers.forEach((onRefreshed) => onRefreshed());
       }
     },
     subscribe: (onRefreshed) => {
