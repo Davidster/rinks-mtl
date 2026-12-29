@@ -86,10 +86,6 @@ without an update, and the parks' addresses have their city (see `AGENTS.md`). N
 
 ## Later
 
-- [ ] **Find out why the yellow warning about old data flashes** for a second when coming back to the page after a while.
-      The user saw it on 2026-12-28. Probably, but not tested: in `handleStatus` in `src/public/liveRinks.ts`, when the
-      rinks changed in the meantime, the page starts downloading the new ones, but calls `report` right away with the age
-      of the old ones. If so, it should wait for the download, and only warn if that fails.
 - [ ] **Add a contact address** to the site, and to the user agent that the city sees (`src/parsers/cityPage.ts`), which
       only has the site's address for now. Both are public, so choose the address first: maybe one at patinou.ca
       that forwards, rather than a personal one.

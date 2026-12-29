@@ -112,6 +112,8 @@ export interface FakeServer {
   isCityDown: boolean;
   /** Whether the page can reach the server */
   isReachable: boolean;
+  /** How long downloading the rinks takes */
+  downloadMs: number;
 }
 
 /** The page's connection to /api/updates */
@@ -237,6 +239,7 @@ export class Site {
       ageMs: 0,
       isCityDown: false,
       isReachable: true,
+      downloadMs: 0,
       ...server,
     });
     site.fakeBrowser({ lang, visitor, preciseVisitor, isLocationAllowed, isSecure, isAnimated });
@@ -363,10 +366,15 @@ export class Site {
       fetch: (url: string) => {
         assert.equal(url, "/api/rinks");
         this.downloadCount++;
-        const { rinks, isReachable } = this.server;
-        return isReachable
-          ? Promise.resolve(Response.json({ rinks, ...this.status }))
-          : Promise.reject(new TypeError("Failed to fetch"));
+        const response = Response.json({ rinks: this.server.rinks, ...this.status });
+        const download = (): Promise<Response> =>
+          this.server.isReachable
+            ? Promise.resolve(response)
+            : Promise.reject(new TypeError("Failed to fetch"));
+        const { downloadMs } = this.server;
+        return downloadMs === 0
+          ? download()
+          : new Promise((resolve) => setTimeout(resolve, downloadMs)).then(download);
       },
       EventSource: class extends FakeEventSource {
         constructor(url: string) {

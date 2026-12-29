@@ -186,3 +186,39 @@ test("only stays connected while it is on screen, and doesn't warn before it has
   await site.settle(10_000);
   assert.equal(site.warning, `${OUTDATED} Dernière actualisation il y a 3 heures.`);
 });
+
+test("doesn't warn about old rinks while it downloads the new ones", async (t) => {
+  const site = await Site.open(t, { drawing: null });
+  const reopenedCount = REOPENED.filter((rink) => rink.isOpen).length;
+  await site.setVisible(false);
+  await site.settle(3 * HOUR_MS);
+  await site.updateServer({ ...toServer(REOPENED), downloadMs: 2 * MINUTE_MS });
+  await site.setVisible(true);
+  assert.equal(site.warning, "");
+  await site.settle(MINUTE_MS); // The page also checks every minute
+  assert.equal(site.warning, "");
+  await site.settle(MINUTE_MS);
+  assert.equal(site.warning, "");
+  assert.match(site.summary, new RegExp(`^${reopenedCount} ouvertes`));
+
+  // But if that fails, the old ones are all that it has
+  await site.setVisible(false);
+  await site.settle(3 * HOUR_MS);
+  await site.updateServer({ ...toServer(RINKS), downloadMs: 5000 });
+  await site.setVisible(true);
+  assert.equal(site.warning, "");
+  await site.updateServer({ isReachable: false });
+  await site.settle(5000);
+  assert.equal(site.warning, `${OUTDATED} Dernière actualisation il y a 3 heures.`);
+});
+
+test("doesn't miss what changes during a download", async (t) => {
+  const site = await Site.open(t, { drawing: null });
+  const { downloadCount } = site;
+  await site.updateServer({ ...toServer(REOPENED), downloadMs: 5000 });
+  await site.updateServer(toServer(REOPENED.slice(1)));
+  await site.settle(5000);
+  await site.settle(5000);
+  assert.equal(site.downloadCount, downloadCount + 2);
+  assert.equal(site.cards.length, countPlaces(REOPENED.slice(1)));
+});

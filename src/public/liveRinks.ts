@@ -55,12 +55,14 @@ export function followRinks({ onRinks, onFreshness }: LiveRinksListener): void {
   let link: "asking" | "connected" | "lost" = "asking";
   let hasLoaded = false; // Or tried to
   let isLoading = false;
+  let missedVersion: string | null = null; // What the server had while the page was loading
   let hasConnected = false;
   let source: EventSource | null = null;
   let answerTimer: ReturnType<typeof setTimeout> | null = null;
 
   const report = (): void => {
-    if (link !== "asking" && hasLoaded && document.visibilityState !== "hidden") {
+    // While loading, the page's rinks are about to be replaced, so it doesn't matter how old they are
+    if (link !== "asking" && hasLoaded && !isLoading && document.visibilityState !== "hidden") {
       const ageMs = refreshedAt === null ? null : Math.max(0, Date.now() - refreshedAt);
       onFreshness({ ageMs, isCityDown: link === "connected" && isCityDown });
     }
@@ -91,6 +93,8 @@ export function followRinks({ onRinks, onFreshness }: LiveRinksListener): void {
     if (status.version !== null && status.ageMs !== null) {
       if (status.version === version) {
         refreshedAt = Date.now() - status.ageMs;
+      } else if (isLoading) {
+        missedVersion = status.version;
       } else {
         void load();
       }
@@ -99,10 +103,8 @@ export function followRinks({ onRinks, onFreshness }: LiveRinksListener): void {
   };
 
   const load = async (): Promise<void> => {
-    if (isLoading) {
-      return; // If this misses a change, the server's next message has it too
-    }
     isLoading = true;
+    missedVersion = null;
     try {
       const response = await fetch("/api/rinks", {
         signal: AbortSignal.timeout(LOAD_TIME_LIMIT_MS),
@@ -116,16 +118,19 @@ export function followRinks({ onRinks, onFreshness }: LiveRinksListener): void {
         onRinks(rinks);
       }
       hasLoaded = true;
+      isLoading = false;
       handleStatus(status);
+      if (missedVersion !== null && missedVersion !== version) {
+        void load(); // The rinks may have changed again in the meantime
+      }
     } catch (error) {
       console.error("Error loading rinks:", error);
       hasLoaded = true;
+      isLoading = false;
       if (link === "asking") {
         link = "lost";
       }
       report();
-    } finally {
-      isLoading = false;
     }
   };
 
