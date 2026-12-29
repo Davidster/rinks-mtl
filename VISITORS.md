@@ -2,6 +2,18 @@
 
 The newest first. Only totals: never add anything about one visitor, since this repo is public.
 
+## December 28, 2026: the first day at patinou.ca
+
+26 visits from Canada on Monday, after 30 on Sunday and 14 on Saturday.
+
+- **Google brought fewer:** 15 visits, after 23 on Sunday and 11 on Saturday. It could be the new address, or just a
+  Monday: one day isn't enough to tell.
+- **More people compared parks:** 11 visits opened more than one, after 7 on Sunday.
+- **People look at the open rinks:** 8 visits opened the one in CDN-NDG, 7 Parc Willibrord, 6 Mont-Royal and 4 Parc De
+  Mésy. Those were the 4 parks with an open rink, until De Mésy's closed that afternoon.
+- **Phones again:** 22 of 26 visits.
+- **The tools are still used little:** "Open now" in 4 visits, and directions, "Near me" and the city's page in 1 each.
+
 ## December 25 to 28, 2026: the first days of counting
 
 50 visits from Canada, from December 25 at 16:22 to December 28 at 2:10. Few visits, over a holiday weekend: these
