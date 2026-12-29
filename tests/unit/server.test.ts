@@ -90,7 +90,7 @@ test("doesn't find what isn't there", async () => {
     "/fr/",
     "/fr/rinks/parc-jarry",
     "/fr/patinoires/",
-    "/fr/patinoires/a/b",
+    "/fr/patinoires/a/b/c",
     "/english",
     "/api",
     "/public",
@@ -265,8 +265,11 @@ test("lists every rink with its location, and tells pages about new ones", async
   const noRinks = { version: null, ageMs: null, isCityDown: true };
   assert.deepEqual(JSON.parse(failed.body), { rinks: null, ...noRinks });
   assert.equal((await get("/health")).status, 503);
-  const early = await get("/fr/patinoires/parc-jarry");
-  assert.equal(early.status, 503, "Not 404, so that search engines don't forget the park");
+  for (const path of ["/fr/patinoires/montreal/parc-jarry", "/fr/patinoires/parc-jarry"]) {
+    const { status } = await get(path);
+    assert.equal(status, 503, "Not 404, so that search engines don't forget the park");
+  }
+  const early = await get("/fr/patinoires/montreal/parc-jarry");
   assert.ok(early.body.includes('id="map"'));
   assert.ok((await get("/sitemap.xml")).body.includes("<loc>https://example.com/fr</loc>"));
   const logs: string[] = [];
@@ -301,7 +304,7 @@ test("lists every rink with its location, and tells pages about new ones", async
   const { version: firstVersion, ...status } = await updates.next();
   assert.equal(typeof firstVersion, "string");
   assert.deepEqual(status, { ageMs: 0, isCityDown: false });
-  assert.equal((await get("/fr/patinoires/parc-jarry")).status, 200, "Already works");
+  assert.equal((await get("/fr/patinoires/montreal/parc-jarry")).status, 200, "Already works");
   assert.equal((await get("/health")).status, 503, "Visitors stay on the old version for now");
   finishPage(parkPage([rinkOnPage]));
   const { version } = await updates.next();
@@ -350,11 +353,11 @@ test("lists every rink with its location, and tells pages about new ones", async
     assert.equal((await get(url ?? "")).status, 200, url);
   }
 
-  const { body: park } = await get("/en/rinks/parc-de-vimy");
+  const { body: park } = await get("/en/rinks/montreal/parc-de-vimy");
   for (const text of [
     "<title>Parc de Vimy: Outdoor Skating Rink &amp; Ice Conditions | Patinou</title>",
-    '<link rel="canonical" href="https://example.com/en/rinks/parc-de-vimy">',
-    'hreflang="fr" href="https://example.com/fr/patinoires/parc-jacques-parizeau"',
+    '<link rel="canonical" href="https://example.com/en/rinks/montreal/parc-de-vimy">',
+    'hreflang="fr" href="https://example.com/fr/patinoires/montreal/parc-jacques-parizeau"',
     '<body class="details-open">',
     "Rinks near Parc de Vimy",
     "Cleared and resurfaced",
@@ -363,19 +366,37 @@ test("lists every rink with its location, and tells pages about new ones", async
   }
   assert.equal(park.match(/class="rink /g)?.length, 5, "Only has the parks nearby");
 
-  // Other names of a park lead to its page, and keep the filters
+  // Old addresses, without the city, and other names of a park lead to its page in one step, and
+  // keep the filters
+  const longName = "patinoire-bleu-blanc-bouge-du-parc-willibrord";
   for (const [from, to] of [
-    [
-      "/fr/patinoires/patinoire-bleu-blanc-bouge-du-parc-willibrord?open=true",
-      "/fr/patinoires/parc-willibrord?open=true",
-    ],
-    ["/en/rinks/parc-jacques-parizeau", "/en/rinks/parc-de-vimy"],
-    ["/fr/patinoires/parc-jarry/", "/fr/patinoires/parc-jarry"],
+    ["/fr/patinoires/parc-jarry", "/fr/patinoires/montreal/parc-jarry"],
+    ["/en/rinks/parc-jarry", "/en/rinks/montreal/parc-jarry"],
+    ["/en/rinks/parc-jarry?open=true", "/en/rinks/montreal/parc-jarry?open=true"],
+    ["/fr/patinoires/parc-jarry/", "/fr/patinoires/montreal/parc-jarry"],
+    ["/fr/patinoires/montreal/parc-jarry/", "/fr/patinoires/montreal/parc-jarry"],
+    [`/fr/patinoires/${longName}?open=true`, "/fr/patinoires/montreal/parc-willibrord?open=true"],
+    [`/fr/patinoires/montreal/${longName}`, "/fr/patinoires/montreal/parc-willibrord"],
+    ["/en/rinks/parc-jacques-parizeau", "/en/rinks/montreal/parc-de-vimy"],
+    ["/en/rinks/montreal/parc-jacques-parizeau", "/en/rinks/montreal/parc-de-vimy"],
   ] as const) {
     const { status, headers } = await get(from);
     assert.deepEqual([status, headers.location], [301, to]);
   }
-  for (const path of ["/fr/patinoires/parc-nulle-part", "/en/rinks/%3Cimg%3E"]) {
+  // The addresses from before are the same without the city, so all of them still work
+  for (const url of urls.slice(2)) {
+    const oldUrl = url?.replace("/montreal/", "/") ?? "";
+    assert.notEqual(oldUrl, url);
+    const { status, headers } = await get(oldUrl);
+    assert.deepEqual([status, headers.location], [301, url]);
+  }
+  for (const path of [
+    "/fr/patinoires/parc-nulle-part",
+    "/fr/patinoires/montreal/parc-nulle-part",
+    "/fr/patinoires/laval/parc-jarry",
+    "/en/rinks/montreal",
+    "/en/rinks/%3Cimg%3E",
+  ]) {
     const missing = await get(path);
     assert.equal(missing.status, 404);
     assert.ok(missing.body.includes('id="map"'), "Still shows the map");

@@ -6,7 +6,7 @@ export interface ClientTranslations {
   /** BCP 47 locale for dates and times */
   readonly locale: string;
   readonly homePath: string;
-  /** {park} is like "parc-jarry" (see parkLinks.ts) */
+  /** {city} is like "montreal", and {park} like "parc-jarry" (see parkLinks.ts) */
   readonly parkPath: string;
   readonly siteTitle: string;
   /** {name} is the park */
@@ -67,7 +67,7 @@ const translations: Record<Language, ClientTranslations> = {
   fr: {
     locale: "fr-CA",
     homePath: "/fr",
-    parkPath: "/fr/patinoires/{park}",
+    parkPath: "/fr/patinoires/{city}/{park}",
     siteTitle: "Patinou : conditions des patinoires extérieures à Montréal",
     parkTitle: "{name} : patinoire extérieure et conditions de glace | Patinou",
     statusOpen: "Ouverte",
@@ -116,7 +116,7 @@ const translations: Record<Language, ClientTranslations> = {
   en: {
     locale: "en-CA",
     homePath: "/en",
-    parkPath: "/en/rinks/{park}",
+    parkPath: "/en/rinks/{city}/{park}",
     siteTitle: "Patinou: Montreal Outdoor Skating Rinks & Ice Conditions",
     parkTitle: "{name}: Outdoor Skating Rink & Ice Conditions | Patinou",
     statusOpen: "Open",

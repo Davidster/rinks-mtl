@@ -6,7 +6,7 @@ import { dirname } from "path";
 import { gzipSync } from "zlib";
 import { homePage } from "./pages/home.js";
 import { getParkPage, sitemapXml, type PageRinks } from "./pages/parkPage.js";
-import { getNameInPath } from "./public/parkLinks.js";
+import { getParkInPath } from "./public/parkLinks.js";
 import { getClientTranslations } from "./public/translations.js";
 import { env } from "./env.js";
 import { combineRinkStores } from "./services/allRinks.js";
@@ -273,19 +273,19 @@ Sitemap: ${env.SITE_URL}/sitemap.xml
 
     // The home page in each language, and the parks' pages
     const lang = pathname.startsWith("/en") ? "en" : "fr";
-    const parkName = getNameInPath(pathname, getClientTranslations(lang));
-    if (pathname === `/${lang}` || parkName !== null) {
+    const parkAddress = getParkInPath(pathname, getClientTranslations(lang));
+    if (pathname === `/${lang}` || parkAddress) {
       try {
         const rinks = getPageRinks();
-        const park = rinks && parkName !== null ? getParkPage(rinks, lang, parkName, query) : null;
+        const park = rinks && parkAddress && getParkPage(rinks, lang, parkAddress, query);
         const parkPath = park?.paths[lang];
         if (parkPath && parkPath !== pathname) {
-          res.writeHead(301, { Location: parkPath + query }).end(); // One of its other names
+          res.writeHead(301, { Location: parkPath + query }).end(); // An old address, or one of its other names
           return;
         }
         console.info(`[VISIT] [v2] ${pathname} - IP: ${clientIp} - User-Agent: ${userAgent}`);
         const headers = { "Content-Type": "text/html" };
-        if (parkName !== null && !park) {
+        if (parkAddress && !park) {
           // Shows the map with its list. If some rinks just haven't loaded yet, the page opens the
           // park once they have, and search engines come back later.
           const status = rinkStore.hasAll() ? 404 : 503;

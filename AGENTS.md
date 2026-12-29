@@ -151,9 +151,12 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
 
 ## The parks' pages
 
-- Every park has an address in each language, like `/fr/patinoires/parc-jarry` and
-  `/en/rinks/parc-jarry` (`src/public/parkLinks.ts`). It opens the normal page with the park's details
-  open. The name in it is the end of the city's address, so it changes if the city changes that.
+- Every park has an address in each language, like `/fr/patinoires/montreal/parc-jarry` and
+  `/en/rinks/montreal/parc-jarry` (`src/public/parkLinks.ts`). It opens the normal page with the park's details
+  open. The name in it is the end of the city's address, so it changes if the city changes that. Parks in two cities can
+  have the same name.
+- The addresses had no city while Montreal was the only one, like `/en/rinks/parc-jarry`. Those always mean Montreal,
+  and redirect permanently. Keep that for good: old links and Google use them.
 - The names can differ between French and English, so the languages are matched by position. Four parks
   have two of the city's names: the shorter one is the park's, and the longer one redirects to it.
 - The server puts the park's title and details in the HTML (`src/pages/parkPage.ts`), with the same code

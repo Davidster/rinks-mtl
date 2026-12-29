@@ -52,12 +52,13 @@ Decided on 2026-12-28: show most of the outdoor rinks in Greater Montreal, alway
 First the designs, then one small piece at a time. The user tests each one before it goes live.
 
 Done: every rink has a city and a source, and each source loads by itself. An open rink's date stands out after 3 days
-without an update (see `AGENTS.md`).
+without an update, and the parks' addresses have their city (see `AGENTS.md`). None of this is online yet: it stays on the
+`more-cities` branch until there is a new city or two.
 
 - [ ] **First cities, in this order: Pointe-Claire, Côte-Saint-Luc, Candiac.** They all had an open rink on 2026-12-28, and
       give every rink a status. In Côte-Saint-Luc, "Good" means open.
-- [ ] **Put the city's name in the parks' addresses, also for Montreal**, like `/en/rinks/montreal/parc-jarry`. Decided on
-      2026-12-28. The old addresses redirect permanently. Goes online with the first new city.
+- [ ] **Try some old links right after this goes online**, also on patinoiresmtl.ca, which redirect twice: no test can check
+      Cloudflare's part. Then look at the visits from Google, since this comes soon after the move to patinou.ca.
 - [ ] **Show what each city lists.** Decided on 2026-12-28: parks that it no longer lists are hidden, also in spring. If its
       page can't be read, keep the rinks that we had.
 - [ ] **Then the others, once they have an open rink.** Vaudreuil-Dorion had one, but only for its residents.

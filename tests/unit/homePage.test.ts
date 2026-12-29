@@ -5,6 +5,7 @@ import { env } from "../../src/env.js";
 import { homePage } from "../../src/pages/home.js";
 import { getParkPage } from "../../src/pages/parkPage.js";
 import { getTranslations, isValidLanguage } from "../../src/pages/translations.js";
+import { getParkPath } from "../../src/public/parkLinks.js";
 import { getClientTranslations } from "../../src/public/translations.js";
 import { JSDOM } from "../page/loadJsdom.js";
 
@@ -75,7 +76,10 @@ test("the city's data can't add HTML to a park's page", () => {
     hyperlink: `https://montreal.ca/lieux/"><img>`,
     ...{ city: attack, source: attack },
   };
-  const park = getParkPage({ fr: [rink], en: [rink] }, "fr", '"><img>', "");
+  const path = getParkPath([rink], getClientTranslations("fr"));
+  assert.match(path, /^[\w/%-]+$/, "Nothing that HTML would need to escape");
+  const city = path.split("/").at(-2) ?? "";
+  const park = getParkPage({ fr: [rink], en: [rink] }, "fr", { city, name: '"><img>' }, "");
   assert.ok(park);
   for (const html of [homePage("fr", { park }), homePage("fr", { rinks: [rink] })]) {
     const { document } = new JSDOM(html).window;

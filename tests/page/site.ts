@@ -17,7 +17,7 @@ import savedRinks from "../data/rinks.json" with { type: "json" };
 import { SAVED_ON } from "../data/savedOn.js";
 import { homePage } from "../../src/pages/home.js";
 import { getParkPage } from "../../src/pages/parkPage.js";
-import { getNameInPath } from "../../src/public/parkLinks.js";
+import { getParkInPath } from "../../src/public/parkLinks.js";
 import type { Rink } from "../../src/public/rinkFilters.js";
 import { getClientTranslations } from "../../src/public/translations.js";
 import {
@@ -219,10 +219,10 @@ export class Site {
     const lang = path.startsWith("/en") ? "en" : "fr";
     const [pathname = ""] = path.split("?", 1);
     const query = path.slice(pathname.length);
-    const name = getNameInPath(pathname, getClientTranslations(lang));
+    const address = getParkInPath(pathname, getClientTranslations(lang));
     // The server's page also has the park's details, unless it has no rinks yet
     const park =
-      name !== null && server.rinks !== null ? getParkPage(pickedRinks, lang, name, query) : null;
+      address && server.rinks !== null ? getParkPage(pickedRinks, lang, address, query) : null;
     const html = homePage(lang, { rinks: rinksInHtml, query, park, isLive }).replace(
       /<style>[\s\S]*?<\/style>/,
       ""

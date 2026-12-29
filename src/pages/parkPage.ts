@@ -2,7 +2,7 @@
  * What the server puts in the page of a park. It is the normal page, with the park's details open.
  */
 
-import { findPark, getParkPath } from "../public/parkLinks.js";
+import { findPark, getParkPath, type ParkAddress } from "../public/parkLinks.js";
 import {
   filterRinks,
   filtersFromQuery,
@@ -36,16 +36,17 @@ function getPaths(rinks: PageRinks, key: string): ParkPage["paths"] {
 
 /**
  * Gets the page of a park, or null if there is no such park.
- * @param name - From the page's address. The park's name in the other language also works.
+ * @param address - From getParkInPath. The park's name in the other language also works.
  * @param query - The link's filters, which apply to the parks nearby
  */
 export function getParkPage(
   rinks: PageRinks,
   lang: Language,
-  name: string,
+  address: ParkAddress,
   query: string
 ): ParkPage | null {
-  const park = findPark(rinks[lang], name) ?? findPark(rinks[lang === "fr" ? "en" : "fr"], name);
+  const park =
+    findPark(rinks[lang], address) ?? findPark(rinks[lang === "fr" ? "en" : "fr"], address);
   const rinksThere = park && groupByLocation(rinks[lang]).get(park.key);
   if (!rinksThere) {
     return null;

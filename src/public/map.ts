@@ -21,7 +21,7 @@ import {
 import { showFreshness } from "./freshness.js";
 import { followRinks, type RinksByLanguage } from "./liveRinks.js";
 import { goToList, goToPark, updateAddress, wasListOpen } from "./parkHistory.js";
-import { findPark, getNameInPath, getParkPath, isPlainClick } from "./parkLinks.js";
+import { findPark, getParkInPath, getParkPath, isPlainClick } from "./parkLinks.js";
 import { PIN_HEIGHT } from "./rinkMarkers.js";
 import {
   hiddenRinksHtml,
@@ -426,8 +426,8 @@ function followAddress(): void {
   if (!hasRinks) {
     return; // Does this once there are some
   }
-  const name = getNameInPath(window.location.pathname, getT());
-  const park = name === null ? null : findPark(rinks, name);
+  const address = getParkInPath(window.location.pathname, getT());
+  const park = address && findPark(rinks, address);
   if (!park) {
     const wasOpen = detailsKey !== null;
     closeDetails({ isNavigation: false });

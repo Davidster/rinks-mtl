@@ -141,6 +141,15 @@ test("a park's page opens it once the server has the rinks", async (t) => {
   assert.equal(site.path, getPath(CLOSED));
   await site.updateServer({ rinks: { en: savedRinks.en, fr: savedRinks.fr } });
   expectPark(site, CLOSED);
+
+  // The server can only redirect an old address once it has the rinks, so the page corrects it
+  const oldPath = getPath(CLOSED).replace("/montreal/", "/");
+  assert.notEqual(oldPath, getPath(CLOSED));
+  const old = await Site.open(t, { path: `${oldPath}?open=true`, server: { rinks: null } });
+  assert.equal(old.path, oldPath);
+  await old.updateServer({ rinks: { en: savedRinks.en, fr: savedRinks.fr } });
+  expectPark(old, CLOSED);
+  assert.equal(old.query, "?open=true");
 });
 
 test("the page of a park that doesn't exist shows the list", async (t) => {
