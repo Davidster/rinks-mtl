@@ -4,6 +4,7 @@
  */
 
 import { parse, type HTMLElement } from "node-html-parser";
+import { getPositions } from "../services/parkPositions.js";
 import type { RinksByLanguage } from "../services/rinkStore.js";
 import type { Rink } from "../types/rink.js";
 import { fetchRinksPage } from "./cityPage.js";
@@ -26,6 +27,13 @@ const COLUMNS: Readonly<Record<Language, string>> = {
 };
 
 const OPEN: Readonly<Record<Language, string>> = { en: "open", fr: "ouvert" };
+const CLOSED: Readonly<Record<Language, string>> = { en: "closed", fr: "fermé" };
+
+/**
+ * Where a park is, on the city's page about it: the marker on its map. Every page also has City Hall's
+ * coordinates, written in another way.
+ */
+const PARK_COORDINATES = /position: \{\s*lat: (-?[\d.]+),\s*lng: (-?[\d.]+)/;
 
 /** What the table doesn't say about a place */
 interface Place {
@@ -39,7 +47,8 @@ interface Place {
 
 /**
  * Checked by hand on 2026-12-29: every park's position is inside it on OpenStreetMap. Those on the
- * city's pages are next to the park for 4 of them, and 240 m away for Cedar Park Heights.
+ * city's pages are next to the park for 4 of them, and 240 m away for Cedar Park Heights. Parks that
+ * aren't here are where the city says (see addPlaces).
  */
 const PLACES: readonly Place[] = [
   {
@@ -135,11 +144,17 @@ function getPartUrls(html: string): readonly string[] {
     .map((path) => SITE_URL + path);
 }
 
+/** A rink from the table, and the link of its place there */
+interface TableRink {
+  readonly rink: Rink;
+  readonly link: string;
+}
+
 /**
  * Reads the table. Its first column is only on the first rink of each place. Throws if the table isn't
  * like it was when this was written, rather than show what may be wrong.
  */
-function parseTable(html: string, lang: Language): readonly Rink[] {
+function parseTable(html: string, lang: Language): readonly TableRink[] {
   const root = parse(html);
   const columns = root.querySelectorAll("th").map((cell) => clean(cell.textContent));
   const updatedRaw = clean(root.querySelector("span")?.textContent).replace(/^[^:]*: ?/, "");
@@ -149,7 +164,8 @@ function parseTable(html: string, lang: Language): readonly Rink[] {
 
   const lastUpdated = parseUpdated(updatedRaw, lang);
   let placeCell: HTMLElement | undefined;
-  return root.querySelectorAll("tbody tr").map((row) => {
+  const newStatuses = new Set<string>();
+  const rinks = root.querySelectorAll("tbody tr").map((row) => {
     const cells = row.querySelectorAll("td");
     placeCell = cells.length === 3 ? cells[0] : placeCell;
     const link = placeCell?.querySelector("a");
@@ -158,29 +174,84 @@ function parseTable(html: string, lang: Language): readonly Rink[] {
     if (!placeCell || !name || !status || !type || cells.length < 2) {
       throw new Error(`Can't read a row of Pointe-Claire's table: ${clean(row.textContent)}`);
     }
-    const href = link?.getAttribute("href") ?? "";
-    const place = PLACES.find((known) => href.includes(known.link));
-    if (!place) {
-      // It is still in the list, but not on the map
-      console.warn(`[FETCH] Pointe-Claire has a new place, to add to PLACES: ${name} (${href})`);
+    const isOpen = status.toLowerCase() === OPEN[lang];
+    if (!isOpen && status.toLowerCase() !== CLOSED[lang]) {
+      newStatuses.add(status);
     }
-    return {
+    const rink = {
       type,
       iceStatus: status,
       lastUpdatedRaw: updatedRaw,
       lastUpdated,
-      isOpen: status.toLowerCase() === OPEN[lang],
+      isOpen,
       name,
       hyperlink: POINTE_CLAIRE_URLS[lang],
       address: clean(placeCell.textContent).slice(name.length).trim(),
       city: "Pointe-Claire",
       source: "pointe-claire",
-      ...(place ? { pageName: place.pageName[lang], lat: place.lat, lng: place.lng } : {}),
     };
+    return { rink, link: link?.getAttribute("href") ?? "" };
+  });
+  for (const status of newStatuses) {
+    console.warn(`[FETCH] Pointe-Claire has a new status, which counts as closed: "${status}"`);
+  }
+  return rinks;
+}
+
+/**
+ * Finds the place that a link in the table is about, if it is in PLACES. "/parc-valois-nord" would be
+ * another park than "/parc-valois".
+ */
+function findKnownPlace(link: string): Place | undefined {
+  return PLACES.find((place) => {
+    const [, rest] = link.split(place.link);
+    return rest !== undefined && !/^[\w-]/.test(rest);
   });
 }
 
-async function fetchRinks(lang: Language): Promise<readonly Rink[]> {
+/**
+ * Finds where new parks are, from the city's pages about them. Those that link to another site, or
+ * whose page has no coordinates, are left out.
+ * @param links - From the table
+ */
+async function getNewPlaces(links: readonly string[]): Promise<readonly Place[]> {
+  const newLinks = [...new Set(links)].filter((link) => !findKnownPlace(link));
+  if (newLinks.length === 0) {
+    return [];
+  }
+  const parkLinks = newLinks.filter((link) => link.startsWith(`${SITE_URL}/`));
+  const positions = await getPositions(parkLinks, PARK_COORDINATES);
+  return newLinks.flatMap((link): Place | [] => {
+    const position = positions[link];
+    if (!position?.checked) {
+      const where = position ? "where the city says" : "not on the map";
+      console.warn(`[FETCH] Pointe-Claire has a new place to check, which is ${where}: ${link}`);
+    }
+    const name = link.split("/").at(-1) ?? "";
+    return position
+      ? { link, pageName: { en: name, fr: name }, lat: position.lat, lng: position.lng }
+      : [];
+  });
+}
+
+/**
+ * Adds what the table doesn't say about the rinks' places. Rinks whose place isn't known stay in the
+ * list, but not on the map.
+ */
+function addPlaces(
+  rinks: readonly TableRink[],
+  newPlaces: readonly Place[],
+  lang: Language
+): readonly Rink[] {
+  return rinks.map(({ rink, link }) => {
+    const place = findKnownPlace(link) ?? newPlaces.find((found) => found.link === link);
+    return place
+      ? { ...rink, pageName: place.pageName[lang], lat: place.lat, lng: place.lng }
+      : rink;
+  });
+}
+
+async function fetchRinks(lang: Language): Promise<readonly TableRink[]> {
   const partUrls = getPartUrls(await fetchRinksPage(POINTE_CLAIRE_URLS[lang]));
   const parts = await Promise.all(partUrls.map(fetchRinksPage));
   const table = parts.find((html) => html.includes("<table"));
@@ -197,5 +268,6 @@ async function fetchRinks(lang: Language): Promise<readonly Rink[]> {
 export async function getPointeClaireRinks(): Promise<RinksByLanguage> {
   const [en, fr] = await Promise.all([fetchRinks("en"), fetchRinks("fr")]);
   console.info(`[FETCH] Read ${en.length} English and ${fr.length} French rinks of Pointe-Claire`);
-  return { en, fr };
+  const newPlaces = await getNewPlaces([...en, ...fr].map(({ link }) => link));
+  return { en: addPlaces(en, newPlaces, "en"), fr: addPlaces(fr, newPlaces, "fr") };
 }

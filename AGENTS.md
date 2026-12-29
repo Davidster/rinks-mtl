@@ -106,8 +106,11 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
   its outdoor rinks. It fails if the columns change or the date is missing, so that we keep the old rinks rather than
   show wrong ones.
   - The table doesn't say where the parks are, so `PLACES` has their positions, written by hand and checked on
-    2026-12-29. A place that isn't there still shows in the list, but not on the map, and the logs say "Pointe-Claire has a
-    new place".
+    2026-12-29. A new park is where the city's page about it says, right away, like Montreal's. The user chose this on
+    2026-12-29, over leaving it off the map until it is checked. That can be a bit off: the city's points were outside the
+    park for 4 of the 10 parks. A new place whose link has no coordinates is only in the list, not on the map.
+  - The logs say "Pointe-Claire has a new place to check" until it is checked, and "a new status" for words other than
+    "Open" and "Closed", which count as closed.
   - The city's page about each park says nothing about its rinks, so "City page" opens the page with the table. The end of
     the park's address on our site is its `pageName` instead.
 - Every request to a city's site goes through `src/parsers/cityPage.ts`, which says that it comes from patinou.ca.
@@ -131,15 +134,15 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
     changed its pages.
 - **Check new parks' positions.** At the start of every session, compare the `hyperlink`s of Montreal's rinks on
   https://patinou.ca/api/rinks with `park_positions.json`, where `checked` is the date that
-  a position was checked. For every park that isn't there or has no date:
+  a position was checked. For Pointe-Claire, compare the rinks' `pageName`s with those in `PLACES` instead: the others are
+  in that file by their link in the city's table, or have no `lat` if we don't know where they are. For every park that
+  isn't there or has no date:
   - Make sure that the dot is inside the right park, with a source other than the city: the park or a
     rink on OpenStreetMap, or the address. Anywhere inside the park is good enough: it doesn't have to
     be on the ice.
   - If it is good, add `checked` with today's date to both languages' pages in `park_positions.json`.
     The dev server adds the positions of new parks to that file.
   - If it isn't, or you can't tell, don't mark it: tell the user.
-  - That file is only for Montreal's parks. Pointe-Claire's are in `PLACES` (see above): look there for its rinks that have
-    no `lat` on `/api/rinks`.
   - All 149 parks were checked on 2026-12-24. For about 25 big ones, no source showed exactly where in
     the park the rink is.
 - An open rink that wasn't updated for 3 days stays green and under "Open now", since we never contradict the city, but

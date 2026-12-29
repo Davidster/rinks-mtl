@@ -10,7 +10,7 @@ import { distanceKm } from "../public/mapGeometry.js";
 import type { Rink } from "../types/rink.js";
 import type { RinksByLanguage } from "./rinkStore.js";
 
-/** The positions found so far, by the address of the city's page. In the repo, so all are known. */
+/** The positions found so far, by the address of the city's page. In the repo, so most are known. */
 const POSITIONS_FILE = "park_positions.json";
 
 // New rinks and conditions aren't shown until this is done, so all new parks together get this long
@@ -60,21 +60,28 @@ function savePositions(positions: Positions): void {
   }
 }
 
+/** Montreal's coordinates of a park, on its page about it */
+const MONTREAL_COORDINATES =
+  /"geo":\s*\{[^}]*"latitude":\s*"?(-?[\d.]+)"?,\s*"longitude":\s*"?(-?[\d.]+)/;
+
 /**
- * Reads the coordinates on the city's page about a park. Null if it has none around Montreal.
+ * Reads the coordinates on a city's page about a park. Null if it has none around Montreal.
  */
-function parsePosition(html: string): Position | null {
-  const [, lat, lng] =
-    html.match(/"geo":\s*\{[^}]*"latitude":\s*"?(-?[\d.]+)"?,\s*"longitude":\s*"?(-?[\d.]+)/) ?? [];
+function parsePosition(html: string, coordinates: RegExp): Position | null {
+  const [, lat, lng] = html.match(coordinates) ?? [];
   const position = { lat: Number(lat), lng: Number(lng) };
   const isAroundMontreal =
     Math.abs(position.lat - 45.55) < 0.25 && Math.abs(position.lng + 73.7) < 0.4;
   return isAroundMontreal ? position : null;
 }
 
-async function fetchPosition(url: string, signal: AbortSignal): Promise<Position | null> {
+async function fetchPosition(
+  url: string,
+  coordinates: RegExp,
+  signal: AbortSignal
+): Promise<Position | null> {
   try {
-    const position = parsePosition(await fetchCityPage(url, signal));
+    const position = parsePosition(await fetchCityPage(url, signal), coordinates);
     console.info(`[POSITION] ${url}: ${position ? "found" : "the page has no coordinates"}`);
     return position;
   } catch (error) {
@@ -87,8 +94,12 @@ async function fetchPosition(url: string, signal: AbortSignal): Promise<Position
  * Finds the positions of parks. The ones that fail or that there is no time for are left out, and
  * tried again the next time.
  * @param urls - The city's pages about the parks
+ * @param coordinates - Finds the latitude and the longitude in those pages
  */
-export async function getPositions(urls: readonly string[]): Promise<Positions> {
+export async function getPositions(
+  urls: readonly string[],
+  coordinates = MONTREAL_COORDINATES
+): Promise<Positions> {
   const known = loadPositions();
   const newUrls = [...new Set(urls)].filter((url) => !known[url]);
   const found: Record<string, Position> = {};
@@ -96,18 +107,18 @@ export async function getPositions(urls: readonly string[]): Promise<Positions> 
   for (let i = 0; i < newUrls.length && !signal.aborted; i += PAGES_AT_ONCE) {
     await Promise.all(
       newUrls.slice(i, i + PAGES_AT_ONCE).map(async (url) => {
-        const position = await fetchPosition(url, signal);
+        const position = await fetchPosition(url, coordinates, signal);
         if (position) {
           found[url] = position;
         }
       })
     );
   }
-  const positions = { ...known, ...found };
   if (Object.keys(found).length > 0) {
-    savePositions(positions);
+    // Another city's may have been saved in the meantime
+    savePositions({ ...loadPositions(), ...found });
   }
-  return positions;
+  return { ...known, ...found };
 }
 
 /**

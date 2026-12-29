@@ -3,17 +3,58 @@ import { test, type TestContext } from "node:test";
 import { CityUnreachableError } from "../../src/parsers/cityPage.js";
 import { getPointeClaireRinks } from "../../src/parsers/pointeClaireRinks.js";
 import { getParkKey, groupByLocation } from "../../src/public/rinkFilters.js";
-import { answerPointeClaire, getPointeClaireTable, hideLogs } from "./fakeCity.js";
+import {
+  answerPointeClaire,
+  getPointeClaireTable,
+  hideLogs,
+  readParkPositions,
+  useParkPositions,
+} from "./fakeCity.js";
 
 hideLogs();
+useParkPositions({});
 
 const SAVED = { en: getPointeClaireTable("en"), fr: getPointeClaireTable("fr") };
 
-/** Replaces Pointe-Claire's site until the test ends */
-function useTables(t: TestContext, tables: typeof SAVED | null): void {
-  t.mock.method(globalThis, "fetch", (input: string) =>
-    Promise.resolve(answerPointeClaire(new URL(input), tables))
-  );
+const PARKS_URL =
+  "https://www.pointe-claire.ca/territoire-et-urbanisme/lieux-et-secteurs-de-pointe-claire/trouvez-un-lieu";
+
+/**
+ * Replaces Pointe-Claire's site until the test ends.
+ * @param parkPages - Its pages about parks, by their address. The others don't exist.
+ * @returns The addresses requested so far
+ */
+function useTables(
+  t: TestContext,
+  tables: typeof SAVED | null,
+  parkPages: Readonly<Record<string, string>> = {}
+): readonly string[] {
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", (input: string) => {
+    requests.push(input);
+    const page = parkPages[input];
+    return Promise.resolve(
+      page === undefined ? answerPointeClaire(new URL(input), tables) : new Response(page)
+    );
+  });
+  return requests;
+}
+
+/** Makes a page about a park like the city's. They all have City Hall's position too. */
+function parkPage(marker: string): string {
+  return `<!DOCTYPE html><html><body><script type="text/javascript">
+        const marker = new google.maps.Marker({
+            ${marker}
+            map: map,
+        });
+</script><script type="application/ld+json">{"geo":{"@type":"GeoCoordinates","latitude":"45.448733","longitude":"-73.817254"}}</script></body></html>`;
+}
+
+/** Gets what the site warned about in its logs until the test ends */
+function getWarnings(t: TestContext): readonly string[] {
+  const warnings: string[] = [];
+  t.mock.method(console, "warn", (line: string) => warnings.push(line));
+  return warnings;
 }
 
 /** Changes the saved tables, which has to change something */
@@ -98,6 +139,21 @@ test("only calls a rink open if the city clearly does", async (t) => {
   }
 });
 
+test("logs statuses that it doesn't know, since those rinks may be open", async (t) => {
+  const warnings = getWarnings(t);
+  useTables(t, SAVED);
+  await getPointeClaireRinks();
+  assert.deepEqual(warnings, []);
+  useTables(
+    t,
+    edit((html) => html.replace(/>(Closed|Fermé)</g, ">Ouverte<"))
+  );
+  const { fr } = await getPointeClaireRinks();
+  assert.equal(fr[0]?.isOpen, false);
+  assert.equal(warnings.length, 2, "Once per language, not per rink");
+  assert.match(warnings[0] ?? "", /"Ouverte"/);
+});
+
 test("understands the table's dates", async (t) => {
   for (const [en, fr, expected] of [
     ["December 26, 2026 at 4:00 p.m.", "26 décembre 2026 à 16h00", "2026-12-26T21:00:00.000Z"],
@@ -117,19 +173,60 @@ test("understands the table's dates", async (t) => {
   }
 });
 
-test("new places are in the list, but not on the map until their position is known", async (t) => {
-  useTables(
+test("a new park is where the city says, until someone checks it", async (t) => {
+  const tables = edit((html) =>
+    html.replace("/parc-valois", "/parc-valois-nord").replace("/parc-ovide", "/parc-autre")
+  );
+  const newPark = `${PARKS_URL}/parc-valois-nord`;
+  const pages = {
+    [newPark]: parkPage(
+      "position: {\n                lat: 45.4516804,\n                lng: -73.7929708,\n            },"
+    ),
+    [`${PARKS_URL}/parc-autre`]: parkPage(""),
+  };
+  const position = { lat: 45.4516804, lng: -73.7929708 };
+  useParkPositions({});
+  const warnings = getWarnings(t);
+  let requests = useTables(t, tables, pages);
+  const { en, fr } = await getPointeClaireRinks();
+  for (const rinks of [en, fr]) {
+    assert.equal(rinks.length, 20);
+    const [, large, small] = rinks;
+    for (const { lat, lng, pageName } of [large, small].flatMap((rink) => rink ?? [])) {
+      assert.deepEqual({ lat, lng, pageName }, { ...position, pageName: "parc-valois-nord" });
+    }
+    const other = rinks.filter(({ lat }) => lat === undefined);
+    assert.equal(other.length, 2);
+    assert.ok(
+      other.every(({ name }) => name.includes("Ovide")),
+      "Its page only has City Hall's"
+    );
+    assert.equal(groupByLocation(toClient(rinks)).size, 10);
+    assert.equal(new Set(toClient(rinks).map(getParkKey)).size, 11, "The list has all of them");
+  }
+  assert.equal(requests.filter((url) => url === newPark).length, 1, "For both languages");
+  assert.deepEqual(readParkPositions(), { [newPark]: position });
+  assert.equal(warnings.filter((line) => line.includes("parc-valois-nord")).length, 1);
+
+  // Once it is checked, the logs don't mention it anymore
+  useParkPositions({ [newPark]: { ...position, checked: "2027-01-05" } });
+  requests = useTables(t, tables, pages);
+  assert.equal((await getPointeClaireRinks()).en[1]?.lat, position.lat);
+  assert.ok(!requests.includes(newPark));
+  assert.equal(warnings.filter((line) => line.includes("parc-valois-nord")).length, 1);
+});
+
+test("a new place that links to another site is in the list, but not on the map", async (t) => {
+  const requests = useTables(
     t,
     edit((html) =>
-      html.replace("/parc-valois", "/parc-nouveau").replace("/parc-ovide", "/parc-autre")
+      html.replace(/https:\/\/www\.google\.ca\/maps\/place\/263[^"]*/, "https://example.com/x")
     )
   );
   const { en } = await getPointeClaireRinks();
-  assert.equal(en.length, 20);
-  assert.equal(en[1]?.name, "Valois Park");
-  assert.equal(en[1].lat, undefined);
-  assert.equal(en[1].pageName, undefined);
-  assert.equal(new Set(toClient(en).map(getParkKey)).size, 11, "They stay apart from each other");
+  assert.equal(en[0]?.lat, undefined);
+  assert.equal(en[0]?.pageName, undefined);
+  assert.ok(requests.every((url) => url.startsWith("https://www.pointe-claire.ca/")));
 });
 
 test("fails rather than show what it can't be sure of", async (t) => {
