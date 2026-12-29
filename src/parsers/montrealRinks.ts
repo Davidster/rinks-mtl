@@ -1,52 +1,15 @@
 import { parse, type HTMLElement } from "node-html-parser";
 import type { Rink } from "../types/rink.js";
-import { fetchCityPage } from "./cityPage.js";
-import { fromMontrealTime } from "./montrealTime.js";
+import { fetchRinksPage } from "./cityPage.js";
+import { fromMontrealTime, getMonth } from "./montrealTime.js";
 
-const MONTREAL_RINKS_URL_EN = "https://montreal.ca/en/outdoor-skating-rinks-conditions";
-const MONTREAL_RINKS_URL_FR = "https://montreal.ca/conditions-des-patinoires-exterieures";
+/** The city's listing in each language */
+export const MONTREAL_URLS = {
+  en: "https://montreal.ca/en/outdoor-skating-rinks-conditions",
+  fr: "https://montreal.ca/conditions-des-patinoires-exterieures",
+};
 
-const PAGE_TIME_LIMIT_MS = 20 * 1000;
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-
-/** The city's site didn't answer, or answered with an error */
-export class CityUnreachableError extends Error {}
-
-/**
- * Month name to number mapping (English).
- */
-const MONTH_NAMES_EN: ReadonlyMap<string, number> = new Map([
-  ["january", 0],
-  ["february", 1],
-  ["march", 2],
-  ["april", 3],
-  ["may", 4],
-  ["june", 5],
-  ["july", 6],
-  ["august", 7],
-  ["september", 8],
-  ["october", 9],
-  ["november", 10],
-  ["december", 11],
-]);
-
-/**
- * Month name to number mapping (French).
- */
-const MONTH_NAMES_FR: ReadonlyMap<string, number> = new Map([
-  ["janvier", 0],
-  ["février", 1],
-  ["mars", 2],
-  ["avril", 3],
-  ["mai", 4],
-  ["juin", 5],
-  ["juillet", 6],
-  ["août", 7],
-  ["septembre", 8],
-  ["octobre", 9],
-  ["novembre", 10],
-  ["décembre", 11],
-]);
 
 /**
  * Parses the last updated timestamp string into a Date object.
@@ -73,7 +36,7 @@ function parseLastUpdated(timestampText: string, isFrench: boolean): Date | null
     }
 
     const [, dayStr, monthName, hourStr, minuteStr] = match;
-    const foundMonthNum = MONTH_NAMES_FR.get(monthName.toLowerCase());
+    const foundMonthNum = getMonth(monthName);
     if (foundMonthNum === undefined) {
       return null; // Fallback if month not recognized
     }
@@ -90,7 +53,7 @@ function parseLastUpdated(timestampText: string, isFrench: boolean): Date | null
     }
 
     const [, monthName, dayStr, hourStr, minuteStr, amPm] = match;
-    const foundMonthNum = MONTH_NAMES_EN.get(monthName.toLowerCase());
+    const foundMonthNum = getMonth(monthName);
     if (foundMonthNum === undefined) {
       return null; // Fallback if month not recognized
     }
@@ -252,19 +215,6 @@ function parseRinksPage(html: string, isFrench: boolean, baseUrl: string): Rink[
 }
 
 /**
- * Fetches the HTML of a single page of results (1-based).
- */
-async function fetchRinksPage(baseUrl: string, page: number): Promise<string> {
-  const url = `${baseUrl}?page=${page}`;
-  try {
-    return await fetchCityPage(url, AbortSignal.timeout(PAGE_TIME_LIMIT_MS));
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    throw new CityUnreachableError(`Failed to fetch ${url}: ${reason}`, { cause: error });
-  }
-}
-
-/**
  * Determines the number of result pages from the first page's heading:
  * "1 to 20 of 227 results" (English) or "1 à 20 sur 227 résultats" (French). It is 0 if the page
  * says that there are no results. Throws if the page says neither, so a site change doesn't silently
@@ -289,13 +239,14 @@ function parsePageCount(firstPageHtml: string, baseUrl: string): number {
  * Fetches and parses every page of the rinks listing in one language.
  */
 async function fetchAllRinks(baseUrl: string, isFrench: boolean): Promise<Rink[]> {
-  const firstPage = await fetchRinksPage(baseUrl, 1);
+  const getPageUrl = (page: number): string => `${baseUrl}?page=${page}`;
+  const firstPage = await fetchRinksPage(getPageUrl(1));
   const pageCount = parsePageCount(firstPage, baseUrl);
   if (pageCount === 0) {
     return [];
   }
   const otherPages = await Promise.all(
-    Array.from({ length: pageCount - 1 }, (_, index) => fetchRinksPage(baseUrl, index + 2))
+    Array.from({ length: pageCount - 1 }, (_, index) => fetchRinksPage(getPageUrl(index + 2)))
   );
   const rinks = [firstPage, ...otherPages].flatMap((html) =>
     parseRinksPage(html, isFrench, baseUrl)
@@ -316,12 +267,12 @@ export async function parseMontrealRinks(): Promise<{
   readonly rinksEn: readonly Rink[];
   readonly rinksFr: readonly Rink[];
 }> {
-  console.info(`[FETCH] Re-fetching Montreal rinks site (EN): ${MONTREAL_RINKS_URL_EN}`);
-  console.info(`[FETCH] Re-fetching Montreal rinks site (FR): ${MONTREAL_RINKS_URL_FR}`);
+  console.info(`[FETCH] Re-fetching Montreal rinks site (EN): ${MONTREAL_URLS.en}`);
+  console.info(`[FETCH] Re-fetching Montreal rinks site (FR): ${MONTREAL_URLS.fr}`);
 
   const [rinksEn, rinksFr] = await Promise.all([
-    fetchAllRinks(MONTREAL_RINKS_URL_EN, false),
-    fetchAllRinks(MONTREAL_RINKS_URL_FR, true),
+    fetchAllRinks(MONTREAL_URLS.en, false),
+    fetchAllRinks(MONTREAL_URLS.fr, true),
   ]);
 
   console.info(

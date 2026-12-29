@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { CityUnreachableError } from "../../src/parsers/montrealRinks.js";
+import { CityUnreachableError } from "../../src/parsers/cityPage.js";
 import {
   createRinkStore,
   type RinksByLanguage,

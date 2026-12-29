@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { CityUnreachableError, parseMontrealRinks } from "../../src/parsers/montrealRinks.js";
+import { CityUnreachableError } from "../../src/parsers/cityPage.js";
+import { parseMontrealRinks } from "../../src/parsers/montrealRinks.js";
 import type { Rink } from "../../src/types/rink.js";
 import {
   fakeCity,

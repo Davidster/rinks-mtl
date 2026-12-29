@@ -91,7 +91,7 @@ test("the city's data can't add HTML to a park's page", () => {
   const getContent = (name: string) =>
     document.querySelector(`meta[name="${name}"]`)?.getAttribute("content") ?? "";
   assert.ok(document.title.startsWith(`${attack} : `));
-  assert.ok(getContent("description").startsWith(`${attack}, ${attack}. `));
+  assert.ok(getContent("description").startsWith(`${attack}, ${attack}, ${attack}. `));
   assert.equal(document.querySelector(".park-name")?.textContent, attack);
 });
 

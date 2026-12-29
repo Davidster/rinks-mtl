@@ -6,6 +6,7 @@ import { dirname } from "path";
 import { gzipSync } from "zlib";
 import { homePage } from "./pages/home.js";
 import { getParkPage, sitemapXml, type PageRinks } from "./pages/parkPage.js";
+import { getPointeClaireRinks } from "./parsers/pointeClaireRinks.js";
 import { getParkInPath } from "./public/parkLinks.js";
 import { getClientTranslations } from "./public/translations.js";
 import { env } from "./env.js";
@@ -29,8 +30,8 @@ const montreal: RinkStore = createRinkStore(async () =>
   iceConditions.addAll(await getRinksWithPositions())
 );
 
-/** The rinks of every source. Montreal is the only one for now. */
-const rinkStore = combineRinkStores(montreal, []);
+/** The rinks of every source */
+const rinkStore = combineRinkStores(montreal, [createRinkStore(getPointeClaireRinks)]);
 
 let openPageCount = 0; // Connected to /api/updates
 

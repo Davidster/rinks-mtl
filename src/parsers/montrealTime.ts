@@ -47,3 +47,17 @@ export function fromMontrealTime(
   const guess = clockAsUtc - montrealOffsetAt(clockAsUtc);
   return new Date(clockAsUtc - montrealOffsetAt(guess));
 }
+
+const MONTHS: ReadonlyMap<string, number> = new Map(
+  [
+    "january february march april may june july august september october november december",
+    "janvier février mars avril mai juin juillet août septembre octobre novembre décembre",
+  ].flatMap((names) => names.split(" ").map((name, month) => [name, month] as const))
+);
+
+/**
+ * Gets a month from its English or French name, from 0 (January) to 11. Undefined if it isn't one.
+ */
+export function getMonth(name: string): number | undefined {
+  return MONTHS.get(name.toLowerCase());
+}

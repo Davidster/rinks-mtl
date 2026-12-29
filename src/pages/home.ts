@@ -1,4 +1,6 @@
 import { env } from "../env.js";
+import { MONTREAL_URLS } from "../parsers/montrealRinks.js";
+import { POINTE_CLAIRE_URLS } from "../parsers/pointeClaireRinks.js";
 import {
   filterRinks,
   filtersFromQuery,
@@ -8,6 +10,7 @@ import {
 } from "../public/rinkFilters.js";
 import {
   escapeHtml,
+  formatAddress,
   maintenanceChipText,
   openCountText,
   parkDetailsHtml,
@@ -23,6 +26,12 @@ import { getTranslations, type Language, type Translations } from "./translation
 const GOATCOUNTER_URL = "https://patinoiresmtl.goatcounter.com/count";
 
 const SITE_NAME = "Patinou";
+
+/** Where the rinks come from, which the information window says */
+const SOURCES = [
+  { city: "Montréal", urls: MONTREAL_URLS },
+  { city: "Pointe-Claire", urls: POINTE_CLAIRE_URLS },
+];
 
 const CHEVRON_ICON = `<svg class="chip-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>`;
 
@@ -131,7 +140,7 @@ function filterChipsHtml(
 /**
  * Generates what search engines read about a park: its name, address and position.
  */
-function getParkData({ name, address, lat, lng }: Rink, url: string): object {
+function getParkData({ name, address, city, lat, lng }: Rink, url: string): object {
   return {
     "@context": "https://schema.org",
     "@type": "SportsActivityLocation",
@@ -140,7 +149,7 @@ function getParkData({ name, address, lat, lng }: Rink, url: string): object {
     address: {
       "@type": "PostalAddress",
       ...(address ? { streetAddress: address } : {}),
-      addressLocality: "Montreal",
+      addressLocality: city,
       addressRegion: "QC",
       addressCountry: "CA",
     },
@@ -153,13 +162,15 @@ function getParkData({ name, address, lat, lng }: Rink, url: string): object {
  */
 function getParkDescription(
   rinks: readonly Rink[],
-  { name, address }: Rink,
+  mainRink: Rink,
   { parkDescription }: Translations
 ): string {
-  const park = [name, address].filter((text) => text !== "").join(", ");
+  const { name, city } = mainRink;
   const types = [...new Set(rinks.map((rink) => rink.type))].join(", ");
-  return parkDescription.replace(/\{(park|types)\}/g, (blank) =>
-    blank === "{park}" ? park : types
+  const texts = { park: `${name}, ${formatAddress(mainRink)}`, city, types };
+  return parkDescription.replace(
+    /\{(park|city|types)\}/g,
+    (_, blank: keyof typeof texts) => texts[blank]
   );
 }
 
@@ -218,7 +229,13 @@ export function homePage(
     parkRink ? getParkDescription(park.rinks, parkRink, t) : t.metaDescription
   );
   const imageUrl = `${siteUrl}/share-${lang}.jpg`;
-  const dataSourceUrl = `https://montreal.ca/${lang === "fr" ? "conditions-des-patinoires-exterieures" : "en/outdoor-skating-rinks-conditions"}`;
+  const sourceLinks = SOURCES.map(
+    ({ city, urls }) =>
+      `<a href="${urls[lang]}" target="_blank" rel="noopener noreferrer">${city}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg></a>`
+  );
+  const sourcesHtml = [sourceLinks.slice(0, -1).join(t.nextCity), sourceLinks.at(-1)].join(
+    t.lastCity
+  );
 
   // Generate structured data (JSON-LD)
   const siteData = {
@@ -1096,6 +1113,23 @@ export function homePage(
     .rink-meta .updated-time {
       white-space: nowrap;
     }
+    /* Texts with a "·" before all but the first. Each has room for it on its left, which is cut off, so
+       that no line starts with one. */
+    .parts {
+      display: flex;
+      flex-wrap: wrap;
+      margin-left: -12px;
+      clip-path: inset(-6px -6px -6px 12px);
+    }
+    .parts > span {
+      padding-left: 12px;
+    }
+    .parts-dot {
+      display: inline-block;
+      width: 12px;
+      margin-left: -12px;
+      text-align: center;
+    }
     .rink-distance {
       flex-shrink: 0;
       color: #3d4852;
@@ -1863,7 +1897,7 @@ export function homePage(
           <div class="about-text">
             <p class="intro-text">${t.introText}</p>
             <p class="sheet-subtitle">
-              ${t.welcomeSubtitle} <a href="${dataSourceUrl}" target="_blank" rel="noopener noreferrer">${t.cityOfMontreal}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg></a>.
+              ${t.welcomeSubtitle} ${sourcesHtml}.
             </p>
           </div>
           <div class="sheet-freshness">

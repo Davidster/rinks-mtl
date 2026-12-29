@@ -4,7 +4,7 @@
  */
 
 import { createHash } from "crypto";
-import { CityUnreachableError } from "../parsers/montrealRinks.js";
+import { CityUnreachableError } from "../parsers/cityPage.js";
 import type { Rink } from "../types/rink.js";
 
 const MINUTE_MS = 60 * 1000;

@@ -49,7 +49,6 @@ export interface ClientTranslations {
   /** Buttons that turn the filters off; {n} is the number of rinks they hide */
   readonly showHiddenOne: string;
   readonly showHiddenOther: string;
-  readonly unknown: string;
   readonly locationDenied: string;
   readonly locationUnavailable: string;
   /** {ago} is like "4 minutes ago", or justNow */
@@ -101,7 +100,6 @@ const translations: Record<Language, ClientTranslations> = {
     noMatchesWithFilters: "Aucun résultat avec vos filtres.",
     showHiddenOne: "Afficher {n} patinoire masquée",
     showHiddenOther: "Afficher {n} patinoires masquées",
-    unknown: "Inconnu",
     locationDenied:
       "L'accès à votre position est bloqué. Autorisez-le dans les paramètres de votre navigateur.",
     locationUnavailable: "Impossible de trouver votre position.",
@@ -150,7 +148,6 @@ const translations: Record<Language, ClientTranslations> = {
     noMatchesWithFilters: "No matches with your filters on.",
     showHiddenOne: "Show {n} hidden rink",
     showHiddenOther: "Show {n} hidden rinks",
-    unknown: "Unknown",
     locationDenied: "Location access is blocked. Allow it in your browser's settings.",
     locationUnavailable: "Couldn't find your location.",
     dataRefreshed: "Data refreshed {ago}",

@@ -10,13 +10,16 @@ import { distanceKm } from "./mapGeometry.js";
 export interface Rink {
   readonly type: string;
   readonly iceStatus: string;
-  /** The city's words about the ice, like "Déblayée et resurfacée". Not known at first. */
+  /** The city's words about the ice, like "Déblayée et resurfacée". Not known at first, or ever. */
   readonly iceCondition?: string;
   readonly lastUpdatedRaw: string;
   readonly lastUpdated: string | null; // ISO date string
   readonly isOpen: boolean;
   readonly name: string;
+  /** The city's page about it */
   readonly hyperlink: string;
+  /** How its address on our site ends, if that isn't like the hyperlink */
+  readonly pageName?: string;
   readonly address: string;
   /** Where the rink is, which is not always who runs it */
   readonly city: string;

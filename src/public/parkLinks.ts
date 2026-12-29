@@ -1,6 +1,7 @@
 /**
  * The addresses of the parks' pages, like /fr/patinoires/montreal/parc-jarry. They have the park's city,
- * and end like the city's page about the park. The server uses this too, so it can't need the page.
+ * and end like the city's page about the park, if it has one. The server uses this too, so it can't need
+ * the page.
  */
 
 import { getMainRink, groupByLocation, simplifyForSearch, type Rink } from "./rinkFilters.js";
@@ -26,8 +27,8 @@ export interface ParkAddress {
   readonly name: string;
 }
 
-function getName({ hyperlink }: Rink): string {
-  return hyperlink.split("/").at(-1) ?? "";
+function getName({ hyperlink, pageName }: Rink): string {
+  return pageName ?? hyperlink.split("/").at(-1) ?? "";
 }
 
 /**

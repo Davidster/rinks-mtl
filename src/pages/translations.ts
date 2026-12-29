@@ -4,7 +4,7 @@ export interface Translations {
   readonly lang: Language;
   readonly htmlLang: string;
   readonly metaDescription: string;
-  /** For a park's page. {park} is its name and address, and {types} its rinks' types. */
+  /** For a park's page. {park} is its name, address and city, and {types} its rinks' types. */
   readonly parkDescription: string;
   readonly introText: string;
   readonly searchPlaceholder: string;
@@ -37,8 +37,10 @@ export interface Translations {
   /** Name of the switch */
   readonly allowAnalytics: string;
   readonly welcomeTitle: string;
+  /** Followed by the cities, with nextCity between them and lastCity before the last one */
   readonly welcomeSubtitle: string;
-  readonly cityOfMontreal: string;
+  readonly nextCity: string;
+  readonly lastCity: string;
   /** Name of the mobile button that opens and closes the list, for screen readers */
   readonly rinksList: string;
 }
@@ -48,9 +50,9 @@ const translations: Record<Language, Translations> = {
     lang: "fr",
     htmlLang: "fr",
     parkDescription:
-      "{park}. Voyez si la patinoire est ouverte avant de partir, d'après la Ville de Montréal : {types}. Avec l'itinéraire et les patinoires à proximité.",
+      "{park}. Voyez si la patinoire est ouverte avant de partir, d'après la Ville de {city} : {types}. Avec l'itinéraire et les patinoires à proximité.",
     metaDescription:
-      "Carte interactive des patinoires extérieures de Montréal avec conditions de glace en temps réel, mises à jour d'entretien récentes et emplacements dans toute la ville. Données provenant du site Web officiel de la Ville de Montréal.",
+      "Carte interactive des patinoires extérieures de Montréal avec conditions de glace en temps réel, mises à jour d'entretien récentes et emplacements dans toute la ville. Données provenant des sites Web officiels des villes.",
     introText:
       "La carte des patinoires extérieures de Montréal, pour le hockey et le patin libre. Voyez lesquelles sont ouvertes avant de chausser vos patins.",
     searchPlaceholder: "Rechercher par nom, parc ou rue",
@@ -80,17 +82,18 @@ const translations: Record<Language, Translations> = {
     countingChoice: "Si cela ne vous convient pas, n'hésitez pas à les désactiver ci-dessous :",
     allowAnalytics: "Autoriser les statistiques d'utilisation",
     welcomeTitle: "Patinou : patinoires extérieures de Montréal",
-    welcomeSubtitle: "Conditions de glace en direct de la",
-    cityOfMontreal: "Ville de Montréal",
+    welcomeSubtitle: "Conditions de glace en direct des villes de",
+    nextCity: ", de ",
+    lastCity: " et de ",
     rinksList: "Liste des patinoires",
   },
   en: {
     lang: "en",
     htmlLang: "en",
     parkDescription:
-      "{park}. Check if the rink is open before you head out, from the City of Montréal: {types}. With directions and other rinks nearby.",
+      "{park}. Check if the rink is open before you head out, from the City of {city}: {types}. With directions and other rinks nearby.",
     metaDescription:
-      "Interactive map of Montreal's outdoor hockey rinks (patinoires extérieures) with real-time ice conditions, recent maintenance updates, and locations across the city. Data sourced from the official City of Montreal website.",
+      "Interactive map of Montreal's outdoor hockey rinks (patinoires extérieures) with real-time ice conditions, recent maintenance updates, and locations across the city. Data sourced from the cities' official websites.",
     introText:
       "A map of Montreal's outdoor skating and hockey rinks. See which ones are open before you lace up.",
     searchPlaceholder: "Search by name, park or street",
@@ -120,8 +123,9 @@ const translations: Record<Language, Translations> = {
     countingChoice: "If you're not comfortable with that, feel free to turn it off below:",
     allowAnalytics: "Allow analytics",
     welcomeTitle: "Patinou: Montreal outdoor rinks",
-    welcomeSubtitle: "Live ice conditions from the",
-    cityOfMontreal: "City of Montréal",
+    welcomeSubtitle: "Live ice conditions from the cities of",
+    nextCity: ", ",
+    lastCity: " and ",
     rinksList: "List of rinks",
   },
 };

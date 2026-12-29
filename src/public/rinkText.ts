@@ -181,6 +181,22 @@ export function formatDistance(km: number, { locale }: ClientTranslations): stri
   return format.format(rounded).replace(/\s/g, "\u00a0"); // Keeps the unit on the same line
 }
 
+/**
+ * Formats a rink's address with its city, or only the city if the address isn't known.
+ */
+export function formatAddress({ address, city }: Rink): string {
+  return [address, city].filter((text) => text !== "").join(", ");
+}
+
+/**
+ * Puts texts on one line with a "·" between them. If they don't fit, the next line starts with a text,
+ * never with a "·" (see home.ts).
+ */
+function partsHtml(parts: readonly string[]): string {
+  const separator = `<span class="parts-dot" aria-hidden="true"> · </span>`;
+  return `<span class="parts">${parts.map((part, index) => `<span>${index > 0 ? separator : ""}${part}</span>`).join("")}</span>`;
+}
+
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -306,10 +322,15 @@ export function rinksListHtml(
         distance === null
           ? ""
           : `<strong class="rink-distance">${formatDistance(distance, t)}</strong>`;
+      // The city isn't highlighted, since the search doesn't look for it
+      const { address, city } = shownRink;
+      const addressHtml = [highlightText(address, searchTerm), escapeHtml(city)]
+        .filter((html) => html !== "")
+        .join(", ");
       return parkCardHtml(rinks, shownRink, t, {
         heading: "h3",
         nameHtml: highlightText(shownRink.name, searchTerm),
-        metaHtml: `<span>${highlightText(shownRink.address, searchTerm)} · ${cardUpdatedHtml(rinks, t)}</span>${distanceHtml}`,
+        metaHtml: partsHtml([addressHtml, cardUpdatedHtml(rinks, t)]) + distanceHtml,
       });
     })
     .join("");
@@ -376,7 +397,7 @@ function nearbyCardHtml(
   return parkCardHtml(rinks, shownRink, t, {
     heading: "h4",
     nameHtml: escapeHtml(shownRink.name),
-    metaHtml: `<span>${distanceText} · ${cardUpdatedHtml(rinks, t)}</span>`,
+    metaHtml: partsHtml([distanceText, cardUpdatedHtml(rinks, t)]),
   });
 }
 
@@ -413,7 +434,7 @@ function rinkRowHtml(rink: Rink, t: ClientTranslations): string {
 }
 
 /**
- * Formats the details of a park: its name and address, links to directions and the city's page, the
+ * Formats the details of a park: its name, address and city, links to directions and the city's page, the
  * status and ice of each of its rinks, and the rinks near it.
  * @param rinks - The rinks there, which all have the same coordinates
  */
@@ -429,8 +450,10 @@ export function parkDetailsHtml(
   }
   const { name, address, hyperlink, lat, lng } = mainRink;
   const distance = userLocation && getRinkDistance(mainRink, userLocation);
-  const distanceHtml =
-    distance === null ? "" : ` · <strong>${formatDistance(distance, t)}</strong>`;
+  const addressParts = [
+    escapeHtml(formatAddress(mainRink)),
+    ...(distance === null ? [] : [`<strong>${formatDistance(distance, t)}</strong>`]),
+  ];
   const destination = lat !== undefined && lng !== undefined ? `${lat},${lng}` : address;
   const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`;
   const rows = rinks.map((rink) => rinkRowHtml(rink, t)).join("");
@@ -440,7 +463,7 @@ export function parkDetailsHtml(
       ${parkPictureHtml(rinks.some((rink) => rink.isOpen))}
       <h2 class="park-name" tabindex="-1">${escapeHtml(name)}</h2>
       <a class="all-rinks" href="${t.homePath}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>${t.allRinks}</a>
-      <p class="park-address">${escapeHtml(address || t.unknown)}${distanceHtml}</p>
+      <p class="park-address">${partsHtml(addressParts)}</p>
       <div class="park-links">
         <a class="chip" data-count="directions" href="${directionsUrl}" target="_blank" rel="noopener noreferrer"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-7a3 3 0 0 1 3-3h11M15 6l4 4-4 4" /></svg>${t.directions}</a>
         <a class="chip" data-count="city-page" href="${escapeHtml(hyperlink)}" target="_blank" rel="noopener noreferrer">${t.cityPage}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg></a>

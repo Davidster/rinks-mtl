@@ -1,5 +1,5 @@
 /**
- * A fake version of the city's website, for code that uses fetch.
+ * A fake version of the cities' websites, for code that uses fetch.
  */
 
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -78,10 +78,39 @@ export function parkPage(items: readonly string[]): string {
   return `<!DOCTYPE html><html><body><section class="pt-8 border-top mb-4" id="section-installations" tabindex="-1"><h2>Installations</h2><ul class="row list-unstyled mb-0"><li class="col-12"><h3 class="mb-1">Patinoires extérieures</h3><ul class="row list-unstyled">${items.join("")}</ul></li></ul></section></body></html>`;
 }
 
+const POINTE_CLAIRE_TABLES = { en: "/en/_dynamic_include_118", fr: "/_dynamic_include_480" };
+
+/** Gets the table of rinks that Pointe-Claire's page loads, saved on December 29, 2026 */
+export function getPointeClaireTable(lang: Language): string {
+  return readFileSync(new URL(`../data/pointe-claire-${lang}.html`, import.meta.url), "utf8");
+}
+
 /**
- * Replaces fetch until the test ends. Requests to the city get pages of these listings, and any
- * other request fails.
- * @param parkPages - The city's pages about parks, by their address. The others don't exist.
+ * Answers a request to Pointe-Claire's site: its page about rinks, or the table that it loads.
+ * @param tables - Null for a page that loads no table
+ */
+export function answerPointeClaire(
+  { pathname }: URL,
+  tables: { readonly en: string; readonly fr: string } | null
+): Response {
+  const lang = pathname.startsWith("/en/") ? "en" : "fr";
+  if (tables && pathname === POINTE_CLAIRE_TABLES[lang]) {
+    return new Response(tables[lang]);
+  }
+  if (!/\/(outdoor-rinks|patinoires-exterieures)$/.test(pathname)) {
+    return new Response("", { status: 404 });
+  }
+  const load = (path: string) =>
+    `<span id="blitz-inject-3" class="blitz-inject" data-blitz-id="3" data-blitz-uri="${path}" data-blitz-params="" data-blitz-property=""></span>`;
+  return new Response(
+    `<!DOCTYPE html><html><body><header>${load("/_dynamic_include_1")}</header><main><section class="section-container"><div class="container">${tables ? load(POINTE_CLAIRE_TABLES[lang]) : ""}</div></section></main></body></html>`
+  );
+}
+
+/**
+ * Replaces fetch until the test ends. Requests to Montreal get pages of these listings, those to
+ * Pointe-Claire get its saved table, and any other request fails.
+ * @param parkPages - Montreal's pages about parks, by their address. The others don't exist.
  * @returns The addresses requested so far
  */
 export function fakeCity(
@@ -93,11 +122,15 @@ export function fakeCity(
   t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
     requests.push(input);
     const url = new URL(input);
-    if (url.hostname !== "montreal.ca") {
+    if (!["montreal.ca", "www.pointe-claire.ca"].includes(url.hostname)) {
       throw new TypeError(`Unexpected request to ${url.hostname}`);
     }
     if (!new Headers(init?.headers).get("User-Agent")?.includes("https://patinou.ca")) {
       throw new TypeError("The city can't tell who we are");
+    }
+    if (url.hostname === "www.pointe-claire.ca") {
+      const tables = { en: getPointeClaireTable("en"), fr: getPointeClaireTable("fr") };
+      return answerPointeClaire(url, tables);
     }
     if (/^\/(en\/places|lieux)\//.test(url.pathname)) {
       const page = await parkPages[input];

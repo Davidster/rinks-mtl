@@ -89,9 +89,11 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
 
 ## Where the rinks come from
 
-- Every rink has one `city`, where it is, and one `source`, where we read about it. Montreal is the only one of each for
-  now. Several sources can be in the same city, and one source could have rinks in several cities, so never guess one
-  from the other.
+- Every rink has one `city`, where it is, and one `source`, where we read about it: for now, Montreal and Pointe-Claire.
+  Several sources can be in the same city, and one source could have rinks in several cities, so never guess one from the
+  other.
+- To add a source, write its parser in `src/parsers`, and add it to `combineRinkStores` in `src/server.ts` and to
+  `SOURCES` in `src/pages/home.ts`, which the information window lists.
 - `src/services/allRinks.ts` puts the sources' rinks together. Each source has its own `rinkStore`, so one that is slow
   or down keeps its old rinks and doesn't change anything for the others. A new version of the site waits up to 2 minutes
   for the small ones, but never goes live without Montreal's.
@@ -100,7 +102,15 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
   open, every hour otherwise. If that fails, it keeps the old copy and tries again
   after 1, 2, 4... up to 30 minutes. Requests never wait for the city's site,
   except the first ones after the server starts.
-- Every request to the city's site goes through `src/parsers/cityPage.ts`, which says that it comes from patinou.ca.
+- `src/parsers/pointeClaireRinks.ts` reads the one table that has all of Pointe-Claire's rinks, on the city's page about
+  its outdoor rinks. It fails if the columns change or the date is missing, so that we keep the old rinks rather than
+  show wrong ones.
+  - The table doesn't say where the parks are, so `PLACES` has their positions, written by hand and checked on
+    2026-12-29. A place that isn't there still shows in the list, but not on the map, and the logs say "Pointe-Claire has a
+    new place".
+  - The city's page about each park says nothing about its rinks, so "City page" opens the page with the table. The end of
+    the park's address on our site is its `pageName` instead.
+- Every request to a city's site goes through `src/parsers/cityPage.ts`, which says that it comes from patinou.ca.
 - `src/services/parkPositions.ts` finds where the rinks are, from the coordinates on the city's page
   about each park. They are saved in `park_positions.json`, so only new parks' pages are read. Don't
   look up the addresses instead: some are wrong, or differ between French and English. The city's
@@ -119,7 +129,7 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
   - The dev server keeps what it read in `ice_conditions.json`, which isn't in the repo.
   - The `[ICE]` logs say when a page didn't have what the listing says. If that is most of them, the city probably
     changed its pages.
-- **Check new parks' positions.** At the start of every session, compare the rinks' `hyperlink`s on
+- **Check new parks' positions.** At the start of every session, compare the `hyperlink`s of Montreal's rinks on
   https://patinou.ca/api/rinks with `park_positions.json`, where `checked` is the date that
   a position was checked. For every park that isn't there or has no date:
   - Make sure that the dot is inside the right park, with a source other than the city: the park or a
@@ -128,6 +138,8 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
   - If it is good, add `checked` with today's date to both languages' pages in `park_positions.json`.
     The dev server adds the positions of new parks to that file.
   - If it isn't, or you can't tell, don't mark it: tell the user.
+  - That file is only for Montreal's parks. Pointe-Claire's are in `PLACES` (see above): look there for its rinks that have
+    no `lat` on `/api/rinks`.
   - All 149 parks were checked on 2026-12-24. For about 25 big ones, no source showed exactly where in
     the park the rink is.
 - An open rink that wasn't updated for 3 days stays green and under "Open now", since we never contradict the city, but

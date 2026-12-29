@@ -55,8 +55,8 @@ Done: every rink has a city and a source, and each source loads by itself. An op
 without an update, and the parks' addresses have their city (see `AGENTS.md`). None of this is online yet: it stays on the
 `more-cities` branch until there is a new city or two.
 
-- [ ] **First cities, in this order: Pointe-Claire, Côte-Saint-Luc, Candiac.** They all had an open rink on 2026-12-28, and
-      give every rink a status. In Côte-Saint-Luc, "Good" means open.
+- [ ] **First cities, in this order: Pointe-Claire (done), Côte-Saint-Luc, Candiac.** They all had an open rink on
+      2026-12-28, and give every rink a status. In Côte-Saint-Luc, "Good" means open.
 - [ ] **Try some old links right after this goes online**, also on patinoiresmtl.ca, which redirect twice: no test can check
       Cloudflare's part. Then look at the visits from Google, since this comes soon after the move to patinou.ca.
 - [ ] **Show what each city lists.** Decided on 2026-12-28: parks that it no longer lists are hidden, also in spring. If its
@@ -71,6 +71,18 @@ without an update, and the parks' addresses have their city (see `AGENTS.md`). N
       often enough to do something about it.
 - [ ] **Find a city's rinks by searching its name**, like "Longueuil".
 - [ ] Low priority: the titles of parks' pages promise "Ice Conditions", also for rinks whose status we don't know.
+
+## 4. Parks' names on the map
+
+- [ ] **Write the park's name next to its dot, with "Open" or "Closed" under it**, and show these labels from further out.
+      Once the cities of part 3 are online, the user decided on 2026-12-29: they zoomed in on Pointe-Claire until 5 of its
+      parks filled the screen, and only saw gray dots, without Valois Park's name.
+  - For now, `src/public/rinkMarkers.ts` only writes "Closed" from zoom 14, and both words only where there is a lot of
+    room around them (`WORD_SPACING`). Only the open park's pin has a name.
+  - Names are much longer than those words, so fewer will fit. Open rinks have to stay the easiest to see. Compare a few
+    looks first, at a few zoom levels, in Pointe-Claire and where Montreal has the most rinks.
+  - Google writes some parks' names too: see if both show.
+  - This changes how the dots are drawn, so ask to run `npm run test:perf`.
 
 ## Later
 

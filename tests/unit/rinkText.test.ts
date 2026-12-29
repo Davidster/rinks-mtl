@@ -167,10 +167,15 @@ test("a card has its park's latest update, and the name that was searched", () =
       lastUpdated: "2025-03-04T17:00:00.000Z",
     },
   ];
-  assert.deepEqual(readCards(rinks, ".rink-meta"), ["Parc X street · Mar 4, 2025"]);
+  assert.deepEqual(readCards(rinks, ".rink-meta"), ["Parc X street, Montréal · Mar 4, 2025"]);
   assert.deepEqual(readCards(rinks, ".rink-name"), ["Parc X"]);
   assert.deepEqual(readCards(rinks, ".rink-name", { searchTerm: "refrigeree" }), [
     "Patinoire réfrigérée",
+  ]);
+
+  const elsewhere = { ...first, city: "Pointe-Claire", lastUpdated: "2025-01-02T17:00:00.000Z" };
+  assert.deepEqual(readCards([elsewhere], ".rink-meta"), [
+    "Parc X street, Pointe-Claire · Jan 2, 2025",
   ]);
 });
 
@@ -227,7 +232,7 @@ test("a park's details say everything about its rinks", (t) => {
   };
   const english = show(EN, { lat: 45.51, lng: -73.6 });
   assert.deepEqual(english(".park-name"), ["Parc <A>"]);
-  assert.deepEqual(english(".park-address"), ["1 rue B · 1.1 km"]);
+  assert.deepEqual(english(".park-address"), ["1 rue B, Montréal · 1.1 km"]);
   assert.deepEqual(english(".park-rinks li"), ["Glace 1Closed", "Glace 2Lisse <b>Open"]);
   assert.deepEqual(english(".ice-condition"), ["Lisse <b>"], "Only if it is known");
   assert.match(english(".park-updated")[0] ?? "", /^Status updated by the city \S/);
@@ -240,7 +245,7 @@ test("a park's details say everything about its rinks", (t) => {
 
   const french = show(FR, null);
   assert.deepEqual(french(".all-rinks"), ["Patinoires"]);
-  assert.deepEqual(french(".park-address"), ["1 rue B"]);
+  assert.deepEqual(french(".park-address"), ["1 rue B, Montréal"]);
   assert.match(french(".nearby .rink")[0] ?? "", /1,2 km d'ici/);
 
   // Rinks that the filters hide
@@ -279,10 +284,14 @@ test("an open rink's date stands out after 3 days without an update", (t) => {
   };
 
   assert.deepEqual(show([[true, 12]]), [
-    ...["A street · Dec 16", "Status not updated since", "Status not updated since December 16"],
+    ...[
+      "A street, Montréal · Dec 16",
+      "Status not updated since",
+      "Status not updated since December 16",
+    ],
   ]);
   assert.deepEqual(show([[true, 12]], FR), [
-    "A street · 16 déc.",
+    "A street, Montréal · 16 déc.",
     "Aucune mise à jour du statut depuis le",
     "Aucune mise à jour du statut depuis le 16 décembre",
   ]);
@@ -290,7 +299,11 @@ test("an open rink's date stands out after 3 days without an update", (t) => {
   assert.equal(show([[true, 400]])[2], "Status not updated since November 23, 2025");
 
   // Recent ones, and closed rinks, for which an old date means nothing
-  const onDec25 = ["A street · Dec 25", undefined, "Status updated by the city on Dec 25"];
+  const onDec25 = [
+    "A street, Montréal · Dec 25",
+    undefined,
+    "Status updated by the city on Dec 25",
+  ];
   assert.deepEqual(show([[true, 2.99]]), onDec25);
   assert.equal(show([[false, 12]])[2], "Status updated by the city on Dec 16");
 
@@ -300,7 +313,7 @@ test("an open rink's date stands out after 3 days without an update", (t) => {
       [false, 2.99],
       [true, 12],
     ]).slice(0, 2),
-    [...["A street · Dec 16", "Status not updated since"]]
+    [...["A street, Montréal · Dec 16", "Status not updated since"]]
   );
   assert.deepEqual(
     show([
