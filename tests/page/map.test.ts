@@ -254,7 +254,7 @@ test("phone: changing the filters keeps the park open, even if they hide it", as
   const chips = "#mobile-chips";
   for (const change of [
     () => site.press("#mobile-show-open-only"),
-    () => site.press(`${chips} .maintenance-menu input[value="24h"]`),
+    () => site.press(`${chips} .maintenance-menu input[value="yesterday"]`),
     () => site.press(`${chips} .maintenance-menu .chip-clear`),
     () => site.press("#mobile-show-multiple-rinks"),
     () => site.press("#mobile-show-multiple-rinks"),
@@ -518,7 +518,7 @@ test("phone: turning on a filter shows the list halfway, with a map that still w
   expectList("closed");
   await site.press(chip);
   expectList("closed"); // Nothing is filtered anymore
-  await site.press('#mobile-chips .maintenance-menu input[value="24h"]');
+  await site.press('#mobile-chips .maintenance-menu input[value="yesterday"]');
   expectList("half");
   await site.press(header);
   expectList("full");

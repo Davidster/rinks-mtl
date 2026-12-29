@@ -42,7 +42,8 @@ test("the list from the server is the same as the page's own, which replaces it"
 test("the server's search and filters are the same as the page's own, so nothing moves", async (t) => {
   for (const query of [
     "",
-    "?open=true&updated=24h",
+    "?open=true&updated=today",
+    "?updated=24h",
     "?multiple=true&types=Anneau+de+glace&search=%22%3Cparc",
     "?types=Anneau+de+glace,Patinoire+avec+bandes,nonsense&updated=7d",
   ]) {

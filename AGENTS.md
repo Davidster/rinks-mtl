@@ -167,6 +167,9 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
   its date stands out (`getOldOpenRink` in `src/public/rinkText.ts`). The user chose the 3 days on 2026-12-28, as a
   judgment call. Closed rinks don't get this: 141 of Montreal's 222 had not been updated in over a month, which means
   nothing.
+- The "Recently updated" filter counts in whole days, except "Last 4 h", since some cities only say the day of an update. The
+  user chose this on 2026-12-29. Those rinks aren't in "Last 4 h", as we don't know their time. In links, `12h` and
+  `24h` are old options that still have to work.
 - `/api/updates` tells open pages about every refresh. `src/public/liveRinks.ts`
   listens to it, and only downloads `/api/rinks` again if the rinks changed.
 - `src/public/freshness.ts` says how old the rinks are, and warns after 2 hours. It

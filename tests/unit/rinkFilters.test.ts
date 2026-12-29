@@ -83,11 +83,16 @@ test("filters types, by the city's exact label", () => {
 
 test("filters by when rinks were last updated", (t) => {
   setNow(t, SAVED_ON);
-  const windows = { "4h": 4, "12h": 12, "24h": 24, "7d": 7 * 24 } as const;
   let previousCount = 0;
-  for (const lastUpdatedFilter of ["4h", "12h", "24h", "7d"] as const) {
-    const oldest = SAVED_ON.getTime() - windows[lastUpdatedFilter] * 60 * 60 * 1000;
-    const expected = RINKS.filter((rink) => Date.parse(rink.lastUpdated ?? "") >= oldest);
+  for (const [lastUpdatedFilter, oldest] of [
+    ["4h", "2026-12-22T16:00:00Z"],
+    ["today", "2026-12-22T05:00:00Z"], // Midnight in Montreal
+    ["yesterday", "2026-12-21T05:00:00Z"],
+    ["7d", "2026-12-16T05:00:00Z"], // Today is one of the 7 days
+  ] as const) {
+    const expected = RINKS.filter(
+      (rink) => Date.parse(rink.lastUpdated ?? "") >= Date.parse(oldest)
+    );
     assert.deepEqual(new Set(filter({ lastUpdatedFilter })), new Set(expected), lastUpdatedFilter);
     assert.ok(expected.length >= previousCount);
     previousCount = expected.length;
@@ -97,6 +102,35 @@ test("filters by when rinks were last updated", (t) => {
   const exactly = makeRink({ lastUpdated: "2026-12-22T16:00:00.000Z" });
   const justBefore = makeRink({ lastUpdated: "2026-12-22T15:59:59.999Z" });
   assert.deepEqual(filter({ lastUpdatedFilter: "4h" }, [exactly, justBefore]), [exactly]);
+});
+
+test("updates that only have a day count for all of it, but not as from the last hours", (t) => {
+  // Those are at midnight in Montreal
+  const today = makeRink({ lastUpdated: "2026-12-22T05:00:00.000Z" });
+  const yesterday = makeRink({ lastUpdated: "2026-12-21T05:00:00.000Z" });
+  const getShown = (): object =>
+    Object.fromEntries(
+      (["4h", "today", "yesterday"] as const).map((lastUpdatedFilter) => [
+        lastUpdatedFilter,
+        filter({ lastUpdatedFilter }, [today, yesterday]),
+      ])
+    );
+  setNow(t, SAVED_ON);
+  for (const now of ["2026-12-22T14:00:00Z", "2026-12-23T04:59:00Z"]) {
+    t.mock.timers.setTime(Date.parse(now));
+    assert.deepEqual(getShown(), { "4h": [], today: [today], yesterday: [today, yesterday] }, now);
+  }
+  t.mock.timers.setTime(Date.parse("2026-12-23T05:01:00Z"));
+  assert.deepEqual(getShown(), { "4h": [], today: [], yesterday: [today] }, "The next day");
+});
+
+test("yesterday is right when the clocks change, and dates that can't be read never pass", (t) => {
+  setNow(t, new Date("2026-11-02T04:30:00Z")); // 11:30 p.m. on a day of 25 hours
+  const october31 = makeRink({ lastUpdated: "2026-10-31T16:00:00.000Z" });
+  const unreadable = makeRink({ lastUpdated: "?" });
+  const rinks = [october31, unreadable];
+  assert.deepEqual(filter({ lastUpdatedFilter: "yesterday" }, rinks), [october31]);
+  assert.deepEqual(filter({ lastUpdatedFilter: "today" }, rinks), []);
 });
 
 test("filters places with several rinks, counting only those that match the other filters", () => {
@@ -119,8 +153,8 @@ test("filters places with several rinks, counting only those that match the othe
 test("filters add up", (t) => {
   setNow(t, SAVED_ON);
   const types = ["Patinoire avec bandes"];
-  const both = filter({ selectedTypes: types, lastUpdatedFilter: "24h", searchTerm: "parc" });
-  const recent = new Set(filter({ lastUpdatedFilter: "24h" }));
+  const both = filter({ selectedTypes: types, lastUpdatedFilter: "yesterday", searchTerm: "parc" });
+  const recent = new Set(filter({ lastUpdatedFilter: "yesterday" }));
   const found = new Set(filter({ searchTerm: "parc" }));
   const expected = filter({ selectedTypes: types }).filter((r) => recent.has(r) && found.has(r));
   assert.ok(expected.length > 0);
@@ -302,7 +336,7 @@ test("a link brings back exactly the same filters", () => {
   const types = [...new Set(RINKS.map((rink) => rink.type))];
   for (const showOpenOnly of [true, false]) {
     for (const showMultipleRinks of [true, false]) {
-      for (const lastUpdatedFilter of ["all", "4h", "12h", "24h", "7d"] as const) {
+      for (const lastUpdatedFilter of ["all", "4h", "today", "yesterday", "7d"] as const) {
         for (const searchTerm of ["", "parc", "d'Hibernia & co", "é+%20 #?=,", "🏒"]) {
           for (const selectedTypes of [[], types.slice(0, 1), types.slice(0, 5)]) {
             const filters: FilterState = {
@@ -328,6 +362,11 @@ test("links are as short as they can be", () => {
     filtersToQuery({ ...NO_FILTERS, lastUpdatedFilter: "4h", searchTerm: "x y" }, 3),
     "?search=x+y&updated=4h"
   );
+});
+
+test("old links with hours open the closest option", () => {
+  assert.equal(filtersFromQuery("?updated=12h").lastUpdatedFilter, "today");
+  assert.equal(filtersFromQuery("?updated=24h").lastUpdatedFilter, "yesterday");
 });
 
 test("links that make no sense turn nothing on", () => {

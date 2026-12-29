@@ -190,7 +190,7 @@ test.describe("with animations", () => {
     await site.press(multiple);
     expect((await getOrder()).slice(0, 2)).toEqual(["Type de", "Près de"]);
 
-    await page.goto("/fr?updated=24h&multiple=true");
+    await page.goto("/fr?updated=yesterday&multiple=true");
     await expect(maintenance).toBeInViewport({ ratio: 1 });
     await expect(multiple).toBeInViewport({ ratio: 0.7 });
   });

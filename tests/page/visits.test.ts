@@ -105,7 +105,7 @@ for (const isMobile of [false, true]) {
       await site.press(selector);
       assert.deepEqual(takeNames(site), [], `${name} was turned off`);
     }
-    await site.press(`${chips} .maintenance-menu input[value="24h"]`);
+    await site.press(`${chips} .maintenance-menu input[value="yesterday"]`);
     assert.deepEqual(takeNames(site), ["filter-updated"]);
     await site.press(`${chips} .maintenance-menu .chip-clear`);
     assert.deepEqual(takeNames(site), []);

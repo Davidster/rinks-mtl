@@ -16,14 +16,14 @@ import {
   simplifyForSearch,
   type FilteredRink,
   type getNearbyPlaces,
+  getDayBefore,
+  getMontrealDay,
   type LastUpdatedFilter,
+  MONTREAL_TIME_ZONE,
   type NearbyPlace,
   type Rink,
 } from "./rinkFilters.js";
 import type { ClientTranslations } from "./translations.js";
-
-// The city's times are Montreal times, so "today" means today in Montreal
-const MONTREAL_TIME_ZONE = "America/Toronto";
 
 /**
  * How long ago an open rink can have been updated before its date stands out, since snow and
@@ -31,7 +31,6 @@ const MONTREAL_TIME_ZONE = "America/Toronto";
  */
 const MAX_OPEN_AGE_MS = 3 * 24 * 60 * 60 * 1000;
 
-const montrealDay = new Intl.DateTimeFormat("en-CA", { timeZone: MONTREAL_TIME_ZONE });
 const montrealTime = new Intl.DateTimeFormat("en-GB", {
   timeZone: MONTREAL_TIME_ZONE,
   hour: "2-digit",
@@ -164,10 +163,9 @@ export function formatUpdated(rink: Rink, t: ClientTranslations, hasLongMonth = 
     return rink.lastUpdatedRaw;
   }
 
-  const now = new Date();
-  const day = montrealDay.format(date);
-  const today = montrealDay.format(now);
-  const yesterday = montrealDay.format(new Date(now.getTime() - 24 * 60 * 60 * 1000));
+  const day = getMontrealDay(date);
+  const today = getDayBefore(0);
+  const yesterday = getDayBefore(1);
   const formats = getDateFormats(t);
 
   if (day === today || day === yesterday) {

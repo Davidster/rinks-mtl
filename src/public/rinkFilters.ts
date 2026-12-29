@@ -34,16 +34,40 @@ export const NEARBY_PARK_COUNT = 5;
 
 const HOUR_MS = 60 * 60 * 1000;
 
-/** The longest time since the last update that each option allows */
-const UPDATE_WINDOWS_MS = {
-  all: Infinity,
-  "4h": 4 * HOUR_MS,
-  "12h": 12 * HOUR_MS,
-  "24h": 24 * HOUR_MS,
-  "7d": 7 * 24 * HOUR_MS,
-};
+// The city's times are Montreal times, so "today" means today in Montreal
+export const MONTREAL_TIME_ZONE = "America/Toronto";
+// Swedish dates are like "2026-12-29" in every browser. Canadian ones aren't in some versions.
+const montrealDay = new Intl.DateTimeFormat("sv-SE", { timeZone: MONTREAL_TIME_ZONE });
 
-export type LastUpdatedFilter = keyof typeof UPDATE_WINDOWS_MS;
+/** Gets the day that it is in Montreal at some moment, like "2026-12-29" */
+export function getMontrealDay(date: Date): string {
+  return montrealDay.format(date);
+}
+
+/** Gets the day that it was in Montreal some days ago, like "2026-12-29". 0 is today. */
+export function getDayBefore(days: number): string {
+  const date = new Date(getMontrealDay(new Date())); // In UTC, where every day has 24 hours
+  date.setUTCDate(date.getUTCDate() - days);
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * How many days back the filter's longer options go. They are whole days, since some cities only say the
+ * day of an update. "4h" is the only one that needs the time. Today is one of the 7 days.
+ */
+const DAYS_BACK = { today: 0, yesterday: 1, "7d": 6 };
+
+export type LastUpdatedFilter = "all" | "4h" | keyof typeof DAYS_BACK;
+
+/** What the options are in links. "12h" and "24h" are from before 2026-12-29, when they were hours. */
+const UPDATED_IN_LINKS: ReadonlyMap<string | null, LastUpdatedFilter> = new Map([
+  ["4h", "4h"],
+  ["today", "today"],
+  ["yesterday", "yesterday"],
+  ["7d", "7d"],
+  ["12h", "today"],
+  ["24h", "yesterday"],
+]);
 
 export interface FilterState {
   readonly showOpenOnly: boolean;
@@ -236,13 +260,21 @@ export function getShownRink(rinks: readonly Rink[], matches: ReadonlySet<Rink>)
 }
 
 /**
- * Checks if a rink's lastUpdated date is within the specified time window.
+ * Checks if a rink was updated recently enough for the filter. Updates that only have a day count as
+ * from midnight, so "4h" leaves them out, except right after midnight. Dates that can't be read only
+ * pass while the filter is off.
  */
-function isWithinTimeWindow(lastUpdatedIso: string, filter: LastUpdatedFilter): boolean {
-  // Written so that dates that can't be read pass when the filter is off, and only then
-  return (
-    filter === "all" || Date.now() - new Date(lastUpdatedIso).getTime() <= UPDATE_WINDOWS_MS[filter]
-  );
+function isRecentEnough(lastUpdatedIso: string, filter: LastUpdatedFilter): boolean {
+  if (filter === "all") {
+    return true;
+  }
+  const date = new Date(lastUpdatedIso);
+  if (Number.isNaN(date.getTime())) {
+    return false;
+  }
+  return filter === "4h"
+    ? Date.now() - date.getTime() <= 4 * HOUR_MS
+    : getMontrealDay(date) >= getDayBefore(DAYS_BACK[filter]);
 }
 
 /**
@@ -323,7 +355,7 @@ export function filterRinks(
       searchScore !== undefined &&
       (selectedTypes.length === 0 || selectedTypes.includes(rink.type)) &&
       (!showOpenOnly || rink.isOpen) &&
-      (!rink.lastUpdated || isWithinTimeWindow(rink.lastUpdated, lastUpdatedFilter));
+      (!rink.lastUpdated || isRecentEnough(rink.lastUpdated, lastUpdatedFilter));
     return isShown ? [{ rink, index, searchScore }] : [];
   });
 
@@ -394,15 +426,11 @@ export function filtersToQuery(filterState: FilterState, typeCount: number): str
  */
 export function filtersFromQuery(query: string): FilterState {
   const params = new URLSearchParams(query);
-  const updated = params.get("updated");
   return {
     showOpenOnly: params.get("open") === "true",
     showMultipleRinks: params.get("multiple") === "true",
     selectedTypes: (params.get("types") ?? "").split(",").filter((type) => type.trim().length > 0),
     searchTerm: params.get("search") ?? "",
-    lastUpdatedFilter:
-      updated === "4h" || updated === "12h" || updated === "24h" || updated === "7d"
-        ? updated
-        : "all",
+    lastUpdatedFilter: UPDATED_IN_LINKS.get(params.get("updated")) ?? "all",
   };
 }

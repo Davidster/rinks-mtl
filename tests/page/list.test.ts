@@ -5,10 +5,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SAVED_ON } from "../data/savedOn.js";
 import { countPlaces, getType, OPEN_COUNT, PLACES, RINKS, Site } from "./site.js";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 test("phone: the row of chips slides back to its start when a filter is turned on", async (t) => {
   const site = await Site.open(t, { isMobile: true, drawing: null });
@@ -30,7 +27,7 @@ test("phone: the row of chips slides back to its start when a filter is turned o
   assert.ok(!(await press("#mobile-near-me")), "It isn't a filter");
 
   assert.ok(!(await press(`${maintenance} summary`)));
-  assert.ok(await press(`${maintenance} input[value="24h"]`), "Its menu closes");
+  assert.ok(await press(`${maintenance} input[value="yesterday"]`), "Its menu closes");
   assert.ok(!(await press(`${maintenance} .chip-clear`)));
 
   // The chip of an open menu keeps its place, which the CSS gives it otherwise
@@ -81,14 +78,12 @@ for (const isMobile of [false, true]) {
     const getMaintenance = () => site.get(`${maintenance} .maintenance-summary`).textContent;
     await site.press(`${maintenance} summary`);
     assert.ok(site.get(maintenance).hasAttribute("open"));
-    await site.press(`${maintenance} input[value="24h"]`);
+    await site.press(`${maintenance} input[value="yesterday"]`);
     assert.ok(!site.get(maintenance).hasAttribute("open"), "Closes once something is picked");
-    assert.equal(getMaintenance(), "Mises à jour il y a moins de 24 h");
-    assert.equal(site.query, "?updated=24h");
+    assert.equal(getMaintenance(), "Mises à jour depuis hier");
+    assert.equal(site.query, "?updated=yesterday");
     const recentCount = countPlaces(
-      RINKS.filter(
-        ({ lastUpdated }) => SAVED_ON.getTime() - Date.parse(lastUpdated ?? "") <= DAY_MS
-      )
+      RINKS.filter(({ lastUpdated }) => (lastUpdated ?? "") >= "2026-12-21T05:00") // Montreal's midnight
     );
     assert.ok(recentCount > 0);
     assert.equal(site.cards.length, recentCount);

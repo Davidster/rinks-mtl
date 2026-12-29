@@ -95,8 +95,8 @@ const translations: Record<Language, ClientTranslations> = {
     maintenanceOptions: {
       all: "N'importe quand",
       "4h": "Mises à jour il y a moins de 4 h",
-      "12h": "Mises à jour il y a moins de 12 h",
-      "24h": "Mises à jour il y a moins de 24 h",
+      today: "Mises à jour aujourd'hui",
+      yesterday: "Mises à jour depuis hier",
       "7d": "Mises à jour il y a moins de 7 jours",
     },
     noMatchesWithFilters: "Aucun résultat avec vos filtres.",
@@ -144,8 +144,8 @@ const translations: Record<Language, ClientTranslations> = {
     maintenanceOptions: {
       all: "Any time",
       "4h": "Updated in last 4 h",
-      "12h": "Updated in last 12 h",
-      "24h": "Updated in last 24 h",
+      today: "Updated today",
+      yesterday: "Updated since yesterday",
       "7d": "Updated in last 7 days",
     },
     noMatchesWithFilters: "No matches with your filters on.",
