@@ -120,7 +120,6 @@ function readCards(
 ): readonly (string | null)[] {
   const filters = {
     showMultipleRinks: false,
-    selectedTypes: [],
     lastUpdatedFilter: "all",
   } as const;
   const shown = filterRinks(

@@ -276,7 +276,7 @@ test("phone: changing the filters keeps the park open, even if they hide it", as
 test("phone: pressing the map to close a filter's menu keeps the park open", async (t) => {
   const site = await Site.open(t, { isMobile: true });
   await site.pressNear(CLOSED);
-  const menu = "#mobile-chips .type-filter-details";
+  const menu = "#mobile-chips .maintenance-menu";
   const pressMap = async (): Promise<void> => {
     site.map.getDiv().dispatchEvent(new Event("pointerdown"));
     site.map.press(CLOSED, 0, 100);

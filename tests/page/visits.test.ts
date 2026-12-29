@@ -98,7 +98,6 @@ for (const isMobile of [false, true]) {
       [site.id("near-me"), "near-me"],
       [site.id("show-open-only"), "filter-open"],
       [site.id("show-multiple-rinks"), "filter-multiple"],
-      [`${chips} .type-checkboxes input`, "filter-type"],
     ] as const) {
       await site.press(selector);
       assert.deepEqual(takeNames(site), [name]);

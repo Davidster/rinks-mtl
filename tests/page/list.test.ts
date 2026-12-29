@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { countPlaces, getType, OPEN_COUNT, PLACES, RINKS, Site } from "./site.js";
+import { countPlaces, OPEN_COUNT, PLACES, RINKS, Site } from "./site.js";
 
 test("phone: the row of chips slides back to its start when a filter is turned on", async (t) => {
   const site = await Site.open(t, { isMobile: true, drawing: null });
@@ -17,7 +17,6 @@ test("phone: the row of chips slides back to its start when a filter is turned o
     return row.scrollLeft === 0;
   };
   const maintenance = "#mobile-chips .maintenance-menu";
-  const types = "#mobile-chips .type-filter-details";
   const press = (selector: string) => slides(() => site.press(selector));
 
   for (const filter of ["#mobile-show-open-only", "#mobile-show-multiple-rinks"]) {
@@ -29,23 +28,6 @@ test("phone: the row of chips slides back to its start when a filter is turned o
   assert.ok(!(await press(`${maintenance} summary`)));
   assert.ok(await press(`${maintenance} input[value="yesterday"]`), "Its menu closes");
   assert.ok(!(await press(`${maintenance} .chip-clear`)));
-
-  // The chip of an open menu keeps its place, which the CSS gives it otherwise
-  const [first, second] = site.getAll(`${types} input`);
-  assert.ok(first && second);
-  assert.ok(!(await press(`${types} summary`)));
-  for (const type of [first, second]) {
-    assert.ok(!(await slides(() => site.press(type))), "People can still be picking types");
-    assert.equal(site.get(types).style.order, "0");
-  }
-  assert.ok(!(await press(`${maintenance} summary`)), "Another menu is open");
-  assert.equal(site.get(types).style.order, "0");
-  assert.ok(await slides(() => site.pressKey("Escape")));
-  assert.equal(site.get(types).style.order, "");
-
-  await site.press(`${types} summary`);
-  assert.equal(site.get(types).style.order, "-1");
-  assert.ok(!(await slides(() => site.pressKey("Escape"))), "It was already on");
 });
 
 for (const isMobile of [false, true]) {
@@ -71,7 +53,7 @@ for (const isMobile of [false, true]) {
     assert.equal(site.query, "");
   });
 
-  test(`${device}: the menus filter by maintenance and rink type`, async (t) => {
+  test(`${device}: the menu filters by maintenance`, async (t) => {
     const site = await Site.open(t, { isMobile, drawing: null });
 
     const maintenance = `${chips} .maintenance-menu`;
@@ -92,36 +74,11 @@ for (const isMobile of [false, true]) {
     assert.equal(getMaintenance(), "Mises à jour récemment");
     assert.ok(!site.get(maintenance).hasAttribute("open"));
 
-    const types = `${chips} .type-filter-details`;
-    const getTypes = () => site.get(`${types} .type-filter-summary`).textContent;
-    const [first, second] = ["Anneau de glace", "Patinoire Bleu Blanc Bouge"] as const;
-    assert.ok(getType(first).length > 0 && getType(second).length > 0);
-    await site.press(`${types} summary`);
-    await site.press(`${types} input[value="${first}"]`);
-    assert.equal(site.cards.length, countPlaces(getType(first)));
-    assert.equal(getTypes(), "Type de patinoire (1 sélectionné)");
-    assert.ok(site.get(types).hasAttribute("open"), "Stays open to pick more");
-    await site.press(`${types} input[value="${second}"]`);
-    const both = [...getType(first), ...getType(second)];
-    assert.equal(site.cards.length, countPlaces(both));
-    assert.equal(site.summary, `${both.length} sur ${RINKS.length} patinoires`);
-    assert.equal(getTypes(), "Type de patinoire (2 sélectionnés)");
-    assert.equal(site.query.replace(/\+/g, " "), `?types=${first},${second}`);
-    await site.pressKey("Escape");
-    assert.ok(!site.get(types).hasAttribute("open"));
-    await site.press(`${types} .chip-clear`);
-    assert.equal(site.cards.length, PLACES.length);
-    assert.equal(getTypes(), "Type de patinoire");
-
-    // Menus close when something else is pressed
-    const getOpen = () =>
-      [maintenance, types].filter((menu) => site.get(menu).hasAttribute("open"));
+    // It closes when something else is pressed
     await site.press(`${maintenance} summary`);
-    assert.deepEqual(getOpen(), [maintenance]);
-    await site.press(`${types} summary`);
-    assert.deepEqual(getOpen(), [types]);
+    assert.ok(site.get(maintenance).hasAttribute("open"));
     await site.press("h1");
-    assert.deepEqual(getOpen(), []);
+    assert.ok(!site.get(maintenance).hasAttribute("open"));
   });
 
   test(`${device}: searches while typing`, async (t) => {

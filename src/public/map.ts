@@ -32,7 +32,6 @@ import {
   parkDetailsHtml,
   rinksListHtml,
   statusHtml,
-  typeChipText,
 } from "./rinkText.js";
 import { HALF_OFFSET, makeSheetDraggable } from "./sheetDrag.js";
 import {
@@ -117,8 +116,6 @@ let isMapBlocked = false;
 let listHtml = "";
 let searchTimeout: ReturnType<typeof setTimeout> | null = null;
 let searchIndex: SearchIndex | null = null;
-// Total rinks per type label in the current language, in order; not affected by other filters
-let typeCounts: ReadonlyMap<string, number> = new Map();
 
 /**
  * Gets translations for the current language (lazy-loaded).
@@ -403,7 +400,7 @@ function getDetailsHtml({ key, rinks: rinksThere }: RinkLocation): string {
  */
 function getQuery(): string {
   const filterState = getFilterState();
-  return filterState ? filtersToQuery(filterState, typeCounts.size) : window.location.search;
+  return filterState ? filtersToQuery(filterState) : window.location.search;
 }
 
 /**
@@ -642,22 +639,11 @@ function generateNoMatchesHtml(searchTerm: string): string {
   const withoutFilters: FilterState = {
     showOpenOnly: false,
     showMultipleRinks: false,
-    selectedTypes: [],
     searchTerm,
     lastUpdatedFilter: "all",
   };
   const hiddenCount = filterRinks(rinks, withoutFilters, searchIndex).length;
   return hiddenRinksHtml(hiddenCount, getT(), { isEmpty: true });
-}
-
-/**
- * Gets the types whose checkboxes are checked.
- */
-function getSelectedTypes(): readonly string[] {
-  const checkboxes = document
-    .getElementById("type-filter")
-    ?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked');
-  return Array.from(checkboxes ?? []).map((cb) => cb.value);
 }
 
 /**
@@ -682,64 +668,9 @@ function getFilterState(): FilterState | null {
   return {
     showOpenOnly: checkbox.checked,
     showMultipleRinks: multipleRinksCheckbox.checked,
-    selectedTypes: getSelectedTypes(),
     searchTerm,
     lastUpdatedFilter,
   };
-}
-
-/**
- * Fills a type filter container with one checkbox per type label. The checkbox value is the
- * city's exact label; the visible text adds the number of rinks with that label.
- */
-function populateTypeCheckboxes(
-  containerId: string,
-  checkboxIdPrefix: string,
-  selectedTypes: readonly string[],
-  onChange: () => void
-): void {
-  const container = document.getElementById(containerId);
-  if (!container) {
-    return;
-  }
-  container.innerHTML = "";
-  typeCounts.forEach((rinkCount, type) => {
-    const label = document.createElement("label");
-    const checkbox = document.createElement("input");
-    checkbox.type = "checkbox";
-    checkbox.value = type;
-    checkbox.dataset.count = "filter-type";
-    checkbox.id = `${checkboxIdPrefix}${type.replace(/\s+/g, "-")}`;
-    checkbox.checked = selectedTypes.includes(type);
-    checkbox.addEventListener("change", onChange);
-
-    const text = document.createElement("span");
-    text.textContent = type;
-    const count = document.createElement("span");
-    count.className = "type-count";
-    count.textContent = ` (${rinkCount})`;
-    text.appendChild(count);
-
-    label.appendChild(checkbox);
-    label.appendChild(text);
-    container.appendChild(label);
-  });
-}
-
-/**
- * Updates each collapsed type filter's summary to show how many types are checked, so a filter
- * set from a shared link is visible without opening it. No types checked means all types.
- */
-function updateTypeFilterSummaries(): void {
-  document.querySelectorAll<HTMLDetailsElement>(".type-filter-details").forEach((details) => {
-    const summary = details.querySelector(".type-filter-summary");
-    if (!summary) {
-      return;
-    }
-    const checkedCount = details.querySelectorAll('input[type="checkbox"]:checked').length;
-    summary.textContent = typeChipText(checkedCount, getT());
-    details.classList.toggle("has-selection", checkedCount > 0);
-  });
 }
 
 /**
@@ -810,7 +741,6 @@ function render(): void {
   }
 
   syncFiltersToMobile();
-  updateTypeFilterSummaries();
   updateMaintenanceMenus();
 
   updateAddress(getAddress()); // It has the filters
@@ -939,9 +869,7 @@ function clearSearch(): void {
  */
 function clearFilters(): void {
   document
-    .querySelectorAll<HTMLInputElement>(
-      "#show-open-only, #show-multiple-rinks, #type-filter input[type='checkbox']"
-    )
+    .querySelectorAll<HTMLInputElement>("#show-open-only, #show-multiple-rinks")
     .forEach((checkbox) => {
       checkbox.checked = false;
     });
@@ -1032,7 +960,6 @@ function syncFiltersToMobile(): void {
   const desktopMultipleCheckbox = document.getElementById(
     "show-multiple-rinks"
   ) as HTMLInputElement;
-  const desktopTypeCheckboxes = document.getElementById("type-filter");
   const desktopLastUpdatedSelect = document.getElementById(
     "last-updated-filter"
   ) as HTMLSelectElement;
@@ -1041,7 +968,6 @@ function syncFiltersToMobile(): void {
   const mobileMultipleCheckbox = document.getElementById(
     "mobile-show-multiple-rinks"
   ) as HTMLInputElement;
-  const mobileTypeCheckboxes = document.getElementById("mobile-type-filter");
   const mobileLastUpdatedSelect = document.getElementById(
     "mobile-last-updated-filter"
   ) as HTMLSelectElement;
@@ -1051,22 +977,6 @@ function syncFiltersToMobile(): void {
   }
   if (desktopMultipleCheckbox && mobileMultipleCheckbox) {
     mobileMultipleCheckbox.checked = desktopMultipleCheckbox.checked;
-  }
-  if (desktopTypeCheckboxes && mobileTypeCheckboxes) {
-    // Sync type checkboxes by value
-    const desktopCheckboxes = Array.from(
-      desktopTypeCheckboxes.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
-    );
-    const mobileCheckboxes = Array.from(
-      mobileTypeCheckboxes.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
-    );
-
-    desktopCheckboxes.forEach((desktopCb) => {
-      const mobileCb = mobileCheckboxes.find((cb) => cb.value === desktopCb.value);
-      if (mobileCb) {
-        mobileCb.checked = desktopCb.checked;
-      }
-    });
   }
   if (desktopLastUpdatedSelect && mobileLastUpdatedSelect) {
     mobileLastUpdatedSelect.value = desktopLastUpdatedSelect.value;
@@ -1082,7 +992,6 @@ function syncFiltersFromMobile(): void {
   const desktopMultipleCheckbox = document.getElementById(
     "show-multiple-rinks"
   ) as HTMLInputElement;
-  const desktopTypeCheckboxes = document.getElementById("type-filter");
   const desktopSearchInput = document.getElementById("search-input") as HTMLInputElement;
   const desktopLastUpdatedSelect = document.getElementById(
     "last-updated-filter"
@@ -1092,7 +1001,6 @@ function syncFiltersFromMobile(): void {
   const mobileMultipleCheckbox = document.getElementById(
     "mobile-show-multiple-rinks"
   ) as HTMLInputElement;
-  const mobileTypeCheckboxes = document.getElementById("mobile-type-filter");
   const mobileSearchInput = document.getElementById("mobile-search-input") as HTMLInputElement;
   const mobileLastUpdatedSelect = document.getElementById(
     "mobile-last-updated-filter"
@@ -1103,22 +1011,6 @@ function syncFiltersFromMobile(): void {
   }
   if (mobileMultipleCheckbox && desktopMultipleCheckbox) {
     desktopMultipleCheckbox.checked = mobileMultipleCheckbox.checked;
-  }
-  if (mobileTypeCheckboxes && desktopTypeCheckboxes) {
-    // Sync type checkboxes by value
-    const mobileCheckboxes = Array.from(
-      mobileTypeCheckboxes.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
-    );
-    const desktopCheckboxes = Array.from(
-      desktopTypeCheckboxes.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
-    );
-
-    mobileCheckboxes.forEach((mobileCb) => {
-      const desktopCb = desktopCheckboxes.find((cb) => cb.value === mobileCb.value);
-      if (desktopCb) {
-        desktopCb.checked = mobileCb.checked;
-      }
-    });
   }
   if (mobileSearchInput && desktopSearchInput) {
     desktopSearchInput.value = mobileSearchInput.value;
@@ -1133,24 +1025,10 @@ function syncFiltersFromMobile(): void {
     filterState &&
     (filterState.showOpenOnly ||
       filterState.showMultipleRinks ||
-      filterState.selectedTypes.length > 0 ||
       filterState.lastUpdatedFilter !== "all")
   ) {
     showListHalf();
   }
-}
-
-/**
- * Counts rinks per type, using the city's exact labels. The labels are sorted for display:
- * localeCompare keeps lowercase labels next to capitalized ones and handles French accents.
- */
-function countTypes(allRinks: readonly Rink[]): ReadonlyMap<string, number> {
-  const counts = new Map<string, number>();
-  allRinks.forEach((rink) => {
-    counts.set(rink.type, (counts.get(rink.type) ?? 0) + 1);
-  });
-  const currentLang = getCurrentLanguage();
-  return new Map([...counts].sort(([a], [b]) => a.localeCompare(b, currentLang)));
 }
 
 /**
@@ -1186,21 +1064,6 @@ function setRinks(newRinks: RinksByLanguage): void {
   allLocations = new Map(toLocations(rinks).map((location) => [location.key, location]));
   searchIndex = createSearchIndex(rinks);
 
-  const oldTypeCounts = typeCounts;
-  typeCounts = countTypes(rinks);
-  if (JSON.stringify([...typeCounts]) !== JSON.stringify([...oldTypeCounts])) {
-    // The first time, the link's types are still waiting for their checkboxes
-    const selectedTypes = isFirst
-      ? filtersFromQuery(window.location.search).selectedTypes
-      : getSelectedTypes();
-    populateTypeCheckboxes("type-filter", "type-checkbox-", selectedTypes, applyFilter);
-    populateTypeCheckboxes(
-      "mobile-type-filter",
-      "mobile-type-checkbox-",
-      selectedTypes,
-      syncFiltersFromMobile
-    );
-  }
   const openCount = document.getElementById("mobile-open-count");
   if (openCount) {
     openCount.textContent = openCountText(rinks);

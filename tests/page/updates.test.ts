@@ -73,17 +73,13 @@ for (const isMobile of [false, true]) {
 
 test("new rinks are filtered like the others", async (t) => {
   const type = "Anneau de glace";
-  const site = await Site.open(t, { path: `/fr?open=true&types=${type}`, drawing: null });
+  const site = await Site.open(t, { path: `/fr?open=true&search=${type}`, drawing: null });
   assert.equal(site.cards.length, 0);
   await site.updateServer(
     toServer(RINKS.map((rink) => (rink.type === type ? { ...rink, isOpen: true } : rink)))
   );
   assert.equal(site.cards.length, countPlaces(getType(type)));
-  assert.equal(site.query, `?open=true&types=${type}`.replace(/ /g, "+"));
-  // Another type appears, which changes the menu
-  await site.updateServer(toServer(REOPENED.map((rink, i) => (i ? rink : { ...rink, type: "Z" }))));
-  assert.equal(site.getAll(`#type-filter input:checked`).length, 1);
-  assert.ok(site.document.querySelector('#type-filter input[value="Z"]'));
+  assert.equal(site.query, `?open=true&search=${type}`.replace(/ /g, "+"));
 });
 
 test("says how old the data is, and warns after 2 hours", async (t) => {
@@ -129,7 +125,7 @@ for (const isMobile of [false, true]) {
     const type = REOPENED.find((rink) => rink.isOpen)?.type ?? "";
     const site = await Site.open(t, {
       isMobile,
-      path: `/fr?open=true&types=${type}`,
+      path: `/fr?open=true&search=${type}`,
       server: { rinks: null, isCityDown: true },
     });
     assert.equal(site.warning, `${CANT_LOAD} ${CANT_REACH} ${WILL_APPEAR}`);

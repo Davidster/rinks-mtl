@@ -72,8 +72,6 @@ const UPDATED_IN_LINKS: ReadonlyMap<string | null, LastUpdatedFilter> = new Map(
 export interface FilterState {
   readonly showOpenOnly: boolean;
   readonly showMultipleRinks: boolean;
-  /** The city's exact labels. None means all types. */
-  readonly selectedTypes: readonly string[];
   readonly searchTerm: string;
   readonly lastUpdatedFilter: LastUpdatedFilter;
 }
@@ -343,8 +341,7 @@ export function filterRinks(
   searchIndex: SearchIndex | null,
   nearTo: google.maps.LatLngLiteral | null = null
 ): readonly FilteredRink[] {
-  const { showOpenOnly, showMultipleRinks, selectedTypes, searchTerm, lastUpdatedFilter } =
-    filterState;
+  const { showOpenOnly, showMultipleRinks, searchTerm, lastUpdatedFilter } = filterState;
 
   // Lower scores are better matches. Without a search, all rinks match equally.
   const searchScores = searchTerm && searchIndex ? searchRinks(searchIndex, searchTerm) : null;
@@ -353,7 +350,6 @@ export function filterRinks(
     const searchScore = searchScores ? searchScores.get(index) : 0;
     const isShown =
       searchScore !== undefined &&
-      (selectedTypes.length === 0 || selectedTypes.includes(rink.type)) &&
       (!showOpenOnly || rink.isOpen) &&
       (!rink.lastUpdated || isRecentEnough(rink.lastUpdated, lastUpdatedFilter));
     return isShown ? [{ rink, index, searchScore }] : [];
@@ -394,11 +390,9 @@ export function filterRinks(
 
 /**
  * Writes filters as a link's query, like "?open=true", or "" if they are all off.
- * @param typeCount - How many rink types there are, since selecting them all is the same as none
  */
-export function filtersToQuery(filterState: FilterState, typeCount: number): string {
-  const { showOpenOnly, showMultipleRinks, selectedTypes, searchTerm, lastUpdatedFilter } =
-    filterState;
+export function filtersToQuery(filterState: FilterState): string {
+  const { showOpenOnly, showMultipleRinks, searchTerm, lastUpdatedFilter } = filterState;
   const params = new URLSearchParams();
 
   if (showOpenOnly) {
@@ -406,9 +400,6 @@ export function filtersToQuery(filterState: FilterState, typeCount: number): str
   }
   if (showMultipleRinks) {
     params.set("multiple", "true");
-  }
-  if (selectedTypes.length > 0 && selectedTypes.length < typeCount) {
-    params.set("types", selectedTypes.join(","));
   }
   if (searchTerm) {
     params.set("search", searchTerm);
@@ -429,7 +420,6 @@ export function filtersFromQuery(query: string): FilterState {
   return {
     showOpenOnly: params.get("open") === "true",
     showMultipleRinks: params.get("multiple") === "true",
-    selectedTypes: (params.get("types") ?? "").split(",").filter((type) => type.trim().length > 0),
     searchTerm: params.get("search") ?? "",
     lastUpdatedFilter: UPDATED_IN_LINKS.get(params.get("updated")) ?? "all",
   };

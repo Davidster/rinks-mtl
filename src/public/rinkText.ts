@@ -113,17 +113,6 @@ export function maintenanceChipText(filter: LastUpdatedFilter, t: ClientTranslat
 }
 
 /**
- * Gets what the rink type chip shows: how many types are checked, or only the filter's name if none
- * are, which means all types.
- */
-export function typeChipText(checkedCount: number, t: ClientTranslations): string {
-  const template = isSingular(checkedCount, t) ? t.typesSelectedOne : t.typesSelectedOther;
-  return checkedCount === 0
-    ? t.rinkType
-    : `${t.rinkType} (${template.replace("{n}", String(checkedCount))})`;
-}
-
-/**
  * Creates the date formats of a language. This is much slower than using them.
  */
 function createDateFormats(locale: string) {

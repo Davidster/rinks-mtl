@@ -120,14 +120,7 @@ function initChipMenus(): void {
     if (select) {
       select.value = "all";
       select.dispatchEvent(new Event("change", { bubbles: true }));
-      return;
     }
-    // The type checkboxes each call the filter code on change, which reads them all
-    const checked = Array.from(
-      menu.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked')
-    );
-    checked.forEach((checkbox) => (checkbox.checked = false));
-    checked[0]?.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
   // The maintenance menu's radios drive its hidden select, which the filter code listens to
@@ -149,44 +142,24 @@ function initChipMenus(): void {
 
 /**
  * Slides the phone's row of chips back to its start when a filter is turned on, since the CSS puts
- * the filters that are on there. While a menu is open, no chip moves: people can still be picking
- * rink types, and the menu's chip shows how many.
+ * the filters that are on there.
  */
 function initMobileChips(): void {
   const row = document.querySelector<HTMLElement>(".mobile-chips-scroller");
   if (!row) {
     return;
   }
-  const menus = Array.from(row.querySelectorAll<HTMLDetailsElement>("details.chip-menu"));
-  const isOn = (menu: HTMLElement): boolean => menu.classList.contains("has-selection");
-  const slideToStart = (): void => {
-    row.scrollLeft = 0;
-  };
-
-  row.addEventListener("change", (e) => {
-    const input = e.target;
-    if (
-      input instanceof HTMLInputElement &&
-      input.matches(".chip:not(.near-me-chip) > .chip-input") &&
-      input.checked
-    ) {
-      slideToStart();
+  row.addEventListener("change", ({ target }) => {
+    const isTurnedOn =
+      target instanceof HTMLSelectElement
+        ? target.value !== "all"
+        : target instanceof HTMLInputElement &&
+          target.matches(".chip:not(.near-me-chip) > .chip-input") &&
+          target.checked;
+    if (isTurnedOn) {
+      row.scrollLeft = 0;
     }
   });
-
-  const handleToggle = (): void => {
-    const openMenu = menus.find((menu) => menu.open);
-    if (openMenu) {
-      openMenu.style.order ||= isOn(openMenu) ? "-1" : "0";
-      return;
-    }
-    const wasTurnedOn = menus.some((menu) => menu.style.order === "0" && isOn(menu));
-    menus.forEach((menu) => (menu.style.order = ""));
-    if (wasTurnedOn) {
-      slideToStart();
-    }
-  };
-  menus.forEach((menu) => menu.addEventListener("toggle", handleToggle));
 }
 
 /**

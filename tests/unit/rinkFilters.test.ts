@@ -21,7 +21,6 @@ const INDEX = createSearchIndex(RINKS);
 const NO_FILTERS: FilterState = {
   showOpenOnly: false,
   showMultipleRinks: false,
-  selectedTypes: [],
   searchTerm: "",
   lastUpdatedFilter: "all",
 };
@@ -68,17 +67,6 @@ test("remembers where each rink is in the original list", () => {
 test("filters open rinks", () => {
   const expected = RINKS.filter((rink) => rink.isOpen);
   assert.deepEqual(new Set(filter({ showOpenOnly: true })), new Set(expected));
-});
-
-test("filters types, by the city's exact label", () => {
-  for (const type of new Set(RINKS.map((rink) => rink.type))) {
-    const expected = RINKS.filter((rink) => rink.type === type);
-    assert.deepEqual(new Set(filter({ selectedTypes: [type] })), new Set(expected), type);
-  }
-  const two = ["Anneau de glace", "Sentier glacé"];
-  const shown = filter({ selectedTypes: two });
-  assert.deepEqual(new Set(shown.map((rink) => rink.type)), new Set(two));
-  assert.equal(filter({ selectedTypes: ["Patinoire"] }).length, 0);
 });
 
 test("filters by when rinks were last updated", (t) => {
@@ -152,13 +140,12 @@ test("filters places with several rinks, counting only those that match the othe
 
 test("filters add up", (t) => {
   setNow(t, SAVED_ON);
-  const types = ["Patinoire avec bandes"];
-  const both = filter({ selectedTypes: types, lastUpdatedFilter: "yesterday", searchTerm: "parc" });
-  const recent = new Set(filter({ lastUpdatedFilter: "yesterday" }));
+  const all = filter({ showOpenOnly: true, lastUpdatedFilter: "7d", searchTerm: "parc" });
+  const recent = new Set(filter({ lastUpdatedFilter: "7d" }));
   const found = new Set(filter({ searchTerm: "parc" }));
-  const expected = filter({ selectedTypes: types }).filter((r) => recent.has(r) && found.has(r));
+  const expected = filter({ showOpenOnly: true }).filter((r) => recent.has(r) && found.has(r));
   assert.ok(expected.length > 0);
-  assert.deepEqual(new Set(both), new Set(expected));
+  assert.deepEqual(new Set(all), new Set(expected));
 });
 
 test("search finds a city's rinks by its name, after better matches until the whole name is typed", () => {
@@ -333,21 +320,12 @@ test("the closest places to a park match the filters, and it says how many rinks
 });
 
 test("a link brings back exactly the same filters", () => {
-  const types = [...new Set(RINKS.map((rink) => rink.type))];
   for (const showOpenOnly of [true, false]) {
     for (const showMultipleRinks of [true, false]) {
       for (const lastUpdatedFilter of ["all", "4h", "today", "yesterday", "7d"] as const) {
         for (const searchTerm of ["", "parc", "d'Hibernia & co", "é+%20 #?=,", "🏒"]) {
-          for (const selectedTypes of [[], types.slice(0, 1), types.slice(0, 5)]) {
-            const filters: FilterState = {
-              showOpenOnly,
-              showMultipleRinks,
-              lastUpdatedFilter,
-              searchTerm,
-              selectedTypes,
-            };
-            assert.deepEqual(filtersFromQuery(filtersToQuery(filters, types.length)), filters);
-          }
+          const filters = { showOpenOnly, showMultipleRinks, lastUpdatedFilter, searchTerm };
+          assert.deepEqual(filtersFromQuery(filtersToQuery(filters)), filters);
         }
       }
     }
@@ -355,11 +333,10 @@ test("a link brings back exactly the same filters", () => {
 });
 
 test("links are as short as they can be", () => {
-  assert.equal(filtersToQuery(NO_FILTERS, 3), "");
-  assert.equal(filtersToQuery({ ...NO_FILTERS, showOpenOnly: true }, 3), "?open=true");
-  assert.equal(filtersToQuery({ ...NO_FILTERS, selectedTypes: ["a", "b", "c"] }, 3), "");
+  assert.equal(filtersToQuery(NO_FILTERS), "");
+  assert.equal(filtersToQuery({ ...NO_FILTERS, showOpenOnly: true }), "?open=true");
   assert.equal(
-    filtersToQuery({ ...NO_FILTERS, lastUpdatedFilter: "4h", searchTerm: "x y" }, 3),
+    filtersToQuery({ ...NO_FILTERS, lastUpdatedFilter: "4h", searchTerm: "x y" }),
     "?search=x+y&updated=4h"
   );
 });
@@ -370,13 +347,7 @@ test("old links with hours open the closest option", () => {
 });
 
 test("links that make no sense turn nothing on", () => {
-  for (const query of [
-    "",
-    "?",
-    "?open=1&multiple=yes&updated=5h&types=,%20,",
-    "?x=y",
-    "?%E0%A4%A",
-  ]) {
+  for (const query of ["", "?", "?open=1&multiple=yes&updated=5h", "?x=y", "?%E0%A4%A"]) {
     assert.deepEqual(filtersFromQuery(query), NO_FILTERS, query);
   }
 });

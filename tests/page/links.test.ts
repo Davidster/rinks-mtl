@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { homePage } from "../../src/pages/home.js";
 import { JSDOM } from "./loadJsdom.js";
-import { getType, OPEN_COUNT, PLACES, RINKS, Site, type SiteOptions } from "./site.js";
+import { OPEN_COUNT, PLACES, RINKS, Site, type SiteOptions } from "./site.js";
 
 function open(t: TestContext, options: SiteOptions = {}): Promise<Site> {
   return Site.open(t, { drawing: null, ...options });
@@ -15,11 +15,10 @@ function open(t: TestContext, options: SiteOptions = {}): Promise<Site> {
 test("links with filters open with them, and keep them", async (t) => {
   const links = [
     ["?open=true", PLACES.filter((place) => place.isOpen).length],
-    ["?types=Patinoire+avec+bandes&search=grier", 1],
-    ["?open=true&types=Anneau+de+glace", 0],
-    ["?open=nonsense&updated=nonsense&types=nonsense", PLACES.length],
+    ["?search=parc+grier", 1],
+    ["?open=nonsense&updated=nonsense", PLACES.length],
+    ["?types=nonsense", PLACES.length], // From when there was a filter for the rinks' types
   ] as const;
-  assert.ok(getType("Patinoire avec bandes").length > 1);
   for (const [query, count] of links) {
     const site = await open(t, { path: `/fr${query}` });
     assert.equal(site.cards.length, count, query);
@@ -44,8 +43,8 @@ test("the server's search and filters are the same as the page's own, so nothing
     "",
     "?open=true&updated=today",
     "?updated=24h",
-    "?multiple=true&types=Anneau+de+glace&search=%22%3Cparc",
-    "?types=Anneau+de+glace,Patinoire+avec+bandes,nonsense&updated=7d",
+    "?multiple=true&search=%22%3Cparc",
+    "?types=Anneau+de+glace&updated=7d",
   ]) {
     const site = await open(t, { path: `/fr${query}` });
     const { document } = new JSDOM(homePage("fr", { rinks: RINKS, query })).window;

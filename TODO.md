@@ -141,11 +141,6 @@ without an update, and the parks' addresses have their city (see `AGENTS.md`). N
 
 ## To discuss
 
-- [ ] **Remove the rink type filter, and let people search for a type instead?** The user's idea, on 2026-12-29. 1 of the
-      first 76 visits used the filter, and 2 the search, which already looks at the types. But it only finds the city's
-      words: "hockey" finds 99 of Montreal's 226 rinks in English and 4 in French, where the city writes "Patinoire avec
-      bandes". Links that were shared with `?types=` need an answer too.
-
 - [ ] **Could we show the rinks' schedules?** Nothing is decided: compare a few designs before building
       anything. The city has weekly tables for 9 parks, including the 6 Bleu Blanc Bouge rinks, all in the
       same format (checked on 2026-12-26). About 20 other parks may have hours in sentences.

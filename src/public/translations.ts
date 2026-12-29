@@ -36,10 +36,6 @@ export interface ClientTranslations {
   readonly openCountOther: string;
   readonly closedCountOne: string;
   readonly closedCountOther: string;
-  readonly rinkType: string;
-  /** Shown after rinkType when some types are checked; {n} is the count */
-  readonly typesSelectedOne: string;
-  readonly typesSelectedOther: string;
   /** Called "updated" on the page, since the city only says when it updated a rink */
   readonly recentMaintenance: string;
   /** The maintenance menu's options, in order. The first one turns the filter off. */
@@ -88,9 +84,6 @@ const translations: Record<Language, ClientTranslations> = {
     openCountOther: "{n} ouvertes",
     closedCountOne: "{n} fermée",
     closedCountOther: "{n} fermées",
-    rinkType: "Type de patinoire",
-    typesSelectedOne: "{n} sélectionné",
-    typesSelectedOther: "{n} sélectionnés",
     recentMaintenance: "Mises à jour récemment",
     maintenanceOptions: {
       all: "N'importe quand",
@@ -137,9 +130,6 @@ const translations: Record<Language, ClientTranslations> = {
     openCountOther: "{n} open",
     closedCountOne: "{n} closed",
     closedCountOther: "{n} closed",
-    rinkType: "Rink type",
-    typesSelectedOne: "{n} selected",
-    typesSelectedOther: "{n} selected",
     recentMaintenance: "Recently updated",
     maintenanceOptions: {
       all: "Any time",

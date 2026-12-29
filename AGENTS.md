@@ -243,7 +243,10 @@ English pages.
 - Don't group, translate, correct or rename them, for example into "Hockey" and "Free skating".
 - Show the city's exact label for each rink in its park's details. That is enough: the cards in the
   lists are one per park, and don't show types.
-- The rink type filter lists every label, as it is.
+- There is no filter for them. There was one until the first cities besides Montreal, but it listed 29 labels, and cities that
+  spell the same type differently were apart. 1 of the first 76 visits used it. Search finds the labels instead, only in
+  the page's language: "hockey" finds few rinks in French, where Montreal writes "avec bandes". The user decided both on
+  2026-12-29. In old links, `types` does nothing.
 
 ## The map's dots: test both ways of drawing them
 

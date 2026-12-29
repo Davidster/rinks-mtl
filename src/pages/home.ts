@@ -16,7 +16,6 @@ import {
   openCountText,
   parkDetailsHtml,
   rinksListHtml,
-  typeChipText,
 } from "../public/rinkText.js";
 import { getClientTranslations } from "../public/translations.js";
 import { logoSvg } from "./logo.js";
@@ -79,16 +78,12 @@ function filterChipsHtml(
   filters: FilterState,
   rinks: readonly Rink[] | null
 ): string {
-  const { showOpenOnly, showMultipleRinks, selectedTypes, lastUpdatedFilter } = filters;
+  const { showOpenOnly, showMultipleRinks, lastUpdatedFilter } = filters;
   const clientT = getClientTranslations(t.lang);
-  const typeCount = selectedTypes.filter((type) =>
-    rinks?.some((rink) => rink.type === type)
-  ).length;
   const getChecked = (isChecked: boolean): string => (isChecked ? " checked" : "");
   const getSelection = (hasSelection: boolean): string => (hasSelection ? " has-selection" : "");
   const openCheckboxId = `${idPrefix}show-open-only`;
   const multipleCheckboxId = `${idPrefix}show-multiple-rinks`;
-  const typeSelectId = `${idPrefix}type-filter`;
   const lastUpdatedSelectId = `${idPrefix}last-updated-filter`;
   const maintenanceOptions = Object.entries(clientT.maintenanceOptions);
 
@@ -125,16 +120,6 @@ function filterChipsHtml(
           <label class="chip">
             <input type="checkbox" class="chip-input" id="${multipleCheckboxId}" data-count="filter-multiple"${getChecked(showMultipleRinks)} />${t.showMultipleRinks}
           </label>
-          <details class="type-filter-details chip-menu${getSelection(typeCount > 0)}">
-            <summary class="chip">
-              <span class="type-filter-summary">${typeChipText(typeCount, clientT)}</span>
-              ${CHEVRON_ICON}
-              ${chipClearButton(t)}
-            </summary>
-            <div id="${typeSelectId}" class="type-checkboxes chip-menu-panel">
-              <!-- Type checkboxes will be populated by JavaScript -->
-            </div>
-          </details>
         </div>
   `;
 }
@@ -912,7 +897,7 @@ export function homePage(
     .chip-menu.has-selection .chip-chevron {
       display: none;
     }
-    /* Chip menus (rink type, recent maintenance): a chip that opens a list below the chips */
+    /* Chip menus, like recent maintenance: a chip that opens a list below the chips */
     .chip-menu > summary {
       list-style: none;
     }
@@ -963,9 +948,6 @@ export function homePage(
       margin: 0;
       accent-color: #2477b3;
       cursor: pointer;
-    }
-    .type-count {
-      color: #6b7680;
     }
     /* Results line and list */
     .results-summary {
@@ -1675,7 +1657,7 @@ export function homePage(
         margin: 0;
       }
       /* The filters that are on come first, even before "Near me", or they could be out of sight and
-         forgotten. home.ts keeps a menu's chip where it is while the menu is open. */
+         forgotten. */
       .mobile-chips .chip:not(.near-me-chip):has(.chip-input:checked),
       .mobile-chips .chip-menu.has-selection {
         order: -1;
