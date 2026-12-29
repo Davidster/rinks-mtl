@@ -351,11 +351,17 @@ test("highlights what was searched, however it was typed", () => {
   assert.equal(highlightText("aaaa", "aa"), mark("aa") + mark("aa"));
   assert.equal(highlightText("Parc Jarry", "laval"), "Parc Jarry");
   assert.equal(highlightText("Rue d'Hibernia", "d’h"), `Rue ${mark("d&#39;H")}ibernia`);
+
+  // Words that miss their last letters
+  const partial = `${mark("Point")}e-${mark("Cl")}aire`;
+  assert.equal(highlightText("Pointe-Claire", "point cl"), partial);
+  assert.equal(highlightText("À Pointe-Claire", "Point-Cl "), `À ${partial}`);
+  assert.equal(highlightText("Pointe-Claire", "point "), `${mark("Point")}e-Claire`);
 });
 
 test("highlighting never changes the text itself", () => {
   for (const { name, address } of savedRinks.fr) {
-    for (const searchTerm of ["e", "parc", "saint", "-", "1", name.slice(2, 6)]) {
+    for (const searchTerm of ["e", "parc", "saint", "-", "1", "par sai", name.slice(2, 6)]) {
       for (const text of [name, address]) {
         body.innerHTML = highlightText(text, searchTerm);
         assert.equal(body.textContent, text.normalize());

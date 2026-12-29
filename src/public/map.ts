@@ -1,4 +1,3 @@
-import type Fuse from "fuse.js";
 import { getClientTranslations, getCurrentLanguage } from "./translations.js";
 import { flyTo } from "./flyTo.js";
 import { distanceKm, isInView, shiftByPixels } from "./mapGeometry.js";
@@ -18,6 +17,7 @@ import {
   type FilterState,
   type LastUpdatedFilter,
   type Rink,
+  type SearchIndex,
 } from "./rinkFilters.js";
 import { showFreshness } from "./freshness.js";
 import { followRinks, type Freshness, type RinksByLanguage } from "./liveRinks.js";
@@ -116,7 +116,7 @@ let isMapBlocked = false;
 // The list as it was last rendered, for when the page changes between its two layouts
 let listHtml = "";
 let searchTimeout: ReturnType<typeof setTimeout> | null = null;
-let fuse: Fuse<Rink> | null = null;
+let searchIndex: SearchIndex | null = null;
 // Total rinks per type label in the current language, in order; not affected by other filters
 let typeCounts: ReadonlyMap<string, number> = new Map();
 
@@ -646,7 +646,7 @@ function generateNoMatchesHtml(searchTerm: string): string {
     searchTerm,
     lastUpdatedFilter: "all",
   };
-  const hiddenCount = filterRinks(rinks, withoutFilters, fuse).length;
+  const hiddenCount = filterRinks(rinks, withoutFilters, searchIndex).length;
   return hiddenRinksHtml(hiddenCount, getT(), { isEmpty: true });
 }
 
@@ -816,7 +816,12 @@ function render(): void {
   updateAddress(getAddress()); // It has the filters
 
   const isNearMe = getNearMeCheckboxes().some((checkbox) => checkbox.checked);
-  const filteredRinks = filterRinks(rinks, filterState, fuse, isNearMe ? userLocation : null);
+  const filteredRinks = filterRinks(
+    rinks,
+    filterState,
+    searchIndex,
+    isNearMe ? userLocation : null
+  );
   listHtml =
     filteredRinks.length > 0
       ? rinksListHtml(filteredRinks, getT(), {
@@ -1179,7 +1184,7 @@ function setRinks(newRinks: RinksByLanguage): void {
   rinks = newRinks[getCurrentLanguage()];
   hasRinks = true;
   allLocations = new Map(toLocations(rinks).map((location) => [location.key, location]));
-  fuse = createSearchIndex(rinks);
+  searchIndex = createSearchIndex(rinks);
 
   const oldTypeCounts = typeCounts;
   typeCounts = countTypes(rinks);

@@ -146,6 +146,29 @@ test("search finds a city's rinks by its name, after better matches until the wh
   assert.deepEqual(filter({ searchTerm: "cote saint luc" }, both), [inCoteSaintLuc, onStreet]);
 });
 
+test("search keeps its results while someone types, even if a word misses its last letters", () => {
+  const valois = makeRink({ city: "Pointe-Claire", name: "Parc Valois" });
+  const lafontaine = makeRink({
+    name: "Parc La Fontaine",
+    address: "3819, avenue Calixa-Lavallée",
+  });
+  const hirondelles = makeRink({ address: "12, rue des Hirondelles" });
+  const rinks = [valois, lafontaine, hirondelles];
+  for (const [typed, expected] of [
+    ["Point-claire ", valois],
+    ["pointe clai", valois],
+    ["calix-lav", lafontaine],
+  ] as const) {
+    for (let length = 3; length <= typed.length; length++) {
+      const searchTerm = typed.slice(0, length);
+      assert.deepEqual(filter({ searchTerm }, rinks), [expected], searchTerm);
+    }
+  }
+  // Only the last word can be shorter than 3 letters and still go on, or this would find too much
+  assert.deepEqual(filter({ searchTerm: "d'h" }, rinks), []);
+  assert.deepEqual(filter({ searchTerm: "point val" }, rinks), [], "Not next to each other");
+});
+
 test("search ignores accents, capitals, hyphens and curly apostrophes", () => {
   const names = (searchTerm: string) => new Set(filter({ searchTerm }).map((rink) => rink.name));
   assert.ok(names("francois perrault").has("Parc François-Perrault"));

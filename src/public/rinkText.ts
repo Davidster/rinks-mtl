@@ -12,6 +12,7 @@ import {
   getRinkDistance,
   getShownRink,
   groupRinks,
+  createWordFinder,
   simplifyForSearch,
   type FilteredRink,
   type getNearbyPlaces,
@@ -54,8 +55,9 @@ export function warningIconHtml(size: number, label?: string): string {
 }
 
 /**
- * Escapes a text for HTML and highlights every occurrence of the search term in it. This doesn't use
- * Fuse.js's match positions, which include stray letters around the actual match.
+ * Escapes a text for HTML and highlights every occurrence of the search term in it, or if there is
+ * none, the words that it has the start of. This doesn't use Fuse.js's match positions, which include
+ * stray letters around the actual match, so nothing is highlighted if there is a typo.
  */
 export function highlightText(originalText: string, searchTerm: string): string {
   const text = originalText.normalize(); // So that positions are the same in the simplified text
@@ -64,18 +66,24 @@ export function highlightText(originalText: string, searchTerm: string): string 
   }
   const lowerText = simplifyForSearch(text);
   const lowerTerm = simplifyForSearch(searchTerm);
-  let html = "";
-  let end = 0;
+  const matches: { readonly start: number; readonly end: number }[] = [];
   for (
     let start = lowerText.indexOf(lowerTerm);
     start !== -1;
-    start = lowerText.indexOf(lowerTerm, end)
+    start = lowerText.indexOf(lowerTerm, start + lowerTerm.length)
   ) {
-    html += escapeHtml(text.slice(end, start));
-    end = start + lowerTerm.length;
-    html += `<span class="highlight">${escapeHtml(text.slice(start, end))}</span>`;
+    matches.push({ start, end: start + lowerTerm.length });
   }
-  return html + escapeHtml(text.slice(end));
+  let html = "";
+  let position = 0;
+  for (const { start, end } of matches.length > 0
+    ? matches
+    : createWordFinder(lowerTerm)(lowerText)) {
+    html += escapeHtml(text.slice(position, start));
+    html += `<span class="highlight">${escapeHtml(text.slice(start, end))}</span>`;
+    position = end;
+  }
+  return html + escapeHtml(text.slice(position));
 }
 
 /**

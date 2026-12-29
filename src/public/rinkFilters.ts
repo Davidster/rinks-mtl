@@ -3,7 +3,7 @@
  * or the map, so that tests can run it (see tests/unit).
  */
 
-import Fuse, { type FuseResult } from "fuse.js";
+import Fuse from "fuse.js";
 import { distanceKm } from "./mapGeometry.js";
 
 // Client-side type definitions (can't import from server-side types)
@@ -122,10 +122,57 @@ export function simplifyForSearch(text: string): string {
     .toLowerCase();
 }
 
+// Words that are typed with fewer letters than this have to be whole, except the last one. Otherwise,
+// "d'h" would find every "des Hirondelles".
+const MIN_PARTIAL_LENGTH = 3;
+
+/**
+ * Prepares to find a search in texts where its words can go on: "point cl" is in "pointe claire".
+ * @param simplifiedTerm - From simplifyForSearch, like the texts
+ * @returns Gets where each typed word starts and ends in a text, or nothing if they aren't all there,
+ *   next to each other
+ */
+export function createWordFinder(
+  simplifiedTerm: string
+): (simplifiedText: string) => readonly { readonly start: number; readonly end: number }[] {
+  const words = simplifiedTerm.split(/[^a-z0-9]+/).filter((word) => word !== "");
+  // Every group is next to the previous one: what is before the first word, the word, what is before
+  // the second one, and so on
+  const groups = words.map((word, index) => {
+    const previousWord = words[index - 1];
+    const rest = previousWord && previousWord.length >= MIN_PARTIAL_LENGTH ? "[a-z0-9]*" : "";
+    return `(${previousWord ? `${rest}[^a-z0-9]+` : "^|[^a-z0-9]"})(${word})`;
+  });
+  const pattern = new RegExp(groups.join(""));
+  return (simplifiedText) => {
+    const match = words.length > 0 ? pattern.exec(simplifiedText) : null;
+    let end = match?.index ?? 0;
+    return words.flatMap((word, index) => {
+      if (!match) {
+        return [];
+      }
+      const start = end + (match[index * 2 + 1] ?? "").length;
+      end = start + word.length;
+      return [{ start, end }];
+    });
+  };
+}
+
+/** What the search looks at */
+const SEARCH_KEYS = ["name", "address", "type", "iceStatus", "city"] as const;
+
+/** Rinks that are ready to be searched, from createSearchIndex */
+export interface SearchIndex {
+  /** With texts from simplifyForSearch */
+  readonly rinks: readonly Rink[];
+  /** Forgives a typo in longer searches */
+  readonly fuse: Fuse<Rink>;
+}
+
 /**
  * Prepares rinks for searching with filterRinks.
  */
-export function createSearchIndex(rinks: readonly Rink[]): Fuse<Rink> {
+export function createSearchIndex(rinks: readonly Rink[]): SearchIndex {
   const searchableRinks = rinks.map((rink) => ({
     ...rink,
     name: simplifyForSearch(rink.name),
@@ -134,25 +181,42 @@ export function createSearchIndex(rinks: readonly Rink[]): Fuse<Rink> {
     type: simplifyForSearch(rink.type),
     iceStatus: simplifyForSearch(rink.iceStatus),
   }));
-  return new Fuse(searchableRinks, {
-    keys: ["name", "address", "type", "iceStatus", "city"],
-    includeMatches: true, // For getSearchScore
+  const fuse = new Fuse(searchableRinks, {
+    keys: [...SEARCH_KEYS],
+    includeMatches: true, // To know which keys matched
     threshold: 0.1, // 0.0 = perfect match, 1.0 = match anything
     ignoreLocation: true, // Otherwise only words near the start of a text are found
     ignoreFieldNorm: true, // Shorter names aren't better matches, so open rinks come first
   });
+  return { rinks: searchableRinks, fuse };
 }
 
 /**
- * Gets how well a rink matches a search: 0, or 1 if that is worse. "Mont" finds Parc du Mont-Royal
- * before the rest of Montreal, but once a city's whole name is typed, all of its rinks match equally.
- * @param result - From the search index
+ * Searches rinks. "Mont" finds Parc du Mont-Royal before the rest of Montreal, but once a city's whole
+ * name is typed, all of its rinks match equally.
+ * @returns How well each rink that was found matches, by its index: 0, or 1 if that is worse
  */
-function getSearchScore({ item, matches }: FuseResult<Rink>, simplifiedTerm: string): number {
-  const matchesItself = matches?.some(({ key }) => key !== "city") ?? true;
-  // A letter can be missing, like in "Point Claire"
-  const isWholeCity = simplifiedTerm.trim().length >= item.city.length - 1;
-  return matchesItself || isWholeCity ? 0 : 1;
+function searchRinks(
+  { rinks, fuse }: SearchIndex,
+  searchTerm: string
+): ReadonlyMap<number, number> {
+  const term = simplifyForSearch(searchTerm);
+  const findWords = createWordFinder(term);
+  const fuseKeys = new Map(
+    fuse.search(term).map(({ refIndex, matches }) => [refIndex, matches?.map(({ key }) => key)])
+  );
+  return new Map(
+    rinks.flatMap((rink, index) => {
+      const keys = [
+        ...(fuseKeys.get(index) ?? []),
+        ...SEARCH_KEYS.filter((key) => findWords(rink[key]).length > 0),
+      ];
+      // A letter can be missing, like in "Point Claire"
+      const isWholeCity = term.trim().length >= rink.city.length - 1;
+      const isBest = isWholeCity || keys.some((key) => key !== "city");
+      return keys.length > 0 ? [[index, isBest ? 0 : 1] as const] : [];
+    })
+  );
 }
 
 /**
@@ -244,22 +308,14 @@ export function getNearbyPlaces(
 export function filterRinks(
   allRinks: readonly Rink[],
   filterState: FilterState,
-  searchIndex: Fuse<Rink> | null,
+  searchIndex: SearchIndex | null,
   nearTo: google.maps.LatLngLiteral | null = null
 ): readonly FilteredRink[] {
   const { showOpenOnly, showMultipleRinks, selectedTypes, searchTerm, lastUpdatedFilter } =
     filterState;
 
   // Lower scores are better matches. Without a search, all rinks match equally.
-  const simplifiedTerm = simplifyForSearch(searchTerm);
-  const searchScores =
-    searchTerm && searchIndex
-      ? new Map(
-          searchIndex
-            .search(simplifiedTerm)
-            .map((result) => [result.refIndex, getSearchScore(result, simplifiedTerm)])
-        )
-      : null;
+  const searchScores = searchTerm && searchIndex ? searchRinks(searchIndex, searchTerm) : null;
 
   let filtered: readonly FilteredRink[] = allRinks.flatMap((rink, index) => {
     const searchScore = searchScores ? searchScores.get(index) : 0;
