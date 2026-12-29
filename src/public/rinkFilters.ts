@@ -3,7 +3,7 @@
  * or the map, so that tests can run it (see tests/unit).
  */
 
-import Fuse from "fuse.js";
+import Fuse, { type FuseResult } from "fuse.js";
 import { distanceKm } from "./mapGeometry.js";
 
 // Client-side type definitions (can't import from server-side types)
@@ -130,15 +130,29 @@ export function createSearchIndex(rinks: readonly Rink[]): Fuse<Rink> {
     ...rink,
     name: simplifyForSearch(rink.name),
     address: simplifyForSearch(rink.address),
+    city: simplifyForSearch(rink.city),
     type: simplifyForSearch(rink.type),
     iceStatus: simplifyForSearch(rink.iceStatus),
   }));
   return new Fuse(searchableRinks, {
-    keys: ["name", "address", "type", "iceStatus"],
+    keys: ["name", "address", "type", "iceStatus", "city"],
+    includeMatches: true, // For getSearchScore
     threshold: 0.1, // 0.0 = perfect match, 1.0 = match anything
     ignoreLocation: true, // Otherwise only words near the start of a text are found
     ignoreFieldNorm: true, // Shorter names aren't better matches, so open rinks come first
   });
+}
+
+/**
+ * Gets how well a rink matches a search: 0, or 1 if that is worse. "Mont" finds Parc du Mont-Royal
+ * before the rest of Montreal, but once a city's whole name is typed, all of its rinks match equally.
+ * @param result - From the search index
+ */
+function getSearchScore({ item, matches }: FuseResult<Rink>, simplifiedTerm: string): number {
+  const matchesItself = matches?.some(({ key }) => key !== "city") ?? true;
+  // A letter can be missing, like in "Point Claire"
+  const isWholeCity = simplifiedTerm.trim().length >= item.city.length - 1;
+  return matchesItself || isWholeCity ? 0 : 1;
 }
 
 /**
@@ -237,12 +251,13 @@ export function filterRinks(
     filterState;
 
   // Lower scores are better matches. Without a search, all rinks match equally.
+  const simplifiedTerm = simplifyForSearch(searchTerm);
   const searchScores =
     searchTerm && searchIndex
       ? new Map(
           searchIndex
-            .search(simplifyForSearch(searchTerm))
-            .map(({ refIndex, score }) => [refIndex, score ?? 1])
+            .search(simplifiedTerm)
+            .map((result) => [result.refIndex, getSearchScore(result, simplifiedTerm)])
         )
       : null;
 

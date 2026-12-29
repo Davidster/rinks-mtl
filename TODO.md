@@ -69,7 +69,6 @@ without an update, and the parks' addresses have their city (see `AGENTS.md`). N
       is left open until we build it. OpenStreetMap's closest street isn't reliable enough by itself.
 - [ ] Later: a city's rinks could disappear for a few hours if its page is wrong or empty for a while. See if that happens
       often enough to do something about it.
-- [ ] **Find a city's rinks by searching its name**, like "Longueuil".
 - [ ] Low priority: the titles of parks' pages promise "Ice Conditions", also for rinks whose status we don't know.
 
 ## 4. Parks' names on the map

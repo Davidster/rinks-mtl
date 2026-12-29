@@ -127,6 +127,25 @@ test("filters add up", (t) => {
   assert.deepEqual(new Set(both), new Set(expected));
 });
 
+test("search finds a city's rinks by its name, after better matches until the whole name is typed", () => {
+  const inCity = { city: "Pointe-Claire", source: "pointe-claire" };
+  const valois = makeRink({ ...inCity, name: "Parc Valois", isOpen: true });
+  const oval = makeRink({ ...inCity, name: "Anneau de glace du Village de Pointe-Claire" });
+  const inMontreal = makeRink({ name: "Parc de la Pointe-aux-Prairies" });
+  const rinks = [valois, makeRink({}), oval, inMontreal];
+  for (const searchTerm of ["Pointe-Claire", "pointe claire", "pointe clair", "Point Claire"]) {
+    assert.deepEqual(filter({ searchTerm }, rinks), [valois, oval], searchTerm);
+  }
+  assert.deepEqual(filter({ searchTerm: "claire" }, rinks), [oval, valois]);
+  assert.deepEqual(filter({ searchTerm: "pointe" }, rinks), [oval, inMontreal, valois]);
+
+  // Some streets have a city's name too
+  const onStreet = makeRink({ address: "5700, chemin de la Côte-Saint-Luc" });
+  const inCoteSaintLuc = makeRink({ city: "Côte-Saint-Luc", isOpen: true });
+  const both = [onStreet, inCoteSaintLuc];
+  assert.deepEqual(filter({ searchTerm: "cote saint luc" }, both), [inCoteSaintLuc, onStreet]);
+});
+
 test("search ignores accents, capitals, hyphens and curly apostrophes", () => {
   const names = (searchTerm: string) => new Set(filter({ searchTerm }).map((rink) => rink.name));
   assert.ok(names("francois perrault").has("Parc François-Perrault"));

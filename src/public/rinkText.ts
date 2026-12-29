@@ -322,10 +322,10 @@ export function rinksListHtml(
         distance === null
           ? ""
           : `<strong class="rink-distance">${formatDistance(distance, t)}</strong>`;
-      // The city isn't highlighted, since the search doesn't look for it
       const { address, city } = shownRink;
-      const addressHtml = [highlightText(address, searchTerm), escapeHtml(city)]
-        .filter((html) => html !== "")
+      const addressHtml = [address, city]
+        .filter((text) => text !== "")
+        .map((text) => highlightText(text, searchTerm))
         .join(", ");
       return parkCardHtml(rinks, shownRink, t, {
         heading: "h3",

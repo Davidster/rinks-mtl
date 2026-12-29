@@ -177,6 +177,9 @@ test("a card has its park's latest update, and the name that was searched", () =
   assert.deepEqual(readCards([elsewhere], ".rink-meta"), [
     "Parc X street, Pointe-Claire · Jan 2, 2025",
   ]);
+  assert.deepEqual(readCards([elsewhere], ".highlight", { searchTerm: "pointe claire" }), [
+    "Pointe-Claire",
+  ]);
 });
 
 test("rinks without coordinates link to the city's page, together if they share it", () => {

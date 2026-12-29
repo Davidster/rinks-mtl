@@ -55,8 +55,8 @@ const translations: Record<Language, Translations> = {
       "Carte interactive des patinoires extérieures de Montréal avec conditions de glace en temps réel, mises à jour d'entretien récentes et emplacements dans toute la ville. Données provenant des sites Web officiels des villes.",
     introText:
       "La carte des patinoires extérieures de Montréal, pour le hockey et le patin libre. Voyez lesquelles sont ouvertes avant de chausser vos patins.",
-    searchPlaceholder: "Rechercher par nom, parc ou rue",
-    shortSearchPlaceholder: "Nom, parc ou rue",
+    searchPlaceholder: "Rechercher par parc, rue ou ville",
+    shortSearchPlaceholder: "Parc, rue ou ville",
     openSearch: "Rechercher",
     clearSearch: "Effacer la recherche",
     nearMe: "Près de moi",
@@ -96,8 +96,8 @@ const translations: Record<Language, Translations> = {
       "Interactive map of Montreal's outdoor hockey rinks (patinoires extérieures) with real-time ice conditions, recent maintenance updates, and locations across the city. Data sourced from the cities' official websites.",
     introText:
       "A map of Montreal's outdoor skating and hockey rinks. See which ones are open before you lace up.",
-    searchPlaceholder: "Search by name, park or street",
-    shortSearchPlaceholder: "Name, park or street",
+    searchPlaceholder: "Search by park, street or city",
+    shortSearchPlaceholder: "Park, street or city",
     openSearch: "Search",
     clearSearch: "Clear search",
     nearMe: "Near me",
