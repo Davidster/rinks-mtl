@@ -110,6 +110,8 @@ export interface FakeServer {
   /** How long ago the server got the rinks from the city's site */
   ageMs: number;
   isCityDown: boolean;
+  /** The same for the sources that aren't like that */
+  sources: Readonly<Record<string, { readonly ageMs: number; readonly isCityDown: boolean }>>;
   /** Whether the page can reach the server */
   isReachable: boolean;
   /** How long downloading the rinks takes */
@@ -238,6 +240,7 @@ export class Site {
       rinks: hasAllRinks ? savedRinks : pickedRinks,
       ageMs: 0,
       isCityDown: false,
+      sources: {},
       isReachable: true,
       downloadMs: 0,
       ...server,
@@ -398,11 +401,16 @@ export class Site {
   }
 
   private get status(): object {
-    const { rinks, ageMs, isCityDown } = this.server;
+    const { rinks, ageMs, isCityDown, sources } = this.server;
+    const cities = new Map(rinks?.fr.map(({ source, city }) => [source, city]));
     return {
       version: rinks && JSON.stringify(rinks),
       ageMs: rinks && ageMs,
       isCityDown,
+      sources: [...cities].map(([source, name]) => ({
+        ...{ source, name, ageMs, isCityDown },
+        ...sources[source],
+      })),
     };
   }
 

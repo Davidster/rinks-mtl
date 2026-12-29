@@ -3,13 +3,36 @@
  * itself, so one that is slow or down doesn't change anything for the others.
  */
 
-import type { RinksByLanguage, RinkStore } from "./rinkStore.js";
+import type { RinksByLanguage, RinksStatus, RinkStore } from "./rinkStore.js";
 
 // How long a new version of the site waits for the other sources before it goes live. Railway gives up
 // on it after 5 minutes.
 const MAX_READY_WAIT_MS = 2 * 60 * 1000;
 
-export interface AllRinks extends Omit<RinkStore, "update"> {
+/** One of the places where we read about rinks */
+export interface RinkSource {
+  /** Like the `source` of its rinks */
+  readonly source: string;
+  /** What visitors call it, in both languages */
+  readonly name: string;
+  readonly store: RinkStore;
+}
+
+/** What pages need to know about one source that has rinks. The type is also in public/liveRinks.ts. */
+export interface SourceStatus {
+  readonly source: string;
+  readonly name: string;
+  readonly ageMs: number;
+  readonly isCityDown: boolean;
+}
+
+export interface AllRinksStatus extends RinksStatus {
+  /** Without the sources that have no rinks yet */
+  readonly sources: readonly SourceStatus[];
+}
+
+export interface AllRinks extends Omit<RinkStore, "update" | "getStatus"> {
+  getStatus(): AllRinksStatus;
   /** Whether every source has rinks. If not, a park that can't be found may still exist. */
   hasAll(): boolean;
   /** Whether a new version of the site has enough rinks to go live */
@@ -22,8 +45,9 @@ export interface AllRinks extends Omit<RinkStore, "update"> {
  * - The age is the most recent one, and the city is only down if they all are.
  * @param main - The source that the site can't go live without
  */
-export function combineRinkStores(main: RinkStore, others: readonly RinkStore[]): AllRinks {
-  const stores = [main, ...others];
+export function combineRinkStores(main: RinkSource, others: readonly RinkSource[]): AllRinks {
+  const sources = [main, ...others];
+  const stores = sources.map(({ store }) => store);
   let startedAt: number | null = null;
 
   const hasAll = (): boolean => stores.every((store) => store.getRinks() !== null);
@@ -43,6 +67,10 @@ export function combineRinkStores(main: RinkStore, others: readonly RinkStore[])
           ages.length === 0 ? null : statuses.map(({ version }) => version ?? "none").join("-"),
         ageMs: ages.length === 0 ? null : Math.min(...ages),
         isCityDown: statuses.every(({ isCityDown }) => isCityDown),
+        sources: sources.flatMap(({ source, name }, index): SourceStatus | [] => {
+          const { ageMs = null, isCityDown = false } = statuses[index] ?? {};
+          return ageMs === null ? [] : { source, name, ageMs, isCityDown };
+        }),
       };
     },
     start: async () => {
@@ -56,7 +84,7 @@ export function combineRinkStores(main: RinkStore, others: readonly RinkStore[])
     hasAll,
     isReady: () =>
       hasAll() ||
-      (main.getRinks() !== null &&
+      (main.store.getRinks() !== null &&
         startedAt !== null &&
         Date.now() - startedAt >= MAX_READY_WAIT_MS),
   };

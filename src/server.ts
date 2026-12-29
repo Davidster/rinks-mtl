@@ -31,7 +31,13 @@ const montreal: RinkStore = createRinkStore(async () =>
 );
 
 /** The rinks of every source */
-const rinkStore = combineRinkStores(montreal, [createRinkStore(getPointeClaireRinks)]);
+const rinkStore = combineRinkStores({ source: "montreal", name: "Montréal", store: montreal }, [
+  {
+    source: "pointe-claire",
+    name: "Pointe-Claire",
+    store: createRinkStore(getPointeClaireRinks),
+  },
+]);
 
 let openPageCount = 0; // Connected to /api/updates
 

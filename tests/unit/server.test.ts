@@ -262,7 +262,7 @@ test("lists every rink with its location, and tells pages about new ones", async
   );
   const failed = await get("/api/rinks");
   assert.equal(failed.status, 200);
-  const noRinks = { version: null, ageMs: null, isCityDown: true };
+  const noRinks = { version: null, ageMs: null, isCityDown: true, sources: [] };
   assert.deepEqual(JSON.parse(failed.body), { rinks: null, ...noRinks });
   assert.equal((await get("/health")).status, 503);
   for (const path of ["/fr/patinoires/montreal/parc-jarry", "/fr/patinoires/parc-jarry"]) {
@@ -306,7 +306,13 @@ test("lists every rink with its location, and tells pages about new ones", async
     ({ version: firstVersion, ...status } = await updates.next()); // One city is ready before the other
   }
   assert.equal(typeof firstVersion, "string");
-  assert.deepEqual(status, { ageMs: 0, isCityDown: false });
+  const { sources, ...overall } = status;
+  assert.deepEqual(overall, { ageMs: 0, isCityDown: false });
+  assert.ok(Array.isArray(sources));
+  assert.deepEqual(
+    sources.map((source) => parseObject(JSON.stringify(source)).name),
+    ["Montréal", "Pointe-Claire"]
+  );
   assert.equal((await get("/fr/patinoires/montreal/parc-jarry")).status, 200, "Already works");
   assert.equal((await get("/health")).status, 503, "Visitors stay on the old version for now");
   finishPage(parkPage([rinkOnPage]));

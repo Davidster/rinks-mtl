@@ -117,7 +117,7 @@ export class Site {
   ): Promise<void> {
     const age = Date.now() - SAVED_ON.getTime();
     const hasRinks = ageMs !== null;
-    const status = { version: hasRinks ? "1" : null, ageMs, isCityDown };
+    const status = { version: hasRinks ? "1" : null, ageMs, isCityDown, sources: [] };
     const body = JSON.stringify(
       {
         rinks: hasRinks

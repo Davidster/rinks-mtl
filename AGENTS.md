@@ -92,8 +92,8 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
 - Every rink has one `city`, where it is, and one `source`, where we read about it: for now, Montreal and Pointe-Claire.
   Several sources can be in the same city, and one source could have rinks in several cities, so never guess one from the
   other.
-- To add a source, write its parser in `src/parsers`, and add it to `combineRinkStores` in `src/server.ts` and to
-  `SOURCES` in `src/pages/home.ts`, which the information window lists.
+- To add a source, write its parser in `src/parsers`, and add it to `combineRinkStores` in `src/server.ts`, with the name
+  that warnings call it, and to `SOURCES` in `src/pages/home.ts`, which the information window lists.
 - `src/services/allRinks.ts` puts the sources' rinks together. Each source has its own `rinkStore`, so one that is slow
   or down keeps its old rinks and doesn't change anything for the others. A new version of the site waits up to 2 minutes
   for the small ones, but never goes live without Montreal's.
@@ -149,7 +149,9 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
 - `/api/updates` tells open pages about every refresh. `src/public/liveRinks.ts`
   listens to it, and only downloads `/api/rinks` again if the rinks changed.
 - `src/public/freshness.ts` says how old the rinks are, and warns after 2 hours. It
-  only blames the city's site if the server says that this is the reason.
+  only blames the city's site if the server says that this is the reason. If only some sources are old, it names them, and
+  only while one of their rinks is on the part of the map that shows. A source that has no rinks at all, because its site
+  was down when the server started, gets no warning.
 - `/health` returns 200 once there are rinks and the parks' pages were read for the conditions of the ice, which
   takes about 20 seconds. It waits 2 minutes for those at most, so that a slow city site can't block a deploy. Railway's health check uses it: a new
   version only goes live once it returns 200 (tested on 2026-12-22). It is turned on

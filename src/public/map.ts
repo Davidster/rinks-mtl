@@ -1,7 +1,7 @@
 import type Fuse from "fuse.js";
 import { getClientTranslations, getCurrentLanguage } from "./translations.js";
 import { flyTo } from "./flyTo.js";
-import { distanceKm, shiftByPixels } from "./mapGeometry.js";
+import { distanceKm, isInView, shiftByPixels } from "./mapGeometry.js";
 import { createDetailsPanel, type DetailsPanel } from "./detailsPanel.js";
 import { createDotLayer, type DotLayer, type DotPlace } from "./dotLayer.js";
 import {
@@ -10,6 +10,7 @@ import {
   filtersFromQuery,
   filtersToQuery,
   getNearbyPlaces,
+  getLocationKey,
   getMainRink,
   groupByLocation,
   NEARBY_PARK_COUNT,
@@ -19,7 +20,7 @@ import {
   type Rink,
 } from "./rinkFilters.js";
 import { showFreshness } from "./freshness.js";
-import { followRinks, type RinksByLanguage } from "./liveRinks.js";
+import { followRinks, type Freshness, type RinksByLanguage } from "./liveRinks.js";
 import { goToList, goToPark, updateAddress, wasListOpen } from "./parkHistory.js";
 import { findPark, getParkInPath, getParkPath, isPlainClick } from "./parkLinks.js";
 import { PIN_HEIGHT } from "./rinkMarkers.js";
@@ -51,6 +52,12 @@ interface RinkLocation extends DotPlace {
   readonly rinks: readonly Rink[];
 }
 
+/** What the map shows */
+interface View {
+  readonly center: google.maps.LatLngLiteral;
+  readonly zoom: number;
+}
+
 // Vector maps can't be styled in code. The "rinks-light" style linked to this map ID in the Google
 // Cloud console hides points of interest other than parks. The ID is public, and has to belong to
 // the same Google Cloud project as the API key.
@@ -69,6 +76,10 @@ const MAX_RINK_DISTANCE_KM = 3;
 const NEARBY_LOCATION_COUNT = 3;
 const MIN_NEARBY_ZOOM = 12;
 const MAX_NEARBY_ZOOM = 15;
+
+// How far a source's rinks have to be off screen, in pixels, before the warning about them goes away. The
+// warning itself makes the map shorter on phones, so without this, it could come and go forever.
+const OFF_SCREEN_MARGIN = 150;
 
 // Where a phone's list can be, from high to low
 const LIST_STOPS = ["full", "half", "closed"] as const;
@@ -98,6 +109,10 @@ let rinksByLanguage: RinksByLanguage = { en: [], fr: [] };
 let rinks: readonly Rink[] = []; // Those in the page's language
 // Whether the rinks have loaded. The city can also have none.
 let hasRinks = false;
+// How fresh the rinks are, or null if the server hasn't answered yet
+let freshness: Freshness | null = null;
+let sourcesOnScreen: ReadonlySet<string> = new Set();
+let isMapBlocked = false;
 // The list as it was last rendered, for when the page changes between its two layouts
 let listHtml = "";
 let searchTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -162,6 +177,7 @@ function initMap(): void {
         setListStop("closed");
       }
     });
+    map.addListener("idle", updateFreshness); // Once it stops moving
     for (const eventName of ["pointerdown", "wheel", "keydown"]) {
       map.getDiv().addEventListener(eventName, () => (isMapInUse = true), {
         capture: true,
@@ -185,7 +201,7 @@ function initMap(): void {
 /**
  * Gets what the map shows at first: the park whose details are open, or all of Montreal.
  */
-function getFirstView(): google.maps.CameraOptions {
+function getFirstView(): View {
   const [lat, lng] = detailsKey?.split(",").map(Number) ?? [];
   return lat !== undefined && lng !== undefined
     ? { center: getParkCenter({ lat, lng }, RINK_FOCUS_ZOOM), zoom: RINK_FOCUS_ZOOM }
@@ -195,7 +211,7 @@ function getFirstView(): google.maps.CameraOptions {
 /**
  * Gets the view of all of Montreal, centered on the rinks in the part of the map that nothing covers.
  */
-function getCityView(): { readonly center: google.maps.LatLngLiteral; readonly zoom: number } {
+function getCityView(): View {
   const zoom = 11;
   // Phones are too narrow for all the rinks, so they show the most that fit, without the West Island
   const middle = MOBILE_QUERY.matches
@@ -1299,6 +1315,42 @@ function updatePeekHeight(): void {
 }
 
 /**
+ * Shows how fresh the rinks are. A warning about one source depends on what is on screen.
+ */
+function updateFreshness(): void {
+  if (freshness) {
+    sourcesOnScreen = getSourcesOnScreen();
+    showFreshness(freshness, getT(), sourcesOnScreen);
+    updatePeekHeight();
+  }
+}
+
+/**
+ * Gets the sources of the rinks that are on screen, or that were a moment ago and are still close. That
+ * is all of them if there is no map.
+ */
+function getSourcesOnScreen(): ReadonlySet<string> {
+  const center = map?.getCenter()?.toJSON();
+  const zoom = map?.getZoom();
+  // The map may not have loaded yet
+  const view = center && zoom !== undefined ? { center, zoom } : getFirstView();
+  const { clientWidth: width = 0, clientHeight: height = 0 } = document.getElementById("map") ?? {};
+  const shown = rinks.filter((rink) => {
+    const { lat, lng, source } = rink;
+    if (isMapBlocked || (detailsKey !== null && getLocationKey(rink) === detailsKey)) {
+      return true;
+    }
+    const margin = sourcesOnScreen.has(source) ? OFF_SCREEN_MARGIN : 0;
+    return (
+      lat !== undefined &&
+      lng !== undefined &&
+      isInView({ lat, lng }, view, { width, height }, margin)
+    );
+  });
+  return new Set(shown.map(({ source }) => source));
+}
+
+/**
  * Sets up the rinks list, on phones the sheet that it is in, and the details that open from it.
  */
 function setUpList(): void {
@@ -1405,9 +1457,9 @@ function init(): void {
         keepPlaceInList(() => setRinks(newRinks));
         resolve();
       },
-      onFreshness: (freshness) => {
-        showFreshness(freshness, getT());
-        updatePeekHeight();
+      onFreshness: (newFreshness) => {
+        freshness = newFreshness;
+        updateFreshness();
       },
     });
   });
@@ -1430,6 +1482,9 @@ function init(): void {
     window.addEventListener("load", () => {
       if (typeof google !== "undefined" && google.maps) {
         startMap();
+      } else {
+        isMapBlocked = true;
+        updateFreshness();
       }
     });
   }

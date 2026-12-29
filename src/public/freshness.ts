@@ -36,38 +36,56 @@ export interface Warning {
 }
 
 /**
- * Gets the warning to show, or null if the rinks are fresh. Only blames the city's site when we know
- * that it is the reason.
+ * Gets the warnings to show: one about all the rinks if they are all old or missing, and otherwise one
+ * for each source with old rinks on screen. Only blames a city's site when we know that it is the
+ * reason.
+ * @param sourcesOnScreen - The sources that have a rink on the part of the map that shows
  */
-export function getWarning(
-  { ageMs, isCityDown }: Freshness,
-  t: ClientTranslations
-): Warning | null {
-  if (ageMs !== null && ageMs < MAX_AGE_MS) {
-    return null;
+export function getWarnings(
+  { ageMs, isCityDown, sources }: Freshness,
+  t: ClientTranslations,
+  sourcesOnScreen: ReadonlySet<string>
+): readonly Warning[] {
+  const blame = (isDown: boolean, outcome: string): string =>
+    isDown ? `${t.cantReachCity} ${outcome}` : outcome;
+  const lastRefreshed = (age: number): string =>
+    t.lastRefreshed.replace("{ago}", formatAgo(age, t));
+
+  if (ageMs === null) {
+    return [{ title: t.cantLoadRinks, details: blame(isCityDown, t.rinksWillAppear) }];
   }
-  const outcome =
-    ageMs === null ? t.rinksWillAppear : t.lastRefreshed.replace("{ago}", formatAgo(ageMs, t));
-  return {
-    title: ageMs === null ? t.cantLoadRinks : t.mayBeOutdated,
-    details: isCityDown ? `${t.cantReachCity} ${outcome}` : outcome,
-  };
+  if (ageMs >= MAX_AGE_MS) {
+    return [{ title: t.mayBeOutdated, details: blame(isCityDown, lastRefreshed(ageMs)) }];
+  }
+  return sources
+    .filter((source) => source.ageMs >= MAX_AGE_MS && sourcesOnScreen.has(source.source))
+    .map((source) => ({
+      title: t.sourceMayBeOutdated.replace("{name}", source.name),
+      details: blame(source.isCityDown, lastRefreshed(source.ageMs)),
+    }));
 }
 
 /**
  * Shows how fresh the rinks are everywhere on the page.
+ * @param sourcesOnScreen - See getWarnings
  */
-export function showFreshness(freshness: Freshness, t: ClientTranslations): void {
+export function showFreshness(
+  freshness: Freshness,
+  t: ClientTranslations,
+  sourcesOnScreen: ReadonlySet<string>
+): void {
   const { ageMs } = freshness;
   const line = document.getElementById("data-freshness");
   if (line) {
     line.textContent = ageMs === null ? "" : t.dataRefreshed.replace("{ago}", formatAgo(ageMs, t));
   }
 
-  const warning = getWarning(freshness, t);
-  const html = warning
-    ? `<div class="data-warning">${warningIconHtml(20)}<p><strong>${escapeHtml(warning.title)}</strong> ${escapeHtml(warning.details)}</p></div>`
-    : "";
+  const html = getWarnings(freshness, t, sourcesOnScreen)
+    .map(
+      ({ title, details }) =>
+        `<div class="data-warning">${warningIconHtml(20)}<p><strong>${escapeHtml(title)}</strong> ${escapeHtml(details)}</p></div>`
+    )
+    .join("");
   document.body.classList.toggle("no-rinks", ageMs === null);
   document.querySelectorAll<HTMLElement>(".data-warnings").forEach((element) => {
     // Screen readers read it out again whenever it is replaced

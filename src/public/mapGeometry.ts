@@ -30,6 +30,24 @@ export function distanceKm(a: google.maps.LatLngLiteral, b: google.maps.LatLngLi
   return kmPerDegree * Math.hypot(a.lat - b.lat, (a.lng - b.lng) * Math.cos(middleLat));
 }
 
+/**
+ * Checks whether a position is on a map with a size and a camera.
+ * @param margin - How many pixels outside of it still count
+ */
+export function isInView(
+  position: google.maps.LatLngLiteral,
+  { center, zoom }: { readonly center: google.maps.LatLngLiteral; readonly zoom: number },
+  { width, height }: { readonly width: number; readonly height: number },
+  margin: number
+): boolean {
+  const point = toPixels(position, zoom);
+  const middle = toPixels(center, zoom);
+  return (
+    Math.abs(point.x - middle.x) <= width / 2 + margin &&
+    Math.abs(point.y - middle.y) <= height / 2 + margin
+  );
+}
+
 /** The opposite of toPixels */
 export function fromPixels(
   { x, y }: { readonly x: number; readonly y: number },

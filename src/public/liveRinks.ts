@@ -10,24 +10,37 @@ export interface RinksByLanguage {
   readonly fr: readonly Rink[];
 }
 
-/** What the server says about its copy of the rinks. The type is also in services/rinkStore.ts. */
+/** How fresh the rinks of one source are. The type is also in services/allRinks.ts. */
+export interface SourceStatus {
+  readonly source: string;
+  readonly name: string;
+  readonly ageMs: number;
+  readonly isCityDown: boolean;
+}
+
+/** What the server says about its copy of the rinks. The type is also in services/allRinks.ts. */
 interface ServerStatus {
   /** Changes when the rinks do. Null if the server has none. */
   readonly version: string | null;
+  /** The most recent of all sources */
   readonly ageMs: number | null;
+  /** Whether that is true for all of them */
   readonly isCityDown: boolean;
+  /** Without those that have no rinks */
+  readonly sources: readonly SourceStatus[];
 }
 
 interface RinksResponse extends ServerStatus {
   readonly rinks: RinksByLanguage | null;
 }
 
-/** How fresh the rinks on the page are */
+/** How fresh the rinks on the page are, all together and for each source */
 export interface Freshness {
-  /** Null if the page has no rinks */
+  /** The most recent of all sources. Null if the page has no rinks. */
   readonly ageMs: number | null;
-  /** Whether we know that the city's site can't be reached, rather than something else */
+  /** Whether we know that no city's site can be reached, rather than something else */
   readonly isCityDown: boolean;
+  readonly sources: readonly SourceStatus[];
 }
 
 export interface LiveRinksListener {
@@ -51,7 +64,8 @@ export function followRinks({ onRinks, onFreshness }: LiveRinksListener): void {
   let version: string | null = null;
   let refreshedAt: number | null = null; // By this device's clock
 
-  let isCityDown = false;
+  let status: ServerStatus | null = null; // The last one, with ages from when the server sent it
+  let statusAt = 0;
   let link: "asking" | "connected" | "lost" = "asking";
   let hasLoaded = false; // Or tried to
   let isLoading = false;
@@ -64,7 +78,17 @@ export function followRinks({ onRinks, onFreshness }: LiveRinksListener): void {
     // While loading, the page's rinks are about to be replaced, so it doesn't matter how old they are
     if (link !== "asking" && hasLoaded && !isLoading && document.visibilityState !== "hidden") {
       const ageMs = refreshedAt === null ? null : Math.max(0, Date.now() - refreshedAt);
-      onFreshness({ ageMs, isCityDown: link === "connected" && isCityDown });
+      const isConnected = link === "connected";
+      const waitedMs = Math.max(0, Date.now() - statusAt);
+      onFreshness({
+        ageMs,
+        isCityDown: isConnected && status?.isCityDown === true,
+        sources: (status?.sources ?? []).map((source) => ({
+          ...source,
+          ageMs: source.ageMs + waitedMs,
+          isCityDown: isConnected && source.isCityDown,
+        })),
+      });
     }
   };
 
@@ -87,9 +111,10 @@ export function followRinks({ onRinks, onFreshness }: LiveRinksListener): void {
     }, ANSWER_TIME_MS);
   };
 
-  const handleStatus = (status: ServerStatus): void => {
+  const handleStatus = (newStatus: ServerStatus): void => {
     link = "connected";
-    isCityDown = status.isCityDown;
+    status = newStatus;
+    statusAt = Date.now();
     if (status.version !== null && status.ageMs !== null) {
       if (status.version === version) {
         refreshedAt = Date.now() - status.ageMs;
@@ -112,14 +137,14 @@ export function followRinks({ onRinks, onFreshness }: LiveRinksListener): void {
       if (!response.ok) {
         throw new Error(`Failed to fetch rinks: ${response.status} ${response.statusText}`);
       }
-      const { rinks, ...status } = (await response.json()) as RinksResponse;
+      const { rinks, ...newStatus } = (await response.json()) as RinksResponse;
       if (rinks) {
-        version = status.version;
+        version = newStatus.version;
         onRinks(rinks);
       }
       hasLoaded = true;
       isLoading = false;
-      handleStatus(status);
+      handleStatus(newStatus);
       if (missedVersion !== null && missedVersion !== version) {
         void load(); // The rinks may have changed again in the meantime
       }

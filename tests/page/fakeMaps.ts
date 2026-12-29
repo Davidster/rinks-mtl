@@ -118,6 +118,7 @@ export class FakeMap extends WithEvents {
       this.trigger("zoom_changed");
     }
     this.drawFrame(this.camera);
+    this.trigger("idle"); // Google waits until it stops moving
   }
 
   panBy(x: number, y: number): void {

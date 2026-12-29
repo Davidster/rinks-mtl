@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { CityUnreachableError } from "../../src/parsers/cityPage.js";
-import { combineRinkStores, type AllRinks } from "../../src/services/allRinks.js";
+import { combineRinkStores, type AllRinks, type RinkSource } from "../../src/services/allRinks.js";
 import { createRinkStore, type RinksByLanguage } from "../../src/services/rinkStore.js";
 import { hideLogs } from "./fakeCity.js";
 
@@ -32,15 +32,18 @@ function setUp(t: TestContext): {
     main: makeRinks("main", "A"),
     other: makeRinks("other", "B"),
   };
-  const createStore = (source: keyof typeof answers) =>
-    createRinkStore(async () => {
+  const createSource = (source: keyof typeof answers): RinkSource => ({
+    source,
+    name: source.toUpperCase(),
+    store: createRinkStore(async () => {
       const answer = await answers[source];
       if (answer instanceof Error) {
         throw answer;
       }
       return answer;
-    });
-  const all = combineRinkStores(createStore("main"), [createStore("other")]);
+    }),
+  });
+  const all = combineRinkStores(createSource("main"), [createSource("other")]);
   return {
     all,
     answers,
@@ -57,7 +60,9 @@ function setUp(t: TestContext): {
 test("has the rinks of every source, in both languages", async (t) => {
   const { all } = setUp(t);
   assert.equal(all.getRinks(), null);
-  assert.deepEqual(all.getStatus(), { version: null, ageMs: null, isCityDown: false });
+  assert.deepEqual(all.getStatus(), {
+    ...{ version: null, ageMs: null, isCityDown: false, sources: [] },
+  });
 
   await all.start();
   const [main, other] = [makeRinks("main", "A"), makeRinks("other", "B")];
@@ -78,6 +83,10 @@ test("a source that is down keeps its old rinks, and the others stay fresh", asy
   assert.deepEqual(getNames(), ["A2", "B"]);
   assert.equal(all.getStatus().ageMs, 0);
   assert.equal(all.getStatus().isCityDown, false, "Not all of them are");
+  assert.deepEqual(all.getStatus().sources, [
+    { source: "main", name: "MAIN", ageMs: 0, isCityDown: false },
+    { source: "other", name: "OTHER", ageMs: 10 * MINUTE_MS, isCityDown: true },
+  ]);
 
   answers.main = new CityUnreachableError("Down too");
   await wait(10);
@@ -118,6 +127,10 @@ test("a source that has no rinks yet doesn't hide the others, but is missed", as
   assert.deepEqual(getNames(), ["A"]);
   assert.notEqual(all.getStatus().version, null);
   assert.equal(all.hasAll(), false);
+  assert.deepEqual(
+    all.getStatus().sources.map(({ source }) => source),
+    ["main"]
+  );
   const { version } = all.getStatus();
 
   answers.other = makeRinks("other", "B");

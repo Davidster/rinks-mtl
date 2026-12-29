@@ -56,6 +56,8 @@ export interface ClientTranslations {
   readonly justNow: string;
   /** The warnings above the list. The city's site is only mentioned if it is the reason. */
   readonly mayBeOutdated: string;
+  /** The same for only one source, like a city: {name} */
+  readonly sourceMayBeOutdated: string;
   readonly cantLoadRinks: string;
   readonly cantReachCity: string;
   readonly lastRefreshed: string;
@@ -106,6 +108,7 @@ const translations: Record<Language, ClientTranslations> = {
     dataRefreshed: "Données actualisées {ago}",
     justNow: "à l'instant",
     mayBeOutdated: "Ces conditions pourraient ne plus être à jour.",
+    sourceMayBeOutdated: "Les conditions à {name} pourraient ne plus être à jour.",
     cantLoadRinks: "Impossible de charger les patinoires pour le moment.",
     cantReachCity: "Nous n'arrivons pas à joindre le site de la Ville.",
     lastRefreshed: "Dernière actualisation {ago}.",
@@ -153,6 +156,7 @@ const translations: Record<Language, ClientTranslations> = {
     dataRefreshed: "Data refreshed {ago}",
     justNow: "just now",
     mayBeOutdated: "These conditions may be out of date.",
+    sourceMayBeOutdated: "{name}'s rinks may be out of date.",
     cantLoadRinks: "We can't load the rinks right now.",
     cantReachCity: "We can't reach the city's site.",
     lastRefreshed: "Last refreshed {ago}.",

@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { shiftByPixels } from "../../src/public/mapGeometry.js";
 import type { Rink } from "../../src/public/rinkFilters.js";
 import { CLOSED, countPlaces, getType, OPEN_COUNT, PLACES, RINKS, Site } from "./site.js";
 
@@ -19,6 +20,9 @@ const WILL_APPEAR = "Elles s'afficheront ici dès que possible.";
 function toServer(rinks: readonly Rink[]) {
   return { rinks: { en: rinks, fr: rinks } };
 }
+
+const [CLOSED_RINK] = RINKS.filter((rink) => rink.name === CLOSED.name);
+assert.ok(CLOSED_RINK);
 
 /** Opens every rink at the closed place that the tests use */
 const REOPENED = RINKS.map((rink) =>
@@ -185,6 +189,70 @@ test("only stays connected while it is on screen, and doesn't warn before it has
   assert.equal(site.warning, "");
   await site.settle(10_000);
   assert.equal(site.warning, `${OUTDATED} Dernière actualisation il y a 3 heures.`);
+});
+
+const IN_POINTE_CLAIRE: Rink = {
+  ...CLOSED_RINK,
+  ...{ name: "Parc Valois", hyperlink: "https://www.pointe-claire.ca/patinoires-exterieures" },
+  ...{ city: "Pointe-Claire", source: "pointe-claire", pageName: "parc-valois" },
+  ...{ lat: 45.45246, lng: -73.79406 },
+};
+const WITH_POINTE_CLAIRE = toServer([...RINKS, IN_POINTE_CLAIRE]);
+const POINTE_CLAIRE_OUTDATED = "Les conditions à Pointe-Claire pourraient ne plus être à jour.";
+const POINTE_CLAIRE_DOWN = { "pointe-claire": { ageMs: 3 * HOUR_MS, isCityDown: true } };
+
+test("only warns about one city's old rinks while they are on screen", async (t) => {
+  const site = await Site.open(t, {
+    isMobile: true,
+    server: { ...WITH_POINTE_CLAIRE, sources: POINTE_CLAIRE_DOWN },
+  });
+  const place = { lat: 45.45246, lng: -73.79406 };
+  const warning = `${POINTE_CLAIRE_OUTDATED} ${CANT_REACH} Dernière actualisation il y a 3 heures.`;
+  const moveTo = async (right: number): Promise<void> => {
+    site.map.moveCamera({ center: shiftByPixels(place, { x: -right, y: 0 }, 13), zoom: 13 });
+    await site.settle();
+  };
+  assert.equal(site.warning, "", "Phones first show Montreal without the West Island");
+  await moveTo(200); // The map is 390 pixels wide
+  assert.equal(site.warning, "");
+  await moveTo(190);
+  assert.equal(site.warning, warning);
+  await moveTo(200);
+  assert.equal(site.warning, warning, "The warning changes the map's size, but must not flicker");
+  await moveTo(400);
+  assert.equal(site.warning, "");
+
+  await site.pressNear(place);
+  assert.equal(site.park, "Parc Valois");
+  assert.equal(site.get("#details .data-warnings").textContent?.trim(), warning);
+  await site.updateServer({ sources: {} });
+  assert.equal(site.warning, "");
+});
+
+test("a city's rinks get old by themselves too, and only one warning shows if all of them are", async (t) => {
+  const site = await Site.open(t, {
+    path: "/en/rinks/pointe-claire/parc-valois",
+    server: {
+      ...WITH_POINTE_CLAIRE,
+      sources: { "pointe-claire": { ageMs: 119.5 * MINUTE_MS, isCityDown: false } },
+    },
+  });
+  assert.equal(site.warning, "");
+  await site.settle(MINUTE_MS);
+  const title = "Pointe-Claire's rinks may be out of date.";
+  assert.equal(site.warning, `${title} Last refreshed 2 hours ago.`);
+
+  await site.updateServer({ sources: POINTE_CLAIRE_DOWN });
+  assert.equal(
+    site.warning,
+    `${title} We can't reach the city's site. Last refreshed 3 hours ago.`
+  );
+  await site.updateServer({ isReachable: false });
+  await site.settle(10_000);
+  assert.equal(site.warning, `${title} Last refreshed 3 hours ago.`, "We can't tell anymore");
+
+  await site.updateServer({ isReachable: true, ageMs: 4 * HOUR_MS, sources: {} });
+  assert.equal(site.warning, "These conditions may be out of date. Last refreshed 4 hours ago.");
 });
 
 test("doesn't warn about old rinks while it downloads the new ones", async (t) => {
