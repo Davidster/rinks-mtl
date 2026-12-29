@@ -7,7 +7,7 @@ import { parse, type HTMLElement } from "node-html-parser";
 import { getPositions } from "../services/parkPositions.js";
 import type { RinksByLanguage } from "../services/rinkStore.js";
 import type { Rink } from "../types/rink.js";
-import { fetchRinksPage } from "./cityPage.js";
+import { cleanText, fetchRinksPage, logToCheck } from "./cityPage.js";
 import { fromMontrealTime, getMonth } from "./montrealTime.js";
 
 const SITE_URL = "https://www.pointe-claire.ca";
@@ -109,10 +109,6 @@ const PLACES: readonly Place[] = [
   },
 ];
 
-function clean(text: string | undefined): string {
-  return (text ?? "").replace(/\s+/g, " ").trim();
-}
-
 /**
  * Reads when the table was updated, like "December 26, 2026 at 4:00 p.m." or "28 décembre 2026 à
  * 21h43". Null if it is written in another way.
@@ -156,8 +152,8 @@ interface TableRink {
  */
 function parseTable(html: string, lang: Language): readonly TableRink[] {
   const root = parse(html);
-  const columns = root.querySelectorAll("th").map((cell) => clean(cell.textContent));
-  const updatedRaw = clean(root.querySelector("span")?.textContent).replace(/^[^:]*: ?/, "");
+  const columns = root.querySelectorAll("th").map((cell) => cleanText(cell.textContent));
+  const updatedRaw = cleanText(root.querySelector("span")?.textContent).replace(/^[^:]*: ?/, "");
   if (columns.join(", ") !== COLUMNS[lang] || !updatedRaw) {
     throw new Error(`Can't read Pointe-Claire's table: "${columns.join(", ")}" "${updatedRaw}"`);
   }
@@ -169,10 +165,10 @@ function parseTable(html: string, lang: Language): readonly TableRink[] {
     const cells = row.querySelectorAll("td");
     placeCell = cells.length === 3 ? cells[0] : placeCell;
     const link = placeCell?.querySelector("a");
-    const name = clean(link?.textContent);
-    const [status, type] = cells.slice(-2).map((cell) => clean(cell.textContent));
+    const name = cleanText(link?.textContent);
+    const [status, type] = cells.slice(-2).map((cell) => cleanText(cell.textContent));
     if (!placeCell || !name || !status || !type || cells.length < 2) {
-      throw new Error(`Can't read a row of Pointe-Claire's table: ${clean(row.textContent)}`);
+      throw new Error(`Can't read a row of Pointe-Claire's table: ${cleanText(row.textContent)}`);
     }
     const isOpen = status.toLowerCase() === OPEN[lang];
     if (!isOpen && status.toLowerCase() !== CLOSED[lang]) {
@@ -186,14 +182,14 @@ function parseTable(html: string, lang: Language): readonly TableRink[] {
       isOpen,
       name,
       hyperlink: POINTE_CLAIRE_URLS[lang],
-      address: clean(placeCell.textContent).slice(name.length).trim(),
+      address: cleanText(placeCell.textContent).slice(name.length).trim(),
       city: "Pointe-Claire",
       source: "pointe-claire",
     };
     return { rink, link: link?.getAttribute("href") ?? "" };
   });
   for (const status of newStatuses) {
-    console.warn(`[FETCH] Pointe-Claire has a new status, which counts as closed: "${status}"`);
+    logToCheck(`Pointe-Claire has a new status, which counts as closed: "${status}"`);
   }
   return rinks;
 }
@@ -225,7 +221,7 @@ async function getNewPlaces(links: readonly string[]): Promise<readonly Place[]>
     const position = positions[link];
     if (!position?.checked) {
       const where = position ? "where the city says" : "not on the map";
-      console.warn(`[FETCH] Pointe-Claire has a new place to check, which is ${where}: ${link}`);
+      logToCheck(`Pointe-Claire has a new place, which is ${where}: ${link}`);
     }
     const name = link.split("/").at(-1) ?? "";
     return position

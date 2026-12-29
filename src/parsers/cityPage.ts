@@ -1,7 +1,24 @@
+/** What every source needs to read its city's site. */
+
 /** Tells the cities who reads their sites, and where to find us. */
 const USER_AGENT = "Patinou (+https://patinou.ca)";
 
 const RINKS_TIME_LIMIT_MS = 20 * 1000;
+
+/**
+ * Gets the text of a part of a page on one line.
+ */
+export function cleanText(text: string | undefined): string {
+  return (text ?? "").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Logs something that someone has to look at, like a status that we don't know. Railway calls every
+ * warning an error, so the tag is what makes these easy to find. They come back with every refresh.
+ */
+export function logToCheck(message: string): void {
+  console.error(`[CHECK] ${message}`);
+}
 
 /** The city's site didn't answer, or answered with an error */
 export class CityUnreachableError extends Error {}

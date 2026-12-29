@@ -108,8 +108,16 @@ export function answerPointeClaire(
 }
 
 /**
+ * Gets the table of rinks on Côte-Saint-Luc's page, and the lists under it, saved on December 29, 2026.
+ * The English one was an old copy that the site had kept, from December 25.
+ */
+export function getCoteSaintLucTable(lang: Language): string {
+  return readFileSync(new URL(`../data/cote-saint-luc-${lang}.html`, import.meta.url), "utf8");
+}
+
+/**
  * Replaces fetch until the test ends. Requests to Montreal get pages of these listings, those to
- * Pointe-Claire get its saved table, and any other request fails.
+ * Pointe-Claire and Côte-Saint-Luc get their saved tables, and any other request fails.
  * @param parkPages - Montreal's pages about parks, by their address. The others don't exist.
  * @returns The addresses requested so far
  */
@@ -122,7 +130,7 @@ export function fakeCity(
   t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
     requests.push(input);
     const url = new URL(input);
-    if (!["montreal.ca", "www.pointe-claire.ca"].includes(url.hostname)) {
+    if (!["montreal.ca", "www.pointe-claire.ca", "cotesaintluc.org"].includes(url.hostname)) {
       throw new TypeError(`Unexpected request to ${url.hostname}`);
     }
     if (!new Headers(init?.headers).get("User-Agent")?.includes("https://patinou.ca")) {
@@ -131,6 +139,9 @@ export function fakeCity(
     if (url.hostname === "www.pointe-claire.ca") {
       const tables = { en: getPointeClaireTable("en"), fr: getPointeClaireTable("fr") };
       return answerPointeClaire(url, tables);
+    }
+    if (url.hostname === "cotesaintluc.org") {
+      return new Response(getCoteSaintLucTable(url.pathname.startsWith("/en/") ? "en" : "fr"));
     }
     if (/^\/(en\/places|lieux)\//.test(url.pathname)) {
       const page = await parkPages[input];
@@ -153,6 +164,17 @@ export function hideLogs(): void {
   for (const level of ["info", "warn", "error"] as const) {
     mock.method(console, level, () => undefined);
   }
+}
+
+/** Gets the logs that someone has to look at, until the test ends */
+export function getLogsToCheck(t: TestContext): readonly string[] {
+  const logs: string[] = [];
+  t.mock.method(console, "error", (line: string) => {
+    if (line.startsWith("[CHECK]")) {
+      logs.push(line);
+    }
+  });
+  return logs;
 }
 
 let cacheFolder: string | undefined;

@@ -5,6 +5,7 @@ import { getPointeClaireRinks } from "../../src/parsers/pointeClaireRinks.js";
 import { getParkKey, groupByLocation } from "../../src/public/rinkFilters.js";
 import {
   answerPointeClaire,
+  getLogsToCheck,
   getPointeClaireTable,
   hideLogs,
   readParkPositions,
@@ -48,13 +49,6 @@ function parkPage(marker: string): string {
             map: map,
         });
 </script><script type="application/ld+json">{"geo":{"@type":"GeoCoordinates","latitude":"45.448733","longitude":"-73.817254"}}</script></body></html>`;
-}
-
-/** Gets what the site warned about in its logs until the test ends */
-function getWarnings(t: TestContext): readonly string[] {
-  const warnings: string[] = [];
-  t.mock.method(console, "warn", (line: string) => warnings.push(line));
-  return warnings;
 }
 
 /** Changes the saved tables, which has to change something */
@@ -140,7 +134,7 @@ test("only calls a rink open if the city clearly does", async (t) => {
 });
 
 test("logs statuses that it doesn't know, since those rinks may be open", async (t) => {
-  const warnings = getWarnings(t);
+  const warnings = getLogsToCheck(t);
   useTables(t, SAVED);
   await getPointeClaireRinks();
   assert.deepEqual(warnings, []);
@@ -186,7 +180,7 @@ test("a new park is where the city says, until someone checks it", async (t) => 
   };
   const position = { lat: 45.4516804, lng: -73.7929708 };
   useParkPositions({});
-  const warnings = getWarnings(t);
+  const warnings = getLogsToCheck(t);
   let requests = useTables(t, tables, pages);
   const { en, fr } = await getPointeClaireRinks();
   for (const rinks of [en, fr]) {

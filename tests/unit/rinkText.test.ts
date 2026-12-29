@@ -57,6 +57,21 @@ test("days start at midnight in Montreal, not where the server or visitor is", (
   assert.equal(format(t, "2026-12-30T17:00:00Z", "2027-01-01T06:00:00Z")[0], "Dec 30, 2026");
 });
 
+test("only says the day if the city doesn't say the time, which is then midnight", (t) => {
+  const now = "2026-12-22T17:00:00Z";
+  assert.deepEqual(format(t, "2026-12-22T05:00:00Z", now), ["today", "aujourd'hui"]);
+  assert.deepEqual(format(t, "2026-12-21T05:00:00Z", now), ["yesterday", "hier"]);
+  assert.deepEqual(format(t, "2026-12-20T05:00:00Z", now), ["Dec 20", "20 déc."]);
+  assert.deepEqual(format(t, "2026-07-02T04:00:00Z", "2026-07-02T17:00:00Z")[0], "today"); // Summer time
+  assert.match(format(t, "2026-12-22T05:01:00Z", now)[0], /^today 12:01/);
+
+  body.innerHTML = updatedTimeHtml({ ...RINK, lastUpdated: "2026-12-22T05:00:00Z" }, EN, {
+    capitalizeFirst: true,
+  });
+  const time = body.querySelector("time");
+  assert.equal(time?.getAttribute("data-full"), "December 22, 2026", "Nor when it is pressed");
+});
+
 test("shows the city's own text if the date can't be read", () => {
   for (const lastUpdated of [null, "nonsense"]) {
     const rink = { ...RINK, lastUpdated, lastUpdatedRaw: "4 brumaire <b>" };

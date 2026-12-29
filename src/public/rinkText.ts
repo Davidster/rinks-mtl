@@ -32,6 +32,19 @@ const MONTREAL_TIME_ZONE = "America/Toronto";
 const MAX_OPEN_AGE_MS = 3 * 24 * 60 * 60 * 1000;
 
 const montrealDay = new Intl.DateTimeFormat("en-CA", { timeZone: MONTREAL_TIME_ZONE });
+const montrealTime = new Intl.DateTimeFormat("en-GB", {
+  timeZone: MONTREAL_TIME_ZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/**
+ * Checks whether only the day of an update is known. Some cities don't say the time, and those updates
+ * count as from the start of the day, at midnight, so that they never look more recent than they are.
+ */
+function hasNoTime(date: Date): boolean {
+  return montrealTime.format(date) === "00:00";
+}
 
 /**
  * Escapes text from the city's data for use in HTML.
@@ -124,6 +137,7 @@ function createDateFormats(locale: string) {
     longDay: create({ month: "long", day: "numeric" }),
     longDayAndYear: create({ month: "long", day: "numeric", year: "numeric" }),
     full: create({ dateStyle: "long", timeStyle: "short" }),
+    fullDay: create({ dateStyle: "long" }),
   };
 }
 
@@ -137,7 +151,8 @@ function getDateFormats({ locale }: ClientTranslations): ReturnType<typeof creat
 
 /**
  * Formats when a rink was last updated: "today 10:06 a.m.", "yesterday 4:12 p.m." or "Apr 14",
- * with the year added when it isn't this year. Falls back to the city's own text.
+ * with the year added when it isn't this year. Without the time if the city doesn't say it. Falls back
+ * to the city's own text.
  * @param hasLongMonth - Whether to write the whole month, like "April 14"
  */
 export function formatUpdated(rink: Rink, t: ClientTranslations, hasLongMonth = false): string {
@@ -155,11 +170,9 @@ export function formatUpdated(rink: Rink, t: ClientTranslations, hasLongMonth = 
   const yesterday = montrealDay.format(new Date(now.getTime() - 24 * 60 * 60 * 1000));
   const formats = getDateFormats(t);
 
-  if (day === today) {
-    return `${t.today} ${formats.time.format(date)}`;
-  }
-  if (day === yesterday) {
-    return `${t.yesterday} ${formats.time.format(date)}`;
+  if (day === today || day === yesterday) {
+    const dayName = day === today ? t.today : t.yesterday;
+    return hasNoTime(date) ? dayName : `${dayName} ${formats.time.format(date)}`;
   }
   const isSameYear = day.slice(0, 4) === today.slice(0, 4);
   if (hasLongMonth) {
@@ -227,7 +240,8 @@ export function updatedTimeHtml(
   if (!date || Number.isNaN(date.getTime())) {
     return escapeHtml(short);
   }
-  const full = getDateFormats(t).full.format(date);
+  const formats = getDateFormats(t);
+  const full = (hasNoTime(date) ? formats.fullDay : formats.full).format(date);
   return `<time class="updated-time" datetime="${date.toISOString()}" title="${escapeHtml(full)}" data-short="${escapeHtml(short)}" data-full="${escapeHtml(full)}">${escapeHtml(short)}</time>`;
 }
 

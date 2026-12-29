@@ -89,7 +89,8 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
 
 ## Where the rinks come from
 
-- Every rink has one `city`, where it is, and one `source`, where we read about it: for now, Montreal and Pointe-Claire.
+- Every rink has one `city`, where it is, and one `source`, where we read about it: for now, Montreal, Pointe-Claire
+  and Côte-Saint-Luc.
   Several sources can be in the same city, and one source could have rinks in several cities, so never guess one from the
   other.
 - To add a source, write its parser in `src/parsers`, and add it to `combineRinkStores` in `src/server.ts`, with the name
@@ -109,10 +110,23 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
     2026-12-29. A new park is where the city's page about it says, right away, like Montreal's. The user chose this on
     2026-12-29, over leaving it off the map until it is checked. That can be a bit off: the city's points were outside the
     park for 4 of the 10 parks. A new place whose link has no coordinates is only in the list, not on the map.
-  - The logs say "Pointe-Claire has a new place to check" until it is checked, and "a new status" for words other than
+  - The logs say "[CHECK] Pointe-Claire has a new place" until it is checked, and "a new status" for words other than
     "Open" and "Closed", which count as closed.
   - The city's page about each park says nothing about its rinks, so "City page" opens the page with the table. The end of
     the park's address on our site is its `pageName` instead.
+- `src/parsers/coteSaintLucRinks.ts` reads Côte-Saint-Luc's table, which has both languages in every cell. "Good" means open,
+  and also shows as the condition of the ice. It fails or logs a `[CHECK]` in the same cases as Pointe-Claire's.
+  - The city's site sometimes answers with an old copy of a page: on 2026-12-29, the English one was 4 days behind the
+    French one. So it reads both, and uses the one with the latest date. "City page" can still open the old one.
+  - The table only says the day. Those updates count as from midnight, when that day starts, so that they never look more
+    recent than they are, and `rinkText.ts` shows no time for midnight. The user chose this on 2026-12-29.
+  - `PLACES` has the names, addresses, types and positions, written by hand and checked on 2026-12-29. The types are the
+    headings of the lists under the table, word for word. A new park keeps the table's words, and is where the city's
+    page about it says if those lists link to it.
+  - Write "Côte-Saint-Luc" with both hyphens, its official name, although the city writes "Côte Saint-Luc".
+- **`[CHECK]` in the logs** is what someone has to look at, like a new status. Railway shows every warning as an error, over
+  600 a day, so search for the tag, not the level. Use `logToCheck` for these. At the start of every session, search
+  the last day of the live site's logs for it, and tell the user what is there.
 - Every request to a city's site goes through `src/parsers/cityPage.ts`, which says that it comes from patinou.ca.
 - `src/services/parkPositions.ts` finds where the rinks are, from the coordinates on the city's page
   about each park. They are saved in `park_positions.json`, so only new parks' pages are read. Don't
@@ -134,8 +148,8 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
     changed its pages.
 - **Check new parks' positions.** At the start of every session, compare the `hyperlink`s of Montreal's rinks on
   https://patinou.ca/api/rinks with `park_positions.json`, where `checked` is the date that
-  a position was checked. For Pointe-Claire, compare the rinks' `pageName`s with those in `PLACES` instead: the others are
-  in that file by their link in the city's table, or have no `lat` if we don't know where they are. For every park that
+  a position was checked. For the other cities, compare the rinks' `pageName`s with those in their parser's `PLACES` instead:
+  the others are in that file by the link to the city's page about them, or have no `lat` if we don't know where they are. For every park that
   isn't there or has no date:
   - Make sure that the dot is inside the right park, with a source other than the city: the park or a
     rink on OpenStreetMap, or the address. Anywhere inside the park is good enough: it doesn't have to

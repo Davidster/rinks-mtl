@@ -55,13 +55,15 @@ Done: every rink has a city and a source, and each source loads by itself. An op
 without an update, and the parks' addresses have their city (see `AGENTS.md`). None of this is online yet: it stays on the
 `more-cities` branch until there is a new city or two.
 
-- [ ] **First cities, in this order: Pointe-Claire (done), Côte-Saint-Luc, Candiac.** They all had an open rink on
+- [ ] **First cities, in this order: Pointe-Claire (done), Côte-Saint-Luc (done), Candiac.** They all had an open rink on
       2026-12-28, and give every rink a status. In Côte-Saint-Luc, "Good" means open.
 - [ ] **Try some old links right after this goes online**, also on patinoiresmtl.ca, which redirect twice: no test can check
       Cloudflare's part. Then look at the visits from Google, since this comes soon after the move to patinou.ca.
 - [ ] **Show what each city lists.** Decided on 2026-12-28: parks that it no longer lists are hidden, also in spring. If its
       page can't be read, keep the rinks that we had.
 - [ ] **Then the others, once they have an open rink.** Vaudreuil-Dorion had one, but only for its residents.
+- [ ] **Decide what to show for cities that never say when they updated a rink**, like Vaudreuil-Dorion, before adding the
+      first one. For now, the "Recently updated" filter would keep their rinks, which is wrong.
 - [ ] **TOHU and Esplanade Tranquille**, with the schedules: they only say when they are open, not how the ice is.
 
 - [ ] **Decide how to give parks an ID that never changes**, once the designs are done. Reviews will need it.
@@ -133,6 +135,11 @@ without an update, and the parks' addresses have their city (see `AGENTS.md`). N
       look at the words that existing apps use in French.
 
 ## To discuss
+
+- [ ] **Remove the rink type filter, and let people search for a type instead?** The user's idea, on 2026-12-29. 1 of the
+      first 76 visits used the filter, and 2 the search, which already looks at the types. But it only finds the city's
+      words: "hockey" finds 99 of Montreal's 226 rinks in English and 4 in French, where the city writes "Patinoire avec
+      bandes". Links that were shared with `?types=` need an answer too.
 
 - [ ] **Could we show the rinks' schedules?** Nothing is decided: compare a few designs before building
       anything. The city has weekly tables for 9 parks, including the 6 Bleu Blanc Bouge rinks, all in the

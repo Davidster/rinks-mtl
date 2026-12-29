@@ -6,6 +6,7 @@ import { dirname } from "path";
 import { gzipSync } from "zlib";
 import { homePage } from "./pages/home.js";
 import { getParkPage, sitemapXml, type PageRinks } from "./pages/parkPage.js";
+import { getCoteSaintLucRinks } from "./parsers/coteSaintLucRinks.js";
 import { getPointeClaireRinks } from "./parsers/pointeClaireRinks.js";
 import { getParkInPath } from "./public/parkLinks.js";
 import { getClientTranslations } from "./public/translations.js";
@@ -36,6 +37,11 @@ const rinkStore = combineRinkStores({ source: "montreal", name: "Montréal", sto
     source: "pointe-claire",
     name: "Pointe-Claire",
     store: createRinkStore(getPointeClaireRinks),
+  },
+  {
+    source: "cote-saint-luc",
+    name: "Côte-Saint-Luc",
+    store: createRinkStore(getCoteSaintLucRinks),
   },
 ]);
 

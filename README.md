@@ -1,6 +1,6 @@
 # Patinou
 
-An interactive map of outdoor skating rinks in Montreal and Pointe-Claire, showing real-time status and conditions. The data is sourced from the official websites of [Montreal](https://montreal.ca/en/outdoor-skating-rinks-conditions) and [Pointe-Claire](https://www.pointe-claire.ca/en/culture-sports-and-recreation/parks-and-outdoor-facilities/outdoor-rinks) and updated regularly.
+An interactive map of outdoor skating rinks in Montreal, Pointe-Claire and Côte-Saint-Luc, showing real-time status and conditions. The data is sourced from the official websites of [Montreal](https://montreal.ca/en/outdoor-skating-rinks-conditions), [Pointe-Claire](https://www.pointe-claire.ca/en/culture-sports-and-recreation/parks-and-outdoor-facilities/outdoor-rinks) and [Côte-Saint-Luc](https://cotesaintluc.org/en/parks-and-facilities/winter-sites/) and updated regularly.
 
 ![Patinou: see which Montreal rinks are open](src/public/share-en.jpg)
 
