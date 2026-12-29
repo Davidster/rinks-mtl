@@ -53,6 +53,20 @@ test("the canvas has a dot on every place, also during fast pinches", async (t) 
   assert.equal(site.map.getZoom(), CITY.zoom);
 });
 
+test("the dots come back after the phone restarts its graphics, which makes them blank", async (t) => {
+  const site = await Site.open(t, { isMobile: true });
+  site.map.moveCamera(CITY);
+  await site.settle();
+  assertDotsMatch(site, PLACES, CITY);
+
+  await site.loseCanvases();
+  assertDotsMatch(site, PLACES, CITY);
+  await site.press(site.id("show-open-only"));
+  assertDotsMatch(site, OPEN_PLACES, CITY);
+  await site.press(site.id("show-open-only"));
+  assertDotsMatch(site, PLACES, CITY);
+});
+
 test("the mouse shows what can be clicked", async (t) => {
   const site = await Site.open(t);
   site.map.moveCamera({ center: CLOSED, zoom: 15 });

@@ -642,14 +642,31 @@ export class Site {
     if (!canvas || !context) {
       return [];
     }
-    return context.pictures.map(({ source, x, y }) => {
+    return context.pictures.flatMap(({ source, x, y }) => {
+      if (this.contexts.get(source)?.pictures.length === 0) {
+        return []; // It is blank (see loseCanvases)
+      }
       const { svg, dotX, dotY } = this.readPicture(source);
-      return {
-        x: (x + dotX * PIXEL_RATIO - canvas.width / 2) / PIXEL_RATIO,
-        y: (y + dotY * PIXEL_RATIO - canvas.height / 2) / PIXEL_RATIO,
-        svg,
-      };
+      return [
+        {
+          x: (x + dotX * PIXEL_RATIO - canvas.width / 2) / PIXEL_RATIO,
+          y: (y + dotY * PIXEL_RATIO - canvas.height / 2) / PIXEL_RATIO,
+          svg,
+        },
+      ];
     });
+  }
+
+  /** Makes every canvas blank, like when a phone that needs memory restarts its graphics */
+  async loseCanvases(): Promise<void> {
+    this.pictures.clear();
+    this.contexts.forEach((context) => context.clearRect());
+    for (const canvas of [...this.contexts.keys()]) {
+      if (canvas instanceof this.window.HTMLCanvasElement) {
+        canvas.dispatchEvent(new this.window.Event("contextrestored"));
+      }
+    }
+    await this.settle();
   }
 
   /** Reads one of the pictures on the canvas, which is a smaller canvas with one SVG on it */

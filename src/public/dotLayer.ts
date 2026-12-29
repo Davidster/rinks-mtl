@@ -239,7 +239,7 @@ function createCanvasDrawer(map: google.maps.Map, onUnavailable: () => void): Do
     await Promise.all(
       Array.from(icons.values(), async (icon) => {
         if (!pictures.has(icon.url)) {
-          pictures.set(icon.url, await drawPicture(icon));
+          pictures.set(icon.url, await drawPicture(icon, () => overlay.requestRedraw()));
         }
       })
     );
@@ -320,6 +320,7 @@ function createCanvasDrawer(map: google.maps.Map, onUnavailable: () => void): Do
       }
     }
   };
+  canvas.addEventListener("contextrestored", () => overlay.requestRedraw());
   overlay.setMap(map);
 
   return {
@@ -331,14 +332,28 @@ function createCanvasDrawer(map: google.maps.Map, onUnavailable: () => void): Do
   };
 }
 
-async function drawPicture({ url, scaledSize }: MarkerIcon): Promise<HTMLCanvasElement> {
+/**
+ * Draws an icon on a small canvas of its own, to copy from. Browsers can restart their graphics, like on
+ * phones that need memory, which makes every canvas blank, so it is then drawn again.
+ * @param onDrawnAgain - Called when that happens
+ */
+async function drawPicture(
+  { url, scaledSize }: MarkerIcon,
+  onDrawnAgain: () => void
+): Promise<HTMLCanvasElement> {
   const image = document.createElement("img");
   image.src = url;
   await image.decode();
   const picture = document.createElement("canvas");
   picture.width = Math.round(scaledSize.width * window.devicePixelRatio);
   picture.height = Math.round(scaledSize.height * window.devicePixelRatio);
-  picture.getContext("2d")?.drawImage(image, 0, 0, picture.width, picture.height);
+  const draw = (): void =>
+    picture.getContext("2d")?.drawImage(image, 0, 0, picture.width, picture.height);
+  draw();
+  picture.addEventListener("contextrestored", () => {
+    draw();
+    onDrawnAgain();
+  });
   return picture;
 }
 
