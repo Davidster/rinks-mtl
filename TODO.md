@@ -64,6 +64,10 @@ without an update, and the parks' addresses have their city (see `AGENTS.md`). N
 - [ ] **Then the others, once they have an open rink.** Vaudreuil-Dorion had one, but only for its residents.
 - [ ] **Decide what to show for cities that never say when they updated a rink**, like Vaudreuil-Dorion, before adding the
       first one. For now, the "Recently updated" filter would keep their rinks, which is wrong.
+- [ ] **Decide how the "Recently updated" filter treats cities that only say the day**, like Côte-Saint-Luc. Those updates
+      count as from midnight for now, so they leave the filter's shorter choices earlier than they should.
+- [ ] **Decide whether rinks in one big park are one place or several**, like Trudeau Park's two in Côte-Saint-Luc. Look at what
+      Montreal's boroughs and the other cities say first. One place loses where each rink is in the park.
 - [ ] **TOHU and Esplanade Tranquille**, with the schedules: they only say when they are open, not how the ice is.
 
 - [ ] **Decide how to give parks an ID that never changes**, once the designs are done. Reviews will need it.

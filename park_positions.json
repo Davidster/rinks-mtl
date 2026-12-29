@@ -89,6 +89,11 @@
     "lng": -73.842982,
     "checked": "2026-12-24"
   },
+  "https://montreal.ca/en/places/parc-campbell-ouest": {
+    "lat": 45.458002699651,
+    "lng": -73.590874995776,
+    "checked": "2026-12-29"
+  },
   "https://montreal.ca/en/places/parc-carignan": {
     "lat": 45.4434070226,
     "lng": -73.701996803284,
@@ -823,6 +828,11 @@
     "lat": 45.510052,
     "lng": -73.842982,
     "checked": "2026-12-24"
+  },
+  "https://montreal.ca/lieux/parc-campbell-ouest": {
+    "lat": 45.458002699651,
+    "lng": -73.590874995776,
+    "checked": "2026-12-29"
   },
   "https://montreal.ca/lieux/parc-carignan": {
     "lat": 45.4434070226,
