@@ -22,7 +22,11 @@ About 227 rinks in 146 places on the map (2026-12-30). Read by `src/parsers/mont
 
 - They are on the city's page about each park, the same in both languages. `park_positions.json` has them, so only new
   parks' pages are read. Don't look up the addresses instead.
-- They can be far from the rinks, mostly in big parks: correct those in `CORRECTED_POSITIONS`.
+- They can be far from the rinks, mostly in big parks: correct those in `CORRECTED_POSITIONS`. If the refrigerated rink has
+  its own page, correct the park's page too, or `mergeClosePlaces` can move both back to the park's point.
+- The user checked the 7 refrigerated rinks' dots on satellite pictures on 2026-12-30. 4 weren't on the ice, by 20 to 100 m,
+  and are now where OpenStreetMap has the rinks: CDN-NDG, De Mésy, François-Perrault and Le Carignan. The last two also have
+  a skating oval, which shares the dot since we don't know where in the park it is.
 - A park has one point for all its rinks. Some refrigerated rinks have a page of their own: `mergeClosePlaces` puts those
   under 100 m apart together.
 - All 149 parks were checked on 2026-12-24. For about 25 big ones, no source showed exactly where in the park the rink is.

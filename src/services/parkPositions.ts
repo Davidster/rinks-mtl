@@ -29,13 +29,32 @@ interface Position {
 
 type Positions = Readonly<Record<string, Position>>;
 
-/** Rinks that are far from the city's coordinates, by the end of their page's address */
+// The middle of these parks' refrigerated rinks, on OpenStreetMap
+const CDN_NDG = { lat: 45.47221, lng: -73.63895 };
+const DE_MESY = { lat: 45.52897, lng: -73.71728 };
+const FRANCOIS_PERRAULT = { lat: 45.56307, lng: -73.60137 };
+const LE_CARIGNAN = { lat: 45.61009, lng: -73.61531 };
+
+/**
+ * Rinks that aren't where the city's coordinates are, by the end of their page's address in each language. If
+ * a park's refrigerated rink has its own page, both need the same position to share a dot there.
+ */
 const CORRECTED_POSITIONS: Positions = {
   "parc-du-mont-royal": { lat: 45.49841740000001, lng: -73.59908039999999 },
   "parc-jeanne-mance": { lat: 45.51741, lng: -73.58817 },
   "parc-des-roseraies": { lat: 45.59283, lng: -73.55565 },
   "patinoire-de-gaspe": { lat: 45.52832, lng: -73.59851 },
   "de-gaspe-skating-rink": { lat: 45.52832, lng: -73.59851 },
+  "patinoire-refrigeree-bleu-blanc-bouge-de-cdn-ndg": CDN_NDG,
+  "bleu-blanc-bouge-refrigerated-outdoor-skating-rink-cdn-ndg": CDN_NDG,
+  "patinoire-refrigeree-bleu-blanc-bouge-du-parc-de-mesy": DE_MESY,
+  "parc-de-mesy-bleu-blanc-bouge-skating-rink": DE_MESY,
+  "parc-francois-perrault": FRANCOIS_PERRAULT,
+  "patinoire-refrigeree-bleu-blanc-bouge-du-parc-francois-perrault": FRANCOIS_PERRAULT,
+  "parc-francois-perrault-bleu-blanc-bouge-refrigerated-rink": FRANCOIS_PERRAULT,
+  "parc-le-carignan": LE_CARIGNAN,
+  "patinoire-refrigeree-bleu-blanc-bouge-du-parc-le-carignan": LE_CARIGNAN,
+  "parc-le-carignan-bleu-blanc-bouge-skating-rink": LE_CARIGNAN,
 };
 
 function loadPositions(): Positions {
