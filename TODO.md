@@ -139,6 +139,8 @@ without an update, and the parks' addresses have their city (see `AGENTS.md`). N
 - [ ] **Show the closest open rinks first** under a closed park. Low impact for now, the user decided on 2026-12-28.
       The list shows the closest ones, which are often closed too. Most visitors land on a park's page and only open
       that one (see `VISITORS.md`). Compare a few looks in a canvas first.
+- [ ] Low priority: the yellow warning about old data can still flash in two rare cases, both in `src/public/liveRinks.ts`: when
+      a computer wakes up with the page on screen, and when a download fails because the visitor left during it.
 - [ ] **Have a francophone or two read the French site**, including the information window. Low priority. One question for
       them: "Aucune mise à jour du statut depuis le 25 décembre" or "Statut non mis à jour depuis le 25 décembre"? Also
       look at the words that existing apps use in French.
