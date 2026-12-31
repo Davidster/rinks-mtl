@@ -22,7 +22,7 @@
   "dependencies": {
     "dotenv": "^18.0.10",
     "fuse.js": "^7.5.0",
-    "node-html-parser": "^9.0.23"
+    "node-html-parser": "^9.1.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -30,8 +30,8 @@
     "@types/google.maps": "^3.67.1",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^24.19.5",
-    "@typescript-eslint/eslint-plugin": "^8.77.0",
-    "@typescript-eslint/parser": "^8.77.0",
+    "@typescript-eslint/eslint-plugin": "^8.79.0",
+    "@typescript-eslint/parser": "^8.79.0",
     "concurrently": "^10.1.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
@@ -40,7 +40,7 @@
     "jsdom": "^29.1.1",
     "open": "^11.0.4",
     "prettier": "^3.10.3",
-    "tsx": "^4.23.16",
+    "tsx": "^4.23.18",
     "typescript": "^5.9.3"
   }
 }

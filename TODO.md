@@ -55,8 +55,8 @@ Done: every rink has a city and a source, and each source loads by itself. An op
 without an update, and the parks' addresses have their city (see `AGENTS.md`). The first cities, Pointe-Claire,
 Côte-Saint-Luc, Dorval and Candiac, went online on 2026-12-31.
 
-- [ ] **Try some old links right after this goes online**, also on patinoiresmtl.ca, which redirect twice: no test can check
-      Cloudflare's part. Then look at the visits from Google, since this comes soon after the move to patinou.ca.
+- [ ] **Look at the visits from Google** after this, since it comes soon after the move to patinou.ca. Old links redirect well,
+      also from patinoiresmtl.ca (tried on 2026-12-31).
 - [ ] **Apply to be one of Cloudflare's [verified bots](https://developers.cloudflare.com/bots/concepts/bot/verified-bots/)**,
       first thing after these cities are online. Laval, Terrebonne, Longueuil, Brossard, Kirkland and Boucherville use
       Cloudflare, which stops our server, although their `robots.txt` allows it (checked on 2026-12-30). It needs:
