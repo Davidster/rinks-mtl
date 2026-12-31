@@ -134,7 +134,8 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
   - "City page" opens the page at the rink's card (`#...`), which has its hours. There are no pages about each rink.
   - `PLACES` has the names, addresses, types and positions, written by hand and checked on 2026-12-30. The names and types
     are the two parts of the city's titles, like "Courtland Park" and "Outdoor Ice Rink". The covered rink
-    isn't on OpenStreetMap: the user found it on Google Maps. The page has no positions, so a new place keeps the city's
+    isn't on OpenStreetMap: the user chose the spot on Google Maps, where the road reaches it,
+    so that directions lead there. The page has no positions, so a new place keeps the city's
     title and is only in the list.
 - Rinks in one park share a dot and a page, unless we know that they are over 100 m apart, like Trudeau Park's two in
   Côte-Saint-Luc, which are 134 m apart. The user chose this for every city on 2026-12-29, so that big parks keep where their
