@@ -57,12 +57,13 @@ Côte-Saint-Luc, Dorval and Candiac, went online on 2026-12-31.
 
 - [ ] **Look at the visits from Google** after this, since it comes soon after the move to patinou.ca. Old links redirect well,
       also from patinoiresmtl.ca (tried on 2026-12-31).
-- [ ] **Apply to be one of Cloudflare's [verified bots](https://developers.cloudflare.com/bots/concepts/bot/verified-bots/)**,
-      first thing after these cities are online. Laval, Terrebonne, Longueuil, Brossard, Kirkland and Boucherville use
-      Cloudflare, which stops our server, although their `robots.txt` allows it (checked on 2026-12-30). It needs:
-  - a page on the site about our bot, with a contact address (see "Later")
-  - signed requests, and following each site's `robots.txt` in our code
-  - the user's application, from their Cloudflare account. Each city can still block us after that.
+- [ ] **Next: apply to be one of Cloudflare's [verified bots](https://developers.cloudflare.com/bots/concepts/bot/verified-bots/)**,
+      with Web Bot Auth. Laval, Terrebonne, Longueuil, Brossard, Kirkland and Boucherville have about 147 rinks, but Cloudflare
+      stops our server there, although their `robots.txt` files allow it (read on 2026-12-30). Don't get around it any other way.
+  - First, ask the user for a public contact address (see "Later"). They also have to send the application themselves.
+  - Individuals can't apply for a bot "for their own use", but projects as small as ours are on
+    [the list](https://github.com/microlinkhq/cloudflare-bot-directory), like Aussie Outage Tracker and Argus.
+  - Our code doesn't follow `robots.txt` yet, which they require.
 - [ ] **Show what each city lists.** Decided on 2026-12-28: parks that it no longer lists are hidden, also in spring. If its
       page can't be read, keep the rinks that we had.
 - [ ] **Then the others, once they have an open rink.** Vaudreuil-Dorion had one, but only for its residents.
