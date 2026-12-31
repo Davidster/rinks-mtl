@@ -5,6 +5,7 @@ import { parseMontrealRinks } from "../../src/parsers/montrealRinks.js";
 import type { Rink } from "../../src/types/rink.js";
 import {
   fakeCity,
+  getLogsToCheck,
   getSavedListing,
   hideLogs,
   listingPage,
@@ -49,6 +50,29 @@ test("reads every rink on the city's saved pages", async (t) => {
   const summarize = (rinks: readonly Rink[]) =>
     rinks.map((rink) => `${rink.isOpen}, ${rink.lastUpdated?.toISOString()}`).sort();
   assert.deepEqual(summarize(rinksEn), summarize(rinksFr));
+});
+
+test("logs the statuses that it doesn't know, once each", async (t) => {
+  const readLogs = async (en: readonly string[], fr: readonly string[]) => {
+    t.mock.reset();
+    const logs = getLogsToCheck(t);
+    fakeCity(t, { en, fr });
+    await parseMontrealRinks();
+    return logs;
+  };
+  assert.deepEqual(await readLogs(getSavedListing("en"), getSavedListing("fr")), []);
+
+  const badge = "Partiellement ouvert";
+  const isNew = rinkHtml({ badge });
+  const logs = await readLogs([], [...Array<string>(25).fill(isNew), rinkHtml()]);
+  assert.equal(logs.length, 1, "Also if they are on several pages");
+  assert.match(logs[0] ?? "", /Montréal has a new status, .*"Partiellement ouvert"/);
+
+  // Rinks without a date are left out, which the city does for those that aren't available
+  assert.equal((await readLogs([], [rinkHtml(), rinkHtml({ badge, updated: "" })])).length, 1);
+  const unavailable = { badge: "Non disponible" };
+  assert.deepEqual(await readLogs([], [rinkHtml(), rinkHtml({ ...unavailable, updated: "" })]), []);
+  assert.equal((await readLogs([], [rinkHtml(unavailable)])).length, 1, "It would show as closed");
 });
 
 test("reads all the details of a rink", async (t) => {

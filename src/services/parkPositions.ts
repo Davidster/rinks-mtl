@@ -4,7 +4,7 @@
  */
 
 import { existsSync, readFileSync, writeFileSync } from "fs";
-import { fetchCityPage } from "../parsers/cityPage.js";
+import { fetchCityPage, logToCheck } from "../parsers/cityPage.js";
 import { parseMontrealRinks } from "../parsers/montrealRinks.js";
 import { distanceKm } from "../public/mapGeometry.js";
 import type { Rink } from "../types/rink.js";
@@ -138,11 +138,27 @@ function mergeClosePlaces(rinks: readonly Rink[]): readonly Rink[] {
 }
 
 /**
+ * Logs the parks whose position nobody has checked, or that aren't on the map. Every park has a page in each
+ * language, and both are logged.
+ */
+function logNewPlaces(rinks: readonly Rink[], positions: Positions): void {
+  const names = new Map(rinks.map(({ hyperlink, name }) => [hyperlink, name]));
+  for (const [url, name] of names) {
+    const position = positions[url];
+    if (!position?.checked) {
+      const where = position ? "where the city says" : "not on the map";
+      logToCheck(`Montréal has a new place, which is ${where}: ${name} ${url}`);
+    }
+  }
+}
+
+/**
  * Fetches the rinks in both languages, with their positions.
  */
 export async function getRinksWithPositions(): Promise<RinksByLanguage> {
   const { rinksEn, rinksFr } = await parseMontrealRinks();
   const positions = await getPositions([...rinksFr, ...rinksEn].map((rink) => rink.hyperlink));
+  logNewPlaces([...rinksFr, ...rinksEn], positions);
   const addPosition = (rink: Rink): Rink => {
     const park = rink.hyperlink.split("/").at(-1) ?? "";
     const position = CORRECTED_POSITIONS[park] ?? positions[rink.hyperlink];

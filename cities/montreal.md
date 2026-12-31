@@ -6,8 +6,8 @@ About 227 rinks in 146 places on the map (2026-12-30). Read by `src/parsers/mont
 ## Rinks and statuses
 
 - The [list of rinks](https://montreal.ca/en/outdoor-skating-rinks-conditions) has 20 per page, in both languages.
-- Only "Open" counts as open. Another word than "Closed" counts as closed too, but nothing tells us about it. Rinks without a
-  status or a date are left out, like those that the city lists as "Not available", with a warning in the logs.
+- The statuses are "Open" and "Closed". Rinks without a status or a date are left out, like those that the city lists as
+  "Not available", with a warning in the logs.
 - Names, addresses and types are the city's. The types are free text: leave them as they are (see "Rink types" in
   `AGENTS.md`). Some addresses are wrong, or differ between French and English.
 - The condition of the ice, like "Déblayée et resurfacée", is only on the city's page about each park. Show the city's
@@ -49,6 +49,6 @@ About 227 rinks in 146 places on the map (2026-12-30). Read by `src/parsers/mont
 
 ## When there is a new park
 
-- It is on the map where its page says, right away, but no `[CHECK]` tells us about it.
+- It is on the map where its page says, right away. The logs have a `[CHECK]` for its page in each language.
 - Its page's link isn't in `park_positions.json` yet. The dev server adds it there. Once it is checked, add `checked`, with
   the date, to both languages' links.

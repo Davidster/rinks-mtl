@@ -1,6 +1,6 @@
 import { parse, type HTMLElement } from "node-html-parser";
 import type { Rink } from "../types/rink.js";
-import { fetchRinksPage } from "./cityPage.js";
+import { fetchRinksPage, logToCheck } from "./cityPage.js";
 import { fromMontrealTime, getMonth } from "./montrealTime.js";
 
 /** The city's listing in each language */
@@ -97,6 +97,16 @@ function determineIsOpen(badgeText: string, isFrench: boolean): boolean {
 }
 
 /**
+ * Checks if we know what a rink's badge means. The city lists some rinks as "Not available", without a
+ * date, which are left out.
+ */
+function isKnownStatus(badgeText: string, hasDate: boolean): boolean {
+  const known = ["open", "ouvert", "closed", "fermé"];
+  const withoutDate = ["not available", "non disponible"];
+  return (hasDate ? known : [...known, ...withoutDate]).includes(badgeText.toLowerCase());
+}
+
+/**
  * Gets the text of every element that matches, joined together. It is empty if none do.
  */
 function getText(parent: HTMLElement | undefined, selector: string): string {
@@ -163,8 +173,14 @@ export function parseIceConditions(html: string, isFrench: boolean): readonly Ic
 
 /**
  * Parses a single Montreal rinks page (English or French).
+ * @param newStatuses - Gets the statuses that we don't know
  */
-function parseRinksPage(html: string, isFrench: boolean, baseUrl: string): Rink[] {
+function parseRinksPage(
+  html: string,
+  isFrench: boolean,
+  baseUrl: string,
+  newStatuses: Set<string>
+): Rink[] {
   const rinks: Rink[] = [];
 
   // Each rink is in a li.list-element
@@ -174,6 +190,9 @@ function parseRinksPage(html: string, isFrench: boolean, baseUrl: string): Rink[
     if (!type) {
       console.warn("Failed to parse rink: No type found");
       return;
+    }
+    if (badgeText && !isKnownStatus(badgeText, lastUpdatedRaw !== "")) {
+      newStatuses.add(badgeText);
     }
     const iceStatus = condition || badgeText;
     const infoItems = element.querySelectorAll(".list-group-info-item");
@@ -205,7 +224,6 @@ function parseRinksPage(html: string, isFrench: boolean, baseUrl: string): Rink[
         source: "montreal",
       });
     } else {
-      // The city lists some rinks as "Not available", without a date
       const missing = iceStatus ? "date" : "status";
       console.warn(`[FETCH] Skipped ${name || hyperlink}: no ${missing} (${badgeText || type})`);
     }
@@ -248,9 +266,13 @@ async function fetchAllRinks(baseUrl: string, isFrench: boolean): Promise<Rink[]
   const otherPages = await Promise.all(
     Array.from({ length: pageCount - 1 }, (_, index) => fetchRinksPage(getPageUrl(index + 2)))
   );
+  const newStatuses = new Set<string>();
   const rinks = [firstPage, ...otherPages].flatMap((html) =>
-    parseRinksPage(html, isFrench, baseUrl)
+    parseRinksPage(html, isFrench, baseUrl, newStatuses)
   );
+  for (const status of newStatuses) {
+    logToCheck(`Montréal has a new status, which doesn't count as open: "${status}"`);
+  }
   if (rinks.length === 0) {
     // Not the same as having no results: the site must have changed how it shows them
     throw new Error(`Could not read any of the results on ${baseUrl}`);

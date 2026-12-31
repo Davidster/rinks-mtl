@@ -3,8 +3,15 @@ import { writeFileSync } from "node:fs";
 import { beforeEach, test, type TestContext } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import savedRinks from "../data/rinks.json" with { type: "json" };
-import { getPositions } from "../../src/services/parkPositions.js";
-import { hideLogs, readParkPositions, useParkPositions } from "./fakeCity.js";
+import { getPositions, getRinksWithPositions } from "../../src/services/parkPositions.js";
+import {
+  fakeCity,
+  getLogsToCheck,
+  hideLogs,
+  readParkPositions,
+  rinkHtml,
+  useParkPositions,
+} from "./fakeCity.js";
 
 hideLogs();
 
@@ -94,6 +101,28 @@ test("starts over if its file is broken", async (t) => {
   writeFileSync("park_positions.json", "{ broken");
   fakePages(t, () => Promise.resolve(parkPage()));
   assert.deepEqual(await getPositions(["new"]), { new: FOUND });
+});
+
+test("logs Montreal's new parks until someone checks where they are", async (t) => {
+  const url = "https://montreal.ca/lieux/parc-test";
+  const listing = [rinkHtml(), rinkHtml({ type: "Patinoire paysagée" })];
+  const page = await parkPage().text();
+  for (const [positions, pages, expected] of [
+    [{}, { [url]: page }, /new place, which is where the city says: Parc Test .*parc-test$/],
+    [{ [url]: FOUND }, {}, /where the city says/],
+    [{}, {}, /not on the map: Parc Test/],
+    [{ [url]: { ...FOUND, checked: "2026-12-30" } }, {}, null],
+  ] as const) {
+    t.mock.reset();
+    const logs = getLogsToCheck(t);
+    useParkPositions(positions);
+    fakeCity(t, { en: [], fr: listing }, pages);
+    await getRinksWithPositions();
+    assert.equal(logs.length, expected === null ? 0 : 1, "Once per park");
+    if (expected) {
+      assert.match(logs[0] ?? "", expected);
+    }
+  }
 });
 
 test("every rink is at the same place in both languages", () => {

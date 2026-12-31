@@ -112,10 +112,10 @@ This section has what they share.
   after 1, 2, 4... up to 30 minutes. Requests never wait for the city's site,
   except the first ones after the server starts.
 - The parsers fail if a page isn't like it was, so that we keep the old rinks rather than show wrong ones. A status that they
-  don't know counts as closed. The small cities' parsers also log it with `[CHECK]`, but Montreal's doesn't.
-- The small cities' parsers have `PLACES`, with what the city's page doesn't say about its parks, written by hand and checked.
-  A new park is where the city says, right away, and is logged with `[CHECK]` until it is checked. The user chose this on
+  don't know counts as closed, and is logged with `[CHECK]`.
+- A new park is where the city says, right away, and is logged with `[CHECK]` until it is checked. The user chose this on
   2026-12-29, over leaving it off the map until then. If the city has no point for it, it is only in the list.
+- The small cities' parsers have `PLACES`, with what the city's page doesn't say about its parks, written by hand and checked.
 - "City page" opens the city's page about the park if that says something useful about its rinks, and otherwise the page with
   the statuses. The end of the park's address on our site is its `pageName` if its link can't be used for that.
 - An update with a day but no time counts as from midnight, when that day starts, so that it never looks more recent than it
