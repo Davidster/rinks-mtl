@@ -25,6 +25,8 @@ export interface ClientTranslations {
   readonly statusUpdatedOn: string;
   /** For open rinks whose last update is old; {when} is like "December 16" */
   readonly notUpdatedSince: string;
+  /** For parks whose city never says when it updated them */
+  readonly updateTimeUnknown: string;
   /** Above the rinks closest to a park; {name} is the park */
   readonly nearbyRinks: string;
   /** {distance} is like "1.2 km" */
@@ -40,6 +42,9 @@ export interface ClientTranslations {
   readonly recentMaintenance: string;
   /** The maintenance menu's options, in order. The first one turns the filter off. */
   readonly maintenanceOptions: Readonly<Record<LastUpdatedFilter, string>>;
+  /** The switch that keeps {n} rinks that the maintenance menu leaves out, since it can't tell */
+  readonly includeUndatedOne: string;
+  readonly includeUndatedOther: string;
   /** Shown when a search only finds rinks that the filters hide */
   readonly noMatchesWithFilters: string;
   /** Buttons that turn the filters off; {n} is the number of rinks they hide */
@@ -77,6 +82,7 @@ const translations: Record<Language, ClientTranslations> = {
     statusUpdated: "Statut mis à jour par la Ville {when}",
     statusUpdatedOn: "Statut mis à jour par la Ville le {when}",
     notUpdatedSince: "Aucune mise à jour du statut depuis le {when}",
+    updateTimeUnknown: "Heure de mise à jour du statut inconnue",
     nearbyRinks: "Patinoires à proximité",
     distanceFromHere: "{distance} d'ici",
     shownOfTotal: "{shown} sur {total} patinoires",
@@ -92,6 +98,8 @@ const translations: Record<Language, ClientTranslations> = {
       yesterday: "Mises à jour depuis hier",
       "7d": "Mises à jour il y a moins de 7 jours",
     },
+    includeUndatedOne: "Inclure {n} patinoire sans heure de mise à jour",
+    includeUndatedOther: "Inclure {n} patinoires sans heure de mise à jour",
     noMatchesWithFilters: "Aucun résultat avec vos filtres.",
     showHiddenOne: "Afficher {n} patinoire masquée",
     showHiddenOther: "Afficher {n} patinoires masquées",
@@ -123,6 +131,7 @@ const translations: Record<Language, ClientTranslations> = {
     statusUpdated: "Status updated by the city {when}",
     statusUpdatedOn: "Status updated by the city on {when}",
     notUpdatedSince: "Status not updated since {when}",
+    updateTimeUnknown: "Status update time unknown",
     nearbyRinks: "Rinks near {name}",
     distanceFromHere: "{distance} from here",
     shownOfTotal: "{shown} of {total} rinks",
@@ -138,6 +147,8 @@ const translations: Record<Language, ClientTranslations> = {
       yesterday: "Updated since yesterday",
       "7d": "Updated in last 7 days",
     },
+    includeUndatedOne: "Include {n} rink with no update time",
+    includeUndatedOther: "Include {n} rinks with no update time",
     noMatchesWithFilters: "No matches with your filters on.",
     showHiddenOne: "Show {n} hidden rink",
     showHiddenOther: "Show {n} hidden rinks",

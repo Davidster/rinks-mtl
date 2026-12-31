@@ -18,6 +18,7 @@ import {
   type getNearbyPlaces,
   getDayBefore,
   getMontrealDay,
+  hasNoTime,
   type LastUpdatedFilter,
   MONTREAL_TIME_ZONE,
   type NearbyPlace,
@@ -30,20 +31,6 @@ import type { ClientTranslations } from "./translations.js";
  * skaters change the ice in a few days. The user's judgment, on 2026-12-28.
  */
 const MAX_OPEN_AGE_MS = 3 * 24 * 60 * 60 * 1000;
-
-const montrealTime = new Intl.DateTimeFormat("en-GB", {
-  timeZone: MONTREAL_TIME_ZONE,
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
-/**
- * Checks whether only the day of an update is known. Some cities don't say the time, and those updates
- * count as from the start of the day, at midnight, so that they never look more recent than they are.
- */
-function hasNoTime(date: Date): boolean {
-  return montrealTime.format(date) === "00:00";
-}
 
 /**
  * Escapes text from the city's data for use in HTML.
@@ -197,12 +184,15 @@ export function formatAddress({ address, city }: Rink): string {
 }
 
 /**
- * Puts texts on one line with a "·" between them. If they don't fit, the next line starts with a text,
+ * Puts texts on one line with a "·" between them, without the empty ones. If they don't fit, the next line starts with a text,
  * never with a "·" (see home.ts).
  */
 function partsHtml(parts: readonly string[]): string {
   const separator = `<span class="parts-dot" aria-hidden="true"> · </span>`;
-  return `<span class="parts">${parts.map((part, index) => `<span>${index > 0 ? separator : ""}${part}</span>`).join("")}</span>`;
+  return `<span class="parts">${parts
+    .filter((part) => part !== "")
+    .map((part, index) => `<span>${index > 0 ? separator : ""}${part}</span>`)
+    .join("")}</span>`;
 }
 
 function capitalize(text: string): string {
@@ -364,7 +354,7 @@ function getOldOpenRink(rinks: readonly Rink[]): Rink | undefined {
 
 /**
  * Formats when a park was last updated for its card, with a warning sign if it is open and that was
- * a while ago. There is no room for the words there: the park's details have them.
+ * a while ago. Empty if the city doesn't say when. There is no room for the words there: the park's details have them.
  */
 function cardUpdatedHtml(rinks: readonly Rink[], t: ClientTranslations): string {
   const oldRink = getOldOpenRink(rinks);
@@ -378,7 +368,7 @@ function cardUpdatedHtml(rinks: readonly Rink[], t: ClientTranslations): string 
 
 /**
  * Formats when a park was last updated for its details. If it is open and that was a while ago, it
- * says so and stands out.
+ * says so and stands out. It also says so if the city doesn't say when.
  */
 function parkUpdatedHtml(rinks: readonly Rink[], latest: Rink, t: ClientTranslations): string {
   const oldRink = getOldOpenRink(rinks);
@@ -387,6 +377,9 @@ function parkUpdatedHtml(rinks: readonly Rink[], latest: Rink, t: ClientTranslat
     return `<p class="park-updated old">${warningIconHtml(16)}<span>${t.notUpdatedSince.replace("{when}", () => timeHtml)}</span></p>`;
   }
   const when = formatUpdated(latest, t);
+  if (when === "") {
+    return `<p class="park-updated">${t.updateTimeUnknown}</p>`;
+  }
   const isRecent = when.startsWith(t.today) || when.startsWith(t.yesterday);
   const timeHtml = updatedTimeHtml(latest, t, { capitalizeFirst: false });
   return `<p class="park-updated">${(isRecent ? t.statusUpdated : t.statusUpdatedOn).replace("{when}", () => timeHtml)}</p>`;

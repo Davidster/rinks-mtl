@@ -55,10 +55,8 @@ Done: every rink has a city and a source, and each source loads by itself. An op
 without an update, and the parks' addresses have their city (see `AGENTS.md`). None of this is online yet: it stays on the
 `more-cities` branch until there is a new city or two.
 
-- [ ] **First cities, in this order: Pointe-Claire (done), Côte-Saint-Luc (done), Dorval, Candiac.** Then this goes online.
-      The user chose this on 2026-12-30.
-  - [Dorval](https://www.ville.dorval.qc.ca/en/leisure-and-culture/sport-and-leisure-activities/winter-facilities-conditions)
-    has 6 rinks with a status, but never says when it updated them. They all have opening hours.
+- [ ] **First cities, in this order: Pointe-Claire (done), Côte-Saint-Luc (done), Dorval (done), Candiac.** Then this goes
+      online. The user chose this on 2026-12-30.
 - [ ] **Try some old links right after this goes online**, also on patinoiresmtl.ca, which redirect twice: no test can check
       Cloudflare's part. Then look at the visits from Google, since this comes soon after the move to patinou.ca.
 - [ ] **Apply to be one of Cloudflare's [verified bots](https://developers.cloudflare.com/bots/concepts/bot/verified-bots/)**,
@@ -70,11 +68,6 @@ without an update, and the parks' addresses have their city (see `AGENTS.md`). N
 - [ ] **Show what each city lists.** Decided on 2026-12-28: parks that it no longer lists are hidden, also in spring. If its
       page can't be read, keep the rinks that we had.
 - [ ] **Then the others, once they have an open rink.** Vaudreuil-Dorion had one, but only for its residents.
-- [ ] **Before the first city that never says when it updated a rink**, like Vaudreuil-Dorion: the "Recently updated" filter
-      has to leave those rinks out (for now, it would keep them), with a switch at the top of the results that includes them,
-      like the one planned for unknown statuses. "Last 4 h" needs the same switch for cities that only say the day, like
-      Côte-Saint-Luc: "Include 6 rinks with no update time". Decided on 2026-12-29. What it says when "Open now" is also on
-      is still open.
 - [ ] Later, maybe: place the rinks of the few biggest parks by hand, like Parc Jarry's "Nord" and "Sud". Montreal only gives
       one position per park, so they share a dot.
 - [ ] **TOHU and Esplanade Tranquille**, with the schedules: they only say when they are open, not how the ice is.

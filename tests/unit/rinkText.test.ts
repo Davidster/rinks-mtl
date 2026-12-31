@@ -121,6 +121,7 @@ function readCards(
   const filters = {
     showMultipleRinks: false,
     lastUpdatedFilter: "all",
+    includeUndated: false,
   } as const;
   const shown = filterRinks(
     rinks,
@@ -273,6 +274,30 @@ test("a park's details say everything about its rinks", (t) => {
   assert.deepEqual(show(EN, null, { places: [], hiddenRinkCount: 7 })(".no-matches"), [
     "No matches with your filters on.Show 7 hidden rinks",
   ]);
+});
+
+test("a rink that the city gives no date for says so in its details, but not in the list", () => {
+  const [dated, undated] = makePark("A", 45.5, [true, true]).map((rink, index) => ({
+    ...rink,
+    ...(index === 0
+      ? { lastUpdated: "2025-01-02T17:00:00.000Z" }
+      : { lastUpdatedRaw: "", lastUpdated: null }),
+  }));
+  assert.ok(dated && undated);
+  assert.deepEqual(readCards([undated], ".rink-meta"), ["A street, Montréal"]);
+  const show = (rinks: readonly Rink[], language: typeof EN) => {
+    const places = [{ key: "a", rinks: [undated], shownRink: undated, distance: 1.23 }];
+    const nearby = { places, hiddenRinkCount: 0 };
+    body.innerHTML = parkDetailsHtml(rinks, language, { userLocation: null, nearby });
+    return body.querySelector(".park-updated")?.textContent;
+  };
+  assert.equal(show([undated], FR), "Heure de mise à jour du statut inconnue");
+  assert.equal(show([undated], EN), "Status update time unknown");
+  assert.match(
+    body.querySelector(".nearby .rink-meta")?.textContent ?? "",
+    /^\s*1\.2\skm from here\s*$/
+  );
+  assert.match(show([undated, dated], EN) ?? "", /since January 2, 2025/);
 });
 
 test("an open rink's date stands out after 3 days without an update", (t) => {

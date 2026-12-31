@@ -115,9 +115,22 @@ export function getCoteSaintLucTable(lang: Language): string {
   return readFileSync(new URL(`../data/cote-saint-luc-${lang}.html`, import.meta.url), "utf8");
 }
 
+/** Gets the parts of Dorval's page about its rinks and snow hills, saved on December 30, 2026 */
+export function getDorvalPage(lang: Language): string {
+  return readFileSync(new URL(`../data/dorval-${lang}.html`, import.meta.url), "utf8");
+}
+
+/** The sites that the code can use */
+const CITY_SITES = [
+  "montreal.ca",
+  "www.pointe-claire.ca",
+  "cotesaintluc.org",
+  "www.ville.dorval.qc.ca",
+];
+
 /**
- * Replaces fetch until the test ends. Requests to Montreal get pages of these listings, those to
- * Pointe-Claire and Côte-Saint-Luc get their saved tables, and any other request fails.
+ * Replaces fetch until the test ends. Requests to Montreal get pages of these listings, those to the
+ * other cities get their saved pages, and any other request fails.
  * @param parkPages - Montreal's pages about parks, by their address. The others don't exist.
  * @returns The addresses requested so far
  */
@@ -130,7 +143,7 @@ export function fakeCity(
   t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
     requests.push(input);
     const url = new URL(input);
-    if (!["montreal.ca", "www.pointe-claire.ca", "cotesaintluc.org"].includes(url.hostname)) {
+    if (!CITY_SITES.includes(url.hostname)) {
       throw new TypeError(`Unexpected request to ${url.hostname}`);
     }
     if (!new Headers(init?.headers).get("User-Agent")?.includes("https://patinou.ca")) {
@@ -142,6 +155,9 @@ export function fakeCity(
     }
     if (url.hostname === "cotesaintluc.org") {
       return new Response(getCoteSaintLucTable(url.pathname.startsWith("/en/") ? "en" : "fr"));
+    }
+    if (url.hostname === "www.ville.dorval.qc.ca") {
+      return new Response(getDorvalPage(url.pathname.startsWith("/en/") ? "en" : "fr"));
     }
     if (/^\/(en\/places|lieux)\//.test(url.pathname)) {
       const page = await parkPages[input];

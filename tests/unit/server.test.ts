@@ -311,7 +311,7 @@ test("lists every rink with its location, and tells pages about new ones", async
   assert.ok(Array.isArray(sources));
   assert.deepEqual(
     sources.map((source) => parseObject(JSON.stringify(source)).name),
-    ["Montréal", "Pointe-Claire", "Côte-Saint-Luc"]
+    ["Montréal", "Pointe-Claire", "Côte-Saint-Luc", "Dorval"]
   );
   assert.equal((await get("/fr/patinoires/montreal/parc-jarry")).status, 200, "Already works");
   assert.equal((await get("/health")).status, 503, "Visitors stay on the old version for now");
@@ -323,6 +323,8 @@ test("lists every rink with its location, and tells pages about new ones", async
   assert.equal(allRequests.filter(isPointeClaire).length, 4, "A page and a table per language");
   const isCoteSaintLuc = (url: string) => url.startsWith("https://cotesaintluc.org/");
   assert.equal(allRequests.filter(isCoteSaintLuc).length, 2, "A page per language");
+  const isDorval = (url: string) => url.startsWith("https://www.ville.dorval.qc.ca/");
+  assert.equal(allRequests.filter(isDorval).length, 2, "A page per language");
   assert.equal(new Set(allRequests).size, allRequests.length, "Reads each page once");
   const requestCount = allRequests.length;
   assert.equal((await get("/health")).status, 200);
@@ -340,7 +342,7 @@ test("lists every rink with its location, and tells pages about new ones", async
     const rinks = parseObject(JSON.stringify(response.rinks))[lang];
     return Array.isArray(rinks) ? rinks : [];
   };
-  assert.equal(getRinks("en").length, savedRinks.en.length + 20 + 6);
+  assert.equal(getRinks("en").length, savedRinks.en.length + 20 + 6 + 6);
   const montrealRinks = {
     en: getRinks("en").filter(isFromMontreal),
     fr: getRinks("fr").filter(isFromMontreal),
@@ -368,10 +370,10 @@ test("lists every rink with its location, and tells pages about new ones", async
   const urls = [...sitemap.matchAll(/<loc>https:\/\/example\.com(.*)<\/loc>/g)].map(
     ([, url]) => url
   );
-  const otherCitiesCount = 11 + 6; // Pointe-Claire and Côte-Saint-Luc
+  const otherCitiesCount = 11 + 6 + 6; // Pointe-Claire, Côte-Saint-Luc and Dorval
   assert.equal(urls.length, 2 * (1 + getPlaces(savedRinks.fr).length + otherCitiesCount));
   assert.equal(new Set(urls).size, urls.length);
-  assert.equal(sitemap.match(/<lastmod>\d{4}-\d\d-\d\d</g)?.length, urls.length);
+  assert.equal(sitemap.match(/<lastmod>\d{4}-\d\d-\d\d</g)?.length, urls.length - 2 * 6);
   for (const url of urls.slice(2).filter((_, index) => index % 40 < 2)) {
     assert.equal((await get(url ?? "")).status, 200, url);
   }
@@ -410,6 +412,9 @@ test("lists every rink with its location, and tells pages about new ones", async
   ]) {
     assert.ok(annex.includes(text), text);
   }
+
+  const { body: covered } = await get("/en/rinks/dorval/refrigerated-covered-rink");
+  assert.ok(covered.includes("Status update time unknown"));
 
   // Old addresses, without the city, and other names of a park lead to its page in one step, and
   // keep the filters

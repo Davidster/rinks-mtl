@@ -89,8 +89,8 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
 
 ## Where the rinks come from
 
-- Every rink has one `city`, where it is, and one `source`, where we read about it: for now, Montreal, Pointe-Claire
-  and Côte-Saint-Luc.
+- Every rink has one `city`, where it is, and one `source`, where we read about it: for now, Montreal, Pointe-Claire,
+  Côte-Saint-Luc and Dorval.
   Several sources can be in the same city, and one source could have rinks in several cities, so never guess one from the
   other.
 - To add a source, write its parser in `src/parsers`, and add it to `combineRinkStores` in `src/server.ts`, with the name
@@ -126,6 +126,16 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
     headings of the lists under the table, word for word. A new park keeps the table's words, and is where the city's
     page about it says if those lists link to it.
   - Write "Côte-Saint-Luc" with both hyphens, its official name, although the city writes "Côte Saint-Luc".
+- `src/parsers/dorvalRinks.ts` reads the cards on Dorval's page about winter facilities, without its snow hills and trails.
+  It fails or logs a `[CHECK]` in the same cases as the others, and also when its two pages don't agree about a rink.
+  - The city never says when it updated a rink. The park's details then say "Status update time unknown", and the cards
+    in the lists say nothing. The user chose this on 2026-12-30.
+  - Each language comes from its own page. The English one can have French words, like "Fermée".
+  - "City page" opens the page at the rink's card (`#...`), which has its hours. There are no pages about each rink.
+  - `PLACES` has the names, addresses, types and positions, written by hand and checked on 2026-12-30. The names and types
+    are the two parts of the city's titles, like "Courtland Park" and "Outdoor Ice Rink". No source shows exactly where the
+    covered rink is, so its dot is between the buildings next to it. The page has no positions, so a new place keeps the
+    city's title and is only in the list.
 - Rinks in one park share a dot and a page, unless we know that they are over 100 m apart, like Trudeau Park's two in
   Côte-Saint-Luc, which are 134 m apart. The user chose this for every city on 2026-12-29, so that big parks keep where their
   rinks are. `mergeClosePlaces` in `parkPositions.ts` does it, only for Montreal so far: use it for sources that give
@@ -170,7 +180,9 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
   judgment call. Closed rinks don't get this: 141 of Montreal's 222 had not been updated in over a month, which means
   nothing.
 - The "Recently updated" filter counts in whole days, except "Last 4 h", since some cities only say the day of an update. The
-  user chose this on 2026-12-29. Those rinks aren't in "Last 4 h", as we don't know their time. In links, `12h` and
+  user chose this on 2026-12-29. Rinks with no update time are left out: all of Dorval's, and in "Last 4 h", also those with only a
+  day that could be in those hours. While there are some that match the other filters, a switch above the results says
+  "Include 6 rinks with no update time". It is off at first, and again once the filter is off. In links, `12h` and
   `24h` are old options that still have to work.
 - `/api/updates` tells open pages about every refresh. `src/public/liveRinks.ts`
   listens to it, and only downloads `/api/rinks` again if the rinks changed.

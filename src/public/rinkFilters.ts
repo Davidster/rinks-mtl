@@ -51,6 +51,20 @@ export function getDayBefore(days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+const montrealTime = new Intl.DateTimeFormat("en-GB", {
+  timeZone: MONTREAL_TIME_ZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/**
+ * Checks whether only the day of an update is known. Some cities don't say the time, and those updates
+ * count as from the start of the day, at midnight, so that they never look more recent than they are.
+ */
+export function hasNoTime(date: Date): boolean {
+  return montrealTime.format(date) === "00:00";
+}
+
 /**
  * How many days back the filter's longer options go. They are whole days, since some cities only say the
  * day of an update. "4h" is the only one that needs the time. Today is one of the 7 days.
@@ -74,6 +88,8 @@ export interface FilterState {
   readonly showMultipleRinks: boolean;
   readonly searchTerm: string;
   readonly lastUpdatedFilter: LastUpdatedFilter;
+  /** Whether lastUpdatedFilter keeps the rinks whose city doesn't say when it updated them */
+  readonly includeUndated: boolean;
 }
 
 export interface FilteredRink {
@@ -258,9 +274,23 @@ export function getShownRink(rinks: readonly Rink[], matches: ReadonlySet<Rink>)
 }
 
 /**
- * Checks if a rink was updated recently enough for the filter. Updates that only have a day count as
- * from midnight, so "4h" leaves them out, except right after midnight. Dates that can't be read only
- * pass while the filter is off.
+ * Checks if the filter can't tell how long ago a rink was updated, since the city doesn't say when. For "4h",
+ * a day without a time isn't enough either, unless those hours were all after that day.
+ */
+function isUndated({ lastUpdated }: Rink, filter: LastUpdatedFilter): boolean {
+  if (lastUpdated === null) {
+    return true;
+  }
+  const date = new Date(lastUpdated);
+  if (filter !== "4h" || Number.isNaN(date.getTime()) || !hasNoTime(date)) {
+    return false;
+  }
+  return getMontrealDay(date) >= getMontrealDay(new Date(Date.now() - 4 * HOUR_MS));
+}
+
+/**
+ * Checks if a rink was updated recently enough for the filter. Dates that can't be read only pass while the
+ * filter is off.
  */
 function isRecentEnough(lastUpdatedIso: string, filter: LastUpdatedFilter): boolean {
   if (filter === "all") {
@@ -341,17 +371,20 @@ export function filterRinks(
   searchIndex: SearchIndex | null,
   nearTo: google.maps.LatLngLiteral | null = null
 ): readonly FilteredRink[] {
-  const { showOpenOnly, showMultipleRinks, searchTerm, lastUpdatedFilter } = filterState;
+  const { showOpenOnly, showMultipleRinks, searchTerm } = filterState;
+  const { lastUpdatedFilter, includeUndated } = filterState;
+  const isRecent = (rink: Rink): boolean =>
+    lastUpdatedFilter === "all" ||
+    (rink.lastUpdated === null || isUndated(rink, lastUpdatedFilter)
+      ? includeUndated
+      : isRecentEnough(rink.lastUpdated, lastUpdatedFilter));
 
   // Lower scores are better matches. Without a search, all rinks match equally.
   const searchScores = searchTerm && searchIndex ? searchRinks(searchIndex, searchTerm) : null;
 
   let filtered: readonly FilteredRink[] = allRinks.flatMap((rink, index) => {
     const searchScore = searchScores ? searchScores.get(index) : 0;
-    const isShown =
-      searchScore !== undefined &&
-      (!showOpenOnly || rink.isOpen) &&
-      (!rink.lastUpdated || isRecentEnough(rink.lastUpdated, lastUpdatedFilter));
+    const isShown = searchScore !== undefined && (!showOpenOnly || rink.isOpen) && isRecent(rink);
     return isShown ? [{ rink, index, searchScore }] : [];
   });
 
@@ -389,10 +422,28 @@ export function filterRinks(
 }
 
 /**
+ * Counts the rinks that match the other filters, but that lastUpdatedFilter only keeps with includeUndated.
+ * This is the same whether that is on or not. 0 without lastUpdatedFilter, which then keeps them all.
+ */
+export function countUndatedRinks(
+  allRinks: readonly Rink[],
+  filterState: FilterState,
+  searchIndex: SearchIndex | null
+): number {
+  if (filterState.lastUpdatedFilter === "all") {
+    return 0;
+  }
+  const count = (includeUndated: boolean): number =>
+    filterRinks(allRinks, { ...filterState, includeUndated }, searchIndex).length;
+  return count(true) - count(false);
+}
+
+/**
  * Writes filters as a link's query, like "?open=true", or "" if they are all off.
  */
 export function filtersToQuery(filterState: FilterState): string {
-  const { showOpenOnly, showMultipleRinks, searchTerm, lastUpdatedFilter } = filterState;
+  const { showOpenOnly, showMultipleRinks, searchTerm } = filterState;
+  const { lastUpdatedFilter, includeUndated } = filterState;
   const params = new URLSearchParams();
 
   if (showOpenOnly) {
@@ -406,6 +457,9 @@ export function filtersToQuery(filterState: FilterState): string {
   }
   if (lastUpdatedFilter !== "all") {
     params.set("updated", lastUpdatedFilter);
+    if (includeUndated) {
+      params.set("undated", "true");
+    }
   }
 
   const query = params.toString();
@@ -417,10 +471,12 @@ export function filtersToQuery(filterState: FilterState): string {
  */
 export function filtersFromQuery(query: string): FilterState {
   const params = new URLSearchParams(query);
+  const lastUpdatedFilter = UPDATED_IN_LINKS.get(params.get("updated")) ?? "all";
   return {
     showOpenOnly: params.get("open") === "true",
     showMultipleRinks: params.get("multiple") === "true",
     searchTerm: params.get("search") ?? "",
-    lastUpdatedFilter: UPDATED_IN_LINKS.get(params.get("updated")) ?? "all",
+    lastUpdatedFilter,
+    includeUndated: lastUpdatedFilter !== "all" && params.get("undated") === "true",
   };
 }

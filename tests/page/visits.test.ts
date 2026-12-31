@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { getClientTranslations } from "../../src/public/translations.js";
-import { CLOSED, OPEN, Site, type SiteOptions } from "./site.js";
+import { CLOSED, OPEN, RINKS, Site, type SiteOptions } from "./site.js";
 
 /** Every button, link and field that isn't counted, on purpose. Ask the user before adding to this. */
 const NOT_COUNTED = [
@@ -106,6 +106,10 @@ for (const isMobile of [false, true]) {
     }
     await site.press(`${chips} .maintenance-menu input[value="yesterday"]`);
     assert.deepEqual(takeNames(site), ["filter-updated"]);
+    const undated = RINKS.map((rink, index) => (index > 0 ? rink : { ...rink, lastUpdated: null }));
+    await site.updateServer({ rinks: { en: undated, fr: undated } });
+    await site.press(site.id("include-undated"));
+    assert.deepEqual(takeNames(site), ["filter-undated"]);
     await site.press(`${chips} .maintenance-menu .chip-clear`);
     assert.deepEqual(takeNames(site), []);
     await site.press("#locate-button");

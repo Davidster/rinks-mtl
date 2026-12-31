@@ -81,6 +81,48 @@ for (const isMobile of [false, true]) {
     assert.ok(!site.get(maintenance).hasAttribute("open"));
   });
 
+  test(`${device}: a switch includes rinks with no update time in recent updates`, async (t) => {
+    const undated = RINKS.slice(0, 3).map((rink, index) => ({
+      ...rink,
+      ...{ lat: 45.5 + index / 100, name: `Parc ${index}`, isOpen: index === 0 },
+      ...{ lastUpdated: null, lastUpdatedRaw: "" },
+    }));
+    const rinks = [...RINKS, ...undated];
+    const server = { rinks: { en: rinks, fr: rinks } };
+    const site = await Site.open(t, { isMobile, drawing: null, server });
+    const scroller = isMobile ? "#mobile-list-scroller" : ".sidebar .rinks-list-container";
+    const label = site.get(`${scroller} .undated-switch`);
+    const pickUpdated = async (value: string): Promise<void> => {
+      await site.press(`${chips} .maintenance-menu summary`);
+      await site.press(`${chips} .maintenance-menu input[value="${value}"]`);
+    };
+    assert.ok(label.hidden, "The filter is off");
+
+    await pickUpdated("7d");
+    const recentCount = site.cards.length;
+    assert.ok(!label.hidden);
+    assert.equal(label.textContent?.trim(), "Inclure 3 patinoires sans heure de mise à jour");
+    await site.press(site.id("include-undated"));
+    assert.equal(site.cards.length, recentCount + 3);
+    assert.equal(site.query, "?updated=7d&undated=true");
+    assert.equal(label.textContent?.trim(), "Inclure 3 patinoires sans heure de mise à jour");
+
+    await site.press(site.id("show-open-only"));
+    assert.equal(label.textContent?.trim(), "Inclure 1 patinoire sans heure de mise à jour");
+    await site.search("montreal nord");
+    assert.ok(label.hidden, "There is nothing to include");
+    assert.equal(site.query, "?open=true&search=montreal+nord&updated=7d&undated=true");
+    await site.press(site.id("search-clear"));
+    assert.ok(!label.hidden);
+
+    // Off again with the filter, like in the link
+    await pickUpdated("all");
+    assert.ok(label.hidden);
+    assert.equal(site.query, "?open=true");
+    await pickUpdated("today");
+    assert.equal(site.query, "?open=true&updated=today");
+  });
+
   test(`${device}: searches while typing`, async (t) => {
     const site = await Site.open(t, { isMobile, drawing: null });
     const clearButton = site.get(site.id("search-clear"));

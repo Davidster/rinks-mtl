@@ -192,6 +192,40 @@ test.describe("with animations", () => {
   });
 });
 
+test("the switch above the results can be seen, and stays there", async ({
+  site,
+  page,
+  isMobile,
+}) => {
+  await site.open("/fr", null, { areUndated: true });
+  await page.goto("/fr?updated=7d");
+  const list = isMobile ? "#mobile-list-scroller" : ".sidebar .rinks-list-container";
+  const label = page.locator(`${list} .undated-switch`);
+  if (isMobile) {
+    await site.press(site.summary);
+  }
+  await expect(label).toHaveText("Inclure 10 patinoires sans heure de mise à jour");
+  await expect(label).toBeInViewport({ ratio: 1 });
+  /** Gets how far the row is from the sides of the list, and from its first card */
+  const getGaps = (): Promise<readonly number[]> =>
+    label.evaluate((element) => {
+      const row = element.getBoundingClientRect();
+      const box = element.parentElement?.getBoundingClientRect();
+      const card = element.parentElement?.querySelector(".rink")?.getBoundingClientRect();
+      return [
+        row.left - (box?.left ?? NaN),
+        row.top - (box?.top ?? NaN),
+        (card?.top ?? NaN) - row.bottom,
+      ];
+    });
+  const gaps = await getGaps();
+  expect(gaps).toEqual([0, 0, 14]);
+  await site.press(label);
+  await expect(label.locator("input")).toBeChecked();
+  await expect(page).toHaveURL(/updated=7d&undated=true$/);
+  expect(await getGaps()).toEqual(gaps);
+});
+
 test("everything fits on the screen and can be seen", async ({ site, page, isMobile }) => {
   await site.open("/fr", null);
   const overflow = await page.evaluate(

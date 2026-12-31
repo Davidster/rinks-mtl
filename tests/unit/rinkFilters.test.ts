@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import savedRinks from "../data/rinks.json" with { type: "json" };
 import {
+  countUndatedRinks,
   createSearchIndex,
   filterRinks,
   filtersFromQuery,
@@ -23,6 +24,7 @@ const NO_FILTERS: FilterState = {
   showMultipleRinks: false,
   searchTerm: "",
   lastUpdatedFilter: "all",
+  includeUndated: false,
 };
 
 function filter(filters: Partial<FilterState>, rinks = RINKS): readonly Rink[] {
@@ -110,6 +112,52 @@ test("updates that only have a day count for all of it, but not as from the last
   }
   t.mock.timers.setTime(Date.parse("2026-12-23T05:01:00Z"));
   assert.deepEqual(getShown(), { "4h": [], today: [], yesterday: [today] }, "The next day");
+});
+
+test("rinks with no update time are left out of recent updates, unless they are included", (t) => {
+  setNow(t, SAVED_ON);
+  const recent = makeRink({ lastUpdated: SAVED_ON.toISOString() });
+  const old = makeRink({ lastUpdated: "2026-11-01T17:00:00.000Z" });
+  const undated = makeRink({});
+  const openAndUndated = makeRink({ isOpen: true });
+  const rinks = [undated, recent, old, openAndUndated];
+  const count = (filters: Partial<FilterState>, searchTerm = "") =>
+    countUndatedRinks(rinks, { ...NO_FILTERS, ...filters, searchTerm }, createSearchIndex(rinks));
+
+  assert.equal(filter({}, rinks).length, 4, "Without the filter, they are all there");
+  assert.equal(count({}), 0);
+  for (const lastUpdatedFilter of ["4h", "today", "yesterday", "7d"] as const) {
+    assert.deepEqual(filter({ lastUpdatedFilter }, rinks), [recent]);
+    const included = filter({ lastUpdatedFilter, includeUndated: true }, rinks);
+    assert.deepEqual(new Set(included), new Set([recent, undated, openAndUndated]));
+    for (const includeUndated of [true, false]) {
+      const filters = { lastUpdatedFilter, includeUndated };
+      assert.equal(count(filters), 2);
+      assert.equal(count({ ...filters, showOpenOnly: true }), 1, "Only those that match the rest");
+      assert.equal(count(filters, "nowhere"), 0);
+    }
+  }
+});
+
+test("updates that only have a day may be from the last hours, so they have no update time then", (t) => {
+  setNow(t, SAVED_ON);
+  const today = makeRink({ lastUpdated: "2026-12-22T05:00:00.000Z" });
+  const yesterday = makeRink({ lastUpdated: "2026-12-21T05:00:00.000Z" });
+  const rinks = [today, yesterday];
+  const show = (lastUpdatedFilter: FilterState["lastUpdatedFilter"]) =>
+    filter({ lastUpdatedFilter, includeUndated: true }, rinks);
+  for (const [now, expected] of [
+    ["2026-12-22T05:30:00Z", [today, yesterday]], // Half past midnight
+    ["2026-12-22T08:59:00Z", [today, yesterday]],
+    ["2026-12-22T09:01:00Z", [today]], // The last 4 hours are all from today
+    ["2026-12-23T04:59:00Z", [today]],
+  ] as const) {
+    t.mock.timers.setTime(Date.parse(now));
+    assert.deepEqual(show("4h"), expected, now);
+    assert.deepEqual(filter({ lastUpdatedFilter: "4h" }, rinks), [], now);
+    const filters = { ...NO_FILTERS, lastUpdatedFilter: "today" } as const;
+    assert.equal(countUndatedRinks(rinks, filters, null), 0, "The day is enough for the others");
+  }
 });
 
 test("yesterday is right when the clocks change, and dates that can't be read never pass", (t) => {
@@ -324,8 +372,13 @@ test("a link brings back exactly the same filters", () => {
     for (const showMultipleRinks of [true, false]) {
       for (const lastUpdatedFilter of ["all", "4h", "today", "yesterday", "7d"] as const) {
         for (const searchTerm of ["", "parc", "d'Hibernia & co", "é+%20 #?=,", "🏒"]) {
-          const filters = { showOpenOnly, showMultipleRinks, lastUpdatedFilter, searchTerm };
-          assert.deepEqual(filtersFromQuery(filtersToQuery(filters)), filters);
+          for (const includeUndated of lastUpdatedFilter === "all" ? [false] : [true, false]) {
+            const filters = {
+              ...{ showOpenOnly, showMultipleRinks, lastUpdatedFilter, searchTerm },
+              includeUndated,
+            };
+            assert.deepEqual(filtersFromQuery(filtersToQuery(filters)), filters);
+          }
         }
       }
     }
@@ -339,6 +392,15 @@ test("links are as short as they can be", () => {
     filtersToQuery({ ...NO_FILTERS, lastUpdatedFilter: "4h", searchTerm: "x y" }),
     "?search=x+y&updated=4h"
   );
+  assert.equal(
+    filtersToQuery({ ...NO_FILTERS, lastUpdatedFilter: "7d", includeUndated: true }),
+    "?updated=7d&undated=true"
+  );
+  assert.equal(
+    filtersToQuery({ ...NO_FILTERS, includeUndated: true }),
+    "",
+    "It does nothing alone"
+  );
 });
 
 test("old links with hours open the closest option", () => {
@@ -347,7 +409,14 @@ test("old links with hours open the closest option", () => {
 });
 
 test("links that make no sense turn nothing on", () => {
-  for (const query of ["", "?", "?open=1&multiple=yes&updated=5h", "?x=y", "?%E0%A4%A"]) {
+  for (const query of [
+    "",
+    "?",
+    "?open=1&multiple=yes&updated=5h",
+    "?undated=true",
+    "?x=y",
+    "?%E0%A4%A",
+  ]) {
     assert.deepEqual(filtersFromQuery(query), NO_FILTERS, query);
   }
 });

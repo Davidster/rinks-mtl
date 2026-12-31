@@ -4,6 +4,7 @@ import { distanceKm, isInView, shiftByPixels } from "./mapGeometry.js";
 import { createDetailsPanel, type DetailsPanel } from "./detailsPanel.js";
 import { createDotLayer, type DotLayer, type DotPlace } from "./dotLayer.js";
 import {
+  countUndatedRinks,
   createSearchIndex,
   filterRinks,
   filtersFromQuery,
@@ -641,6 +642,7 @@ function generateNoMatchesHtml(searchTerm: string): string {
     showMultipleRinks: false,
     searchTerm,
     lastUpdatedFilter: "all",
+    includeUndated: false,
   };
   const hiddenCount = filterRinks(rinks, withoutFilters, searchIndex).length;
   return hiddenRinksHtml(hiddenCount, getT(), { isEmpty: true });
@@ -655,6 +657,7 @@ function getFilterState(): FilterState | null {
   const searchInput = document.getElementById("search-input") as HTMLInputElement;
   const mobileSearchInput = document.getElementById("mobile-search-input") as HTMLInputElement;
   const lastUpdatedSelect = document.getElementById("last-updated-filter") as HTMLSelectElement;
+  const undatedCheckbox = document.getElementById("include-undated") as HTMLInputElement;
 
   if (!checkbox || !multipleRinksCheckbox || !hasRinks) {
     return null;
@@ -670,7 +673,32 @@ function getFilterState(): FilterState | null {
     showMultipleRinks: multipleRinksCheckbox.checked,
     searchTerm,
     lastUpdatedFilter,
+    includeUndated: lastUpdatedFilter !== "all" && undatedCheckbox?.checked,
   };
+}
+
+/** The switches that include rinks with no update time, for computers and for phones */
+function getUndatedCheckboxes(): readonly HTMLInputElement[] {
+  return Array.from(document.querySelectorAll<HTMLInputElement>(".undated-switch input"));
+}
+
+/**
+ * Updates the switch above each list that includes the rinks with no update time. It only shows while the
+ * maintenance filter leaves some out, or would without it, and is off again after that filter.
+ */
+function updateUndatedSwitches(filterState: FilterState): void {
+  const t = getT();
+  const count = countUndatedRinks(rinks, filterState, searchIndex);
+  const text = isSingular(count, t) ? t.includeUndatedOne : t.includeUndatedOther;
+  for (const checkbox of getUndatedCheckboxes()) {
+    checkbox.checked = filterState.includeUndated;
+    const label = checkbox.closest<HTMLElement>(".undated-switch");
+    const name = label?.querySelector("span");
+    if (label && name) {
+      label.hidden = count === 0;
+      name.textContent = text.replace("{n}", String(count));
+    }
+  }
 }
 
 /**
@@ -742,6 +770,7 @@ function render(): void {
 
   syncFiltersToMobile();
   updateMaintenanceMenus();
+  updateUndatedSwitches(filterState);
 
   updateAddress(getAddress()); // It has the filters
 
@@ -1105,6 +1134,14 @@ function setUpFilters(): void {
   if (lastUpdatedSelect) {
     lastUpdatedSelect.value = urlParams.lastUpdatedFilter;
     lastUpdatedSelect.addEventListener("change", applyFilter);
+  }
+
+  for (const undatedCheckbox of getUndatedCheckboxes()) {
+    undatedCheckbox.checked = urlParams.includeUndated;
+    undatedCheckbox.addEventListener("change", () => {
+      getUndatedCheckboxes().forEach((other) => (other.checked = undatedCheckbox.checked));
+      applyFilter();
+    });
   }
 
   for (const nearMeCheckbox of getNearMeCheckboxes()) {

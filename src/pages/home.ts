@@ -1,6 +1,7 @@
 import { env } from "../env.js";
 import { MONTREAL_URLS } from "../parsers/montrealRinks.js";
 import { COTE_SAINT_LUC_URLS } from "../parsers/coteSaintLucRinks.js";
+import { DORVAL_URLS } from "../parsers/dorvalRinks.js";
 import { POINTE_CLAIRE_URLS } from "../parsers/pointeClaireRinks.js";
 import {
   filterRinks,
@@ -32,6 +33,7 @@ const SOURCES = [
   { city: "Montréal", urls: MONTREAL_URLS },
   { city: "Pointe-Claire", urls: POINTE_CLAIRE_URLS },
   { city: "Côte-Saint-Luc", urls: COTE_SAINT_LUC_URLS },
+  { city: "Dorval", urls: DORVAL_URLS },
 ];
 
 const CHEVRON_ICON = `<svg class="chip-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>`;
@@ -122,6 +124,15 @@ function filterChipsHtml(
           </label>
         </div>
   `;
+}
+
+/**
+ * Generates the switch above a list that includes the rinks with no update time. map.ts shows it and writes
+ * its name while a filter leaves some out.
+ * @param idPrefix - Prefix for element IDs (empty for desktop, "mobile-" for mobile)
+ */
+function undatedSwitchHtml(idPrefix: string): string {
+  return `<label class="switch undated-switch" hidden><span></span><input type="checkbox" role="switch" id="${idPrefix}include-undated" data-count="filter-undated" /></label>`;
 }
 
 /**
@@ -585,18 +596,23 @@ export function homePage(
     .counting a {
       color: #2477b3;
     }
-    .count-switch {
+    .switch {
       display: flex;
       align-items: center;
       gap: 10px;
-      width: fit-content;
       min-height: 44px;
       color: #2c3e50;
       font-size: 14px;
-      font-weight: 600;
       cursor: pointer;
     }
-    .count-switch input {
+    .switch[hidden] {
+      display: none;
+    }
+    .count-switch {
+      width: fit-content;
+      font-weight: 600;
+    }
+    .switch input {
       appearance: none;
       position: relative;
       flex-shrink: 0;
@@ -608,7 +624,7 @@ export function homePage(
       cursor: pointer;
       transition: background-color 0.15s;
     }
-    .count-switch input::before {
+    .switch input::before {
       content: "";
       position: absolute;
       top: 3px;
@@ -619,17 +635,17 @@ export function homePage(
       background: white;
       transition: transform 0.15s;
     }
-    .count-switch input:checked {
+    .switch input:checked {
       background: #2477b3;
     }
-    .count-switch input:checked::before {
+    .switch input:checked::before {
       transform: translateX(16px);
     }
-    .count-switch input:focus-visible {
+    .switch input:focus-visible {
       outline: 2px solid #2477b3;
       outline-offset: 2px;
     }
-    .count-switch:has(input:disabled) {
+    .switch:has(input:disabled) {
       opacity: 0.6;
       cursor: default;
     }
@@ -1001,6 +1017,15 @@ export function homePage(
       overflow-y: auto;
       padding: 14px 16px;
       background: #eef1f4;
+    }
+    /* A row above the cards, from side to side: this undoes the padding around them */
+    .undated-switch {
+      justify-content: space-between;
+      margin: -14px -16px 14px;
+      padding: 4px 20px;
+      border-bottom: 1px solid #eceff1;
+      background: white;
+      line-height: 1.35;
     }
     .rinks-list {
       display: flex;
@@ -1722,6 +1747,9 @@ export function homePage(
       .list-half .mobile-list .rinks-list-container {
         overflow-y: hidden; /* Pulling it up shows the rest */
       }
+      .undated-switch {
+        padding: 4px 16px; /* Lines up with the header */
+      }
       .details .data-warning {
         padding: 10px 20px;
       }
@@ -1895,7 +1923,7 @@ export function homePage(
             <p>${t.countingWhat.replace("{goatcounter}", '<a href="https://www.goatcounter.com/help/privacy" target="_blank" rel="noopener noreferrer">GoatCounter</a>')}</p>
             <p>${t.countingChoice}</p>
             <!-- See public/visits.ts -->
-            <label class="count-switch"><input type="checkbox" role="switch" id="count-visits" checked />${t.allowAnalytics}</label>
+            <label class="switch count-switch"><input type="checkbox" role="switch" id="count-visits" checked />${t.allowAnalytics}</label>
           </details>
         </div>
       </div>
@@ -1919,6 +1947,7 @@ export function homePage(
       <!-- The space keeps the list from moving down when map.ts fills this -->
       <p class="results-summary" aria-live="polite">&nbsp;</p>
       <div class="rinks-list-container">
+        ${undatedSwitchHtml("")}
         <div class="rinks-list" id="rinks-list">${listHtml}</div>
       </div>
       <!-- A park's details, shown while the body has the class details-open. Filled by map.ts, except
@@ -1943,6 +1972,7 @@ export function homePage(
         </button>
       </div>
       <div class="rinks-list-container" id="mobile-list-scroller" inert>
+        ${undatedSwitchHtml("mobile-")}
         <div class="rinks-list" id="mobile-rinks-list">
           <!-- Rinks list will be populated by JavaScript -->
         </div>

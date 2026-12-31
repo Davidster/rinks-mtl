@@ -108,21 +108,28 @@ export class Site {
    * condition, since that takes the most space.
    * @param drawing - How the map draws the dots, or null to block Google Maps. Google has a monthly
    *   limit, so this only loads it for tests that need it.
-   * @param data - How old the server's rinks are, or null if it has none
+   * @param data - How old the server's rinks are, or null if it has none, and whether the first ones have no
+   *   update time
    */
   async open(
     path: string,
     drawing: Drawing | null,
-    { ageMs = 0, isCityDown = false }: { ageMs?: number | null; isCityDown?: boolean } = {}
+    {
+      ageMs = 0,
+      isCityDown = false,
+      areUndated = false,
+    }: { ageMs?: number | null; isCityDown?: boolean; areUndated?: boolean } = {}
   ): Promise<void> {
     const age = Date.now() - SAVED_ON.getTime();
     const hasRinks = ageMs !== null;
+    const prepare = (rinks: readonly Rink[]): readonly Rink[] =>
+      addConditions(rinks).map((rink, index) =>
+        areUndated && index < 10 ? { ...rink, lastUpdated: null, lastUpdatedRaw: "" } : rink
+      );
     const status = { version: hasRinks ? "1" : null, ageMs, isCityDown, sources: [] };
     const body = JSON.stringify(
       {
-        rinks: hasRinks
-          ? { fr: addConditions(savedRinks.fr), en: addConditions(savedRinks.en) }
-          : null,
+        rinks: hasRinks ? { fr: prepare(savedRinks.fr), en: prepare(savedRinks.en) } : null,
         ...status,
       },
       (key, value: unknown) =>
