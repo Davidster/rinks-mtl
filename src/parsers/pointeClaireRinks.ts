@@ -46,9 +46,9 @@ interface Place {
 }
 
 /**
- * Checked by hand on 2026-12-29: every park's position is inside it on OpenStreetMap. Those on the
- * city's pages are next to the park for 4 of them, and 240 m away for Cedar Park Heights. Parks that
- * aren't here are where the city says (see addPlaces).
+ * Checked by hand on 2026-12-29: every park's position is inside it on OpenStreetMap. The one on the
+ * city's page was outside for 5 of them (see cities/pointe-claire.md). Parks that aren't here are where
+ * the city says (see getNewPlaces).
  */
 const PLACES: readonly Place[] = [
   {

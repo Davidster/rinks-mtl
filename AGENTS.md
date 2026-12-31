@@ -89,12 +89,20 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
 
 ## Where the rinks come from
 
+**Before you touch a city's rinks, read its file in `cities/`:** where they come from, what the words mean, where the points
+are from and how good they are, and what to do when a park is new. When you learn something new about a city, write it there.
+This section has what they share.
+
 - Every rink has one `city`, where it is, and one `source`, where we read about it: for now, Montreal, Pointe-Claire,
   Côte-Saint-Luc and Dorval.
   Several sources can be in the same city, and one source could have rinks in several cities, so never guess one from the
   other.
-- To add a source, write its parser in `src/parsers`, and add it to `combineRinkStores` in `src/server.ts`, with the name
-  that warnings call it, and to `SOURCES` in `src/pages/home.ts`, which the information window lists.
+- To add a source:
+  - Write its parser in `src/parsers`, and add it to `combineRinkStores` in `src/server.ts`, with the name that warnings
+    call it, and to `SOURCES` in `src/pages/home.ts`, which the information window lists.
+  - Write its file in `cities/`, with the same headings as the others. Say what surprised you and what the user decided,
+    not what the code already says.
+  - Look for the city's points everywhere, also in what its maps load: Dorval's were missed at first.
 - `src/services/allRinks.ts` puts the sources' rinks together. Each source has its own `rinkStore`, so one that is slow
   or down keeps its old rinks and doesn't change anything for the others. A new version of the site waits up to 2 minutes
   for the small ones, but never goes live without Montreal's.
@@ -103,69 +111,25 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
   open, every hour otherwise. If that fails, it keeps the old copy and tries again
   after 1, 2, 4... up to 30 minutes. Requests never wait for the city's site,
   except the first ones after the server starts.
-- `src/parsers/pointeClaireRinks.ts` reads the one table that has all of Pointe-Claire's rinks, on the city's page about
-  its outdoor rinks. It fails if the columns change or the date is missing, so that we keep the old rinks rather than
-  show wrong ones.
-  - The table doesn't say where the parks are, so `PLACES` has their positions, written by hand and checked on
-    2026-12-29. A new park is where the city's page about it says, right away, like Montreal's. The user chose this on
-    2026-12-29, over leaving it off the map until it is checked. That can be a bit off: the city's points were outside the
-    park for 4 of the 10 parks. A new place whose link has no coordinates is only in the list, not on the map.
-  - The logs say "[CHECK] Pointe-Claire has a new place" until it is checked, and "a new status" for words other than
-    "Open" and "Closed", which count as closed.
-  - The city's page about each park hardly says more than "Hockey, Skating", so "City page" opens the page with the table. The end of
-    the park's address on our site is its `pageName` instead.
-- `src/parsers/coteSaintLucRinks.ts` reads Côte-Saint-Luc's table, which has both languages in every cell. "Good" means open,
-  and also shows as the condition of the ice. It fails or logs a `[CHECK]` in the same cases as Pointe-Claire's.
-  - The city's site sometimes answers with an old copy of a page: on 2026-12-29, the English one was 4 days behind the
-    French one. So it reads both, and uses the one with the latest date.
-  - "City page" opens the city's page about the park. Those of the 4 smaller parks describe the rink and link to the table,
-    and the Annex's has its hours. Centennial Lake has no page of its own, so it opens Trudeau Park's.
-  - The table only says the day. Those updates count as from midnight, when that day starts, so that they never look more
-    recent than they are, and `rinkText.ts` shows no time for midnight. The user chose this on 2026-12-29.
-  - `PLACES` has the names, addresses, types and positions, written by hand and checked on 2026-12-29. The types are the
-    headings of the lists under the table, word for word. A new park keeps the table's words, and is where the city's
-    page about it says if those lists link to it.
-  - Write "Côte-Saint-Luc" with both hyphens, its official name, although the city writes "Côte Saint-Luc".
-- `src/parsers/dorvalRinks.ts` reads the cards on Dorval's page about winter facilities, without its snow hills and trails.
-  It fails or logs a `[CHECK]` in the same cases as the others, and also when its two pages don't agree about a rink.
-  - The city never says when it updated a rink. The park's details then say "Status update time unknown", and the cards
-    in the lists say nothing. The user chose this on 2026-12-30.
-  - Each language comes from its own page. The English one can have French words, like "Fermée".
-  - "City page" opens the page at the rink's card (`#...`), which has its hours. There are no pages about each rink.
-  - `PLACES` has the names, addresses, types and positions, written by hand and checked on 2026-12-30. The names and types
-    are the two parts of the city's titles, like "Courtland Park" and "Outdoor Ice Rink". The positions are
-    from the city's map, except the covered rink's, which that map has on the street. The user chose the spot where the
-    road reaches it, so that directions lead there.
-  - The city's interactive map loads every place and its position from https://www.ville.dorval.qc.ca/api/v1/pois. A rink's
-    `slug` there is the end of its link on our site's "City page", in French. The code only reads it for a new rink, which
-    is then where the city says right away, with the city's title, like in the other cities. Check it like any new park,
-    then add it to `PLACES`. A rink that isn't in that file is only in the list.
+- The parsers fail if a page isn't like it was, so that we keep the old rinks rather than show wrong ones. A status that they
+  don't know counts as closed. The small cities' parsers also log it with `[CHECK]`, but Montreal's doesn't.
+- The small cities' parsers have `PLACES`, with what the city's page doesn't say about its parks, written by hand and checked.
+  A new park is where the city says, right away, and is logged with `[CHECK]` until it is checked. The user chose this on
+  2026-12-29, over leaving it off the map until then. If the city has no point for it, it is only in the list.
+- "City page" opens the city's page about the park if that says something useful about its rinks, and otherwise the page with
+  the statuses. The end of the park's address on our site is its `pageName` if its link can't be used for that.
+- An update with a day but no time counts as from midnight, when that day starts, so that it never looks more recent than it
+  is, and `rinkText.ts` shows no time for midnight. The user chose this on 2026-12-29.
+- If a city never says when it updated a rink, the park's details say "Status update time unknown", and the cards in the lists
+  say nothing. The user chose this on 2026-12-30.
 - Rinks in one park share a dot and a page, unless we know that they are over 100 m apart, like Trudeau Park's two in
-  Côte-Saint-Luc, which are 134 m apart. The user chose this for every city on 2026-12-29, so that big parks keep where their
-  rinks are. `mergeClosePlaces` in `parkPositions.ts` does it, only for Montreal so far: use it for sources that give
-  every rink its own position, like Longueuil's.
+  Côte-Saint-Luc. The user chose this for every city on 2026-12-29, so that big parks keep where their rinks are.
+  `mergeClosePlaces` in `parkPositions.ts` does it, only for Montreal so far: use it for sources that give every rink its own
+  position, like Longueuil's.
 - **`[CHECK]` in the logs** is what someone has to look at, like a new status. Railway shows every warning as an error, over
   600 a day, so search for the tag, not the level. Use `logToCheck` for these. At the start of every session, search
   the last day of the live site's logs for it, and tell the user what is there.
 - Every request to a city's site goes through `src/parsers/cityPage.ts`, which says that it comes from patinou.ca.
-- `src/services/parkPositions.ts` finds where the rinks are, from the coordinates on the city's page
-  about each park. They are saved in `park_positions.json`, so only new parks' pages are read. Don't
-  look up the addresses instead: some are wrong, or differ between French and English. The city's
-  coordinates can be far from the rinks, mostly in big parks: correct those in `CORRECTED_POSITIONS`.
-- `src/services/iceConditions.ts` adds the condition of the ice, like "Déblayée et resurfacée", which is only on the
-  city's page about each park. It reads a page again right away when the listing has a new date or status for one of
-  its rinks, and finds the right rink by its type, date and status. All 226 matched on 2026-12-28, in both languages.
-  - It reads 10 pages at a time. On 2026-12-28, 15 took 17 seconds instead of 21, more than that wasn't faster, and the
-    city's site got slower with each step. Don't measure that again without a good reason: it takes over 1,000 requests.
-  - Show the city's exact words, also when the English ones are odd, like "Out of order" for "Non praticable".
-  - After every deploy, it reads all 298 pages, those of open rinks first, and visitors stay on the old version in
-    the meantime (see `/health`). A refresh waits 3 seconds for new conditions at most: open pages get the rest later.
-  - The city may change a condition without changing the date: we don't know. So it also reads the pages of parks with
-    an open rink again every hour, and the others every day. The `[ICE]` logs say "changed without a new date" when
-    that finds something. If they never do after a few busy weeks, it could be done less often.
-  - The dev server keeps what it read in `ice_conditions.json`, which isn't in the repo.
-  - The `[ICE]` logs say when a page didn't have what the listing says. If that is most of them, the city probably
-    changed its pages.
 - **Check new parks' positions.** At the start of every session, compare the `hyperlink`s of Montreal's rinks on
   https://patinou.ca/api/rinks with `park_positions.json`, where `checked` is the date that
   a position was checked. For the other cities, compare the rinks' `pageName`s with those in their parser's `PLACES` instead:
@@ -174,11 +138,9 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
   - Make sure that the dot is inside the right park, with a source other than the city: the park or a
     rink on OpenStreetMap, or the address. Anywhere inside the park is good enough: it doesn't have to
     be on the ice.
-  - If it is good, add `checked` with today's date to both languages' pages in `park_positions.json`.
-    The dev server adds the positions of new parks to that file.
+  - If it is good, do what the city's file in `cities/` says: add `checked` with today's date to both languages' pages in
+    `park_positions.json` for Montreal, or add the park to `PLACES` for the others.
   - If it isn't, or you can't tell, don't mark it: tell the user.
-  - All 149 parks were checked on 2026-12-24. For about 25 big ones, no source showed exactly where in
-    the park the rink is.
 - An open rink that wasn't updated for 3 days stays green and under "Open now", since we never contradict the city, but
   its date stands out (`getOldOpenRink` in `src/public/rinkText.ts`). The user chose the 3 days on 2026-12-28, as a
   judgment call. Closed rinks don't get this: 141 of Montreal's 222 had not been updated in over a month, which means
