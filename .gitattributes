@@ -1,0 +1,2 @@
+# The same line endings on every computer. Otherwise, Git for Windows changes them, and the lint fails.
+* text=auto eol=lf
