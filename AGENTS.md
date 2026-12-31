@@ -179,6 +179,8 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
   its date stands out (`getOldOpenRink` in `src/public/rinkText.ts`). The user chose the 3 days on 2026-12-28, as a
   judgment call. Closed rinks don't get this: 141 of Montreal's 222 had not been updated in over a month, which means
   nothing.
+  - Open rinks with no date, like Dorval's, don't get the warning sign either: they would have it all winter, and people
+    would learn to ignore it. The user chose this on 2026-12-30.
 - The "Recently updated" filter counts in whole days, except "Last 4 h", since some cities only say the day of an update. The
   user chose this on 2026-12-29. Rinks with no update time are left out: all of Dorval's, and in "Last 4 h", also those with only a
   day that could be in those hours. While there are some that match the other filters, a switch above the results says
