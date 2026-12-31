@@ -133,10 +133,13 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
   - Each language comes from its own page. The English one can have French words, like "Fermée".
   - "City page" opens the page at the rink's card (`#...`), which has its hours. There are no pages about each rink.
   - `PLACES` has the names, addresses, types and positions, written by hand and checked on 2026-12-30. The names and types
-    are the two parts of the city's titles, like "Courtland Park" and "Outdoor Ice Rink". The covered rink
-    isn't on OpenStreetMap: the user chose the spot on Google Maps, where the road reaches it,
-    so that directions lead there. The page has no positions, so a new place keeps the city's
-    title and is only in the list.
+    are the two parts of the city's titles, like "Courtland Park" and "Outdoor Ice Rink". The positions are
+    from the city's map, except the covered rink's, which that map has on the street. The user chose the spot where the
+    road reaches it, so that directions lead there.
+  - The city's interactive map loads every place and its position from https://www.ville.dorval.qc.ca/api/v1/pois. A rink's
+    `slug` there is the end of its link on our site's "City page", in French. The code only reads it for a new rink, which
+    is then where the city says right away, with the city's title, like in the other cities. Check it like any new park,
+    then add it to `PLACES`. A rink that isn't in that file is only in the list.
 - Rinks in one park share a dot and a page, unless we know that they are over 100 m apart, like Trudeau Park's two in
   Côte-Saint-Luc, which are 134 m apart. The user chose this for every city on 2026-12-29, so that big parks keep where their
   rinks are. `mergeClosePlaces` in `parkPositions.ts` does it, only for Montreal so far: use it for sources that give

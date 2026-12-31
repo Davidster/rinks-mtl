@@ -1,18 +1,24 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { CityUnreachableError } from "../../src/parsers/cityPage.js";
-import { DORVAL_URLS, getDorvalRinks } from "../../src/parsers/dorvalRinks.js";
+import { DORVAL_MAP_URL, DORVAL_URLS, getDorvalRinks } from "../../src/parsers/dorvalRinks.js";
 import { getDorvalPage, getLogsToCheck, hideLogs } from "./fakeCity.js";
 
 hideLogs();
 
 const SAVED = { en: getDorvalPage("en"), fr: getDorvalPage("fr") };
 
-/** Replaces Dorval's site until the test ends */
-function usePages(t: TestContext, pages: typeof SAVED): void {
-  t.mock.method(globalThis, "fetch", (input: string) =>
-    Promise.resolve(new Response(input === DORVAL_URLS.en ? pages.en : pages.fr))
-  );
+/**
+ * Replaces Dorval's site until the test ends.
+ * @param map - What its interactive map loads, or null if that is down
+ */
+function usePages(t: TestContext, pages: typeof SAVED, map: string | null = null): void {
+  t.mock.method(globalThis, "fetch", (input: string) => {
+    if (input === DORVAL_MAP_URL) {
+      return Promise.resolve(new Response(map, { status: map === null ? 503 : 200 }));
+    }
+    return Promise.resolve(new Response(input === DORVAL_URLS.en ? pages.en : pages.fr));
+  });
 }
 
 /** Changes the saved pages, in the first place that has this text in each language */
@@ -62,7 +68,7 @@ test("reads all the details of a rink, which has no date", async (t) => {
   const { en, fr } = await getDorvalRinks();
   const both = {
     ...{ lastUpdatedRaw: "", lastUpdated: null, isOpen: false },
-    ...{ city: "Dorval", source: "dorval", lat: 45.4444, lng: -73.7668 },
+    ...{ city: "Dorval", source: "dorval", lat: 45.44432, lng: -73.76765 },
   };
   assert.deepEqual(en[2], {
     ...both,
@@ -97,22 +103,67 @@ test("a status that it doesn't know counts as closed, and is logged", async (t) 
   }
 });
 
-test("a new place is only in the list, with the city's title, until someone adds it", async (t) => {
-  const logs = getLogsToCheck(t);
-  const anchor = "outdoor-ice-rink-stream-avenue";
-  usePages(t, { ...SAVED, en: SAVED.en.replace(`"accordion-${anchor}"`, '"accordion-new-rink"') });
-  const { en } = await getDorvalRinks();
-  assert.equal(en.length, 6);
-  const { name, type, address, lat, hyperlink } = en[2] ?? {};
-  assert.deepEqual(
-    [name, type, address, lat, hyperlink],
+test("a new place is where the city's map says, until someone adds it", async (t) => {
+  const anchors = {
+    en: "outdoor-ice-rink-stream-avenue",
+    fr: "patinoire-exterieure-avenue-stream",
+  };
+  const rename = (page: string, from: string, to: string) =>
+    page.replace(`"accordion-${from}"`, `"accordion-${to}"`);
+  const pages = {
+    en: rename(SAVED.en, anchors.en, "new-rink"),
+    fr: rename(SAVED.fr, anchors.fr, "nouvelle-patinoire"),
+  };
+  // Like the city's file
+  const makeMap = (slug: string) =>
+    `{"status":"success","data":{"pois":[{"id":269,"slug":"district-1","position":{"lat":null,"lng":null},"kml":null},{"id":500,"title":"Patinoire","slug":"${slug}","position":{"lat":45.44432,"lng":-73.76765},"kml":null}]}}`;
+
+  for (const [reason, saved, map, isOnMap] of [
+    ["it is on the map", pages, makeMap("nouvelle-patinoire"), { en: true, fr: true }],
+    ["it isn't on the map", pages, makeMap("autre"), { en: false, fr: false }],
+    ["the map is down", pages, null, { en: false, fr: false }],
     [
-      ...["Courtland Park Outdoor Ice rink", "Courtland Park Outdoor Ice rink", "", undefined],
-      `${DORVAL_URLS.en}#new-rink`,
-    ]
-  );
-  assert.equal(logs.length, 1);
-  assert.match(logs[0] ?? "", /new place, which is not on the map: "Courtland Park/);
+      "only the French page has it",
+      { ...pages, en: SAVED.en },
+      makeMap("nouvelle-patinoire"),
+      { en: true, fr: true },
+    ],
+    [
+      "only the English page has it",
+      { ...pages, fr: SAVED.fr },
+      makeMap("nouvelle-patinoire"),
+      { en: false, fr: true },
+    ],
+  ] as const) {
+    await t.test(`when ${reason}`, async (t) => {
+      const logs = getLogsToCheck(t);
+      usePages(t, saved, map);
+      const { en, fr } = await getDorvalRinks();
+      assert.deepEqual([en.length, fr.length], [6, 6]);
+      assert.deepEqual(
+        [en[2]?.lat !== undefined, fr[2]?.lat !== undefined],
+        [isOnMap.en, isOnMap.fr]
+      );
+      const newRinks = [en[2], fr[2]].filter((rink) => /new|nouvelle/.test(rink?.pageName ?? ""));
+      assert.equal(logs.length, newRinks.length);
+      assert.ok(newRinks.length > 0);
+      for (const [index, rink] of newRinks.entries()) {
+        assert.match(rink?.name ?? "", /^(Courtland Park Outdoor|Patinoire extérieure du parc)/);
+        assert.equal(rink?.type, rink?.name, "The city's title");
+        assert.equal(rink?.address, "");
+        assert.ok(rink?.hyperlink.endsWith(`#${rink.pageName}`));
+        if (rink?.lat !== undefined) {
+          assert.deepEqual([rink.lat, rink.lng], [45.44432, -73.76765]);
+        }
+        const where =
+          rink?.lat === undefined ? /which is not on the map/ : /where the city's map says/;
+        assert.ok(
+          logs.some((line) => where.test(line)),
+          `${index}`
+        );
+      }
+    });
+  }
 });
 
 test("fails rather than show what it can't be sure of", async (t) => {

@@ -6,7 +6,7 @@
 import { parse } from "node-html-parser";
 import type { RinksByLanguage } from "../services/rinkStore.js";
 import type { Rink } from "../types/rink.js";
-import { cleanText, fetchRinksPage, logToCheck } from "./cityPage.js";
+import { cleanText, fetchCityPage, fetchRinksPage, logToCheck } from "./cityPage.js";
 
 const SITE_URL = "https://www.ville.dorval.qc.ca";
 
@@ -18,6 +18,17 @@ export const DORVAL_URLS: Texts = {
   en: `${SITE_URL}/en/leisure-and-culture/sport-and-leisure-activities/winter-facilities-conditions`,
   fr: `${SITE_URL}/fr/loisirs-et-culture/activites-de-sports-et-de-loisirs/etat-des-installations-hivernales`,
 };
+
+/**
+ * What the city's interactive map loads: every place on it, with its position. Without the cookie that the
+ * English map sets, the names are French. A rink's "slug" there is the anchor of its card.
+ */
+export const DORVAL_MAP_URL = `${SITE_URL}/api/v1/pois`;
+
+const MAP_TIME_LIMIT_MS = 10 * 1000;
+
+/** A place in that file. Those without a position have null instead of the numbers. */
+const MAP_PLACE = /"slug":"([\w-]+)","position":\{"lat":(-?[\d.]+),"lng":(-?[\d.]+)\}/g;
 
 /** The French words can be on the English page too */
 const OPEN = ["open", "ouvert", "ouverte"];
@@ -48,8 +59,8 @@ const COVERED_RINK: Texts = {
 };
 
 /**
- * The places, checked by hand on 2026-12-30: every position is inside the park on OpenStreetMap, or for the
- * covered rink, right in front of it on Google Maps. The city's page has no positions.
+ * The places, checked by hand on 2026-12-30. The positions are from the city's map, and inside the parks on
+ * OpenStreetMap. Only the covered rink's is ours, since the city's was on the street, 110 m away.
  */
 const PLACES: readonly Place[] = [
   {
@@ -75,7 +86,7 @@ const PLACES: readonly Place[] = [
       en: "surrey-aquatic-and-community-centre",
       fr: "centre-aquatique-et-communautaire-surrey",
     },
-    ...{ lat: 45.4542, lng: -73.7727 },
+    ...{ lat: 45.45357, lng: -73.7729 },
   },
   {
     anchor: { en: "outdoor-ice-rink-stream-avenue", fr: "patinoire-exterieure-avenue-stream" },
@@ -83,7 +94,7 @@ const PLACES: readonly Place[] = [
     address: { en: "291 Stream Avenue", fr: "291, avenue Stream" },
     type: OUTDOOR_RINK,
     pageName: { en: "courtland-park", fr: "parc-courtland" },
-    ...{ lat: 45.4444, lng: -73.7668 },
+    ...{ lat: 45.44432, lng: -73.76765 },
   },
   {
     anchor: {
@@ -94,7 +105,7 @@ const PLACES: readonly Place[] = [
     address: { en: "88 Saint-Charles Avenue", fr: "88, avenue Saint-Charles" },
     type: OUTDOOR_RINK,
     pageName: { en: "saint-charles-park", fr: "parc-saint-charles" },
-    ...{ lat: 45.4398, lng: -73.72913 },
+    ...{ lat: 45.43928, lng: -73.72919 },
   },
   {
     anchor: { en: "ice-surface", fr: "aire-de-glace" },
@@ -105,7 +116,7 @@ const PLACES: readonly Place[] = [
     },
     type: ICE_SURFACE,
     pageName: { en: "pine-beach-park", fr: "parc-pine-beach" },
-    ...{ lat: 45.4397, lng: -73.7611 },
+    ...{ lat: 45.44023, lng: -73.76164 },
   },
   {
     anchor: { en: "ice-surface-arboretum", fr: "aire-de-glace-arboretum" },
@@ -113,7 +124,7 @@ const PLACES: readonly Place[] = [
     address: { en: "1335 Lakeshore Drive", fr: "1335, chemin du Bord-du-Lac" },
     type: ICE_SURFACE,
     pageName: { en: "arboretum-trail", fr: "sentier-de-l-arboretum" },
-    ...{ lat: 45.44, lng: -73.756 }, // Between the library and the community centre
+    ...{ lat: 45.43989, lng: -73.75457 }, // The community centre at that address
   },
 ];
 
@@ -153,12 +164,76 @@ function isOneOf(status: string, words: readonly string[]): boolean {
   return words.includes(status.toLowerCase());
 }
 
+type Position = Pick<Place, "lat" | "lng">;
+
+function findPlace(anchor: string, lang: Language): Place | undefined {
+  return PLACES.find((place) => place.anchor[lang] === anchor);
+}
+
 /**
- * Makes a rink from its card. New places keep the city's title, and are only in the list, since the city
- * doesn't say where they are.
+ * Gets the positions on the city's map, by their French anchor. Empty if that fails, since the rinks are
+ * worth showing without it.
  */
-function makeRink({ anchor, title, status }: Card, lang: Language): Rink {
-  const place = PLACES.find((known) => known.anchor[lang] === anchor);
+async function getMapPositions(): Promise<ReadonlyMap<string, Position>> {
+  try {
+    const places = await fetchCityPage(DORVAL_MAP_URL, AbortSignal.timeout(MAP_TIME_LIMIT_MS));
+    return new Map(
+      [...places.matchAll(MAP_PLACE)].map(([, anchor = "", lat, lng]) => [
+        anchor,
+        { lat: Number(lat), lng: Number(lng) },
+      ])
+    );
+  } catch (error) {
+    console.error("[FETCH] Can't read Dorval's map:", error);
+    return new Map();
+  }
+}
+
+/**
+ * Finds where new places are, and logs them until someone checks them and adds them to PLACES. The map only
+ * has the French anchors, so the English page's first new place is the French one's first, and so on.
+ * @returns The positions by anchor in each language, without those that the map doesn't have
+ */
+async function getNewPositions(
+  pages: Readonly<Record<Language, readonly Card[]>>
+): Promise<Readonly<Record<Language, ReadonlyMap<string, Position>>>> {
+  const positions = { en: new Map<string, Position>(), fr: new Map<string, Position>() };
+  const getNew = (lang: Language): readonly Card[] =>
+    pages[lang].filter(({ anchor }) => !findPlace(anchor, lang));
+  const newCards = { en: getNew("en"), fr: getNew("fr") };
+  if (newCards.en.length === 0 && newCards.fr.length === 0) {
+    return positions;
+  }
+
+  const onMap = await getMapPositions();
+  const isSame = newCards.en.length === newCards.fr.length;
+  for (const lang of ["fr", "en"] as const) {
+    newCards[lang].forEach(({ anchor, title }, index) => {
+      const frenchAnchor = lang === "fr" ? anchor : isSame ? newCards.fr[index]?.anchor : undefined;
+      const position = onMap.get(frenchAnchor ?? "");
+      if (position) {
+        positions[lang].set(anchor, position);
+      }
+      const where = position ? "where the city's map says" : "not on the map";
+      logToCheck(
+        `Dorval has a new place, which is ${where}: "${title}" ${DORVAL_URLS[lang]}#${anchor}`
+      );
+    });
+  }
+  return positions;
+}
+
+/**
+ * Makes a rink from its card. New places keep the city's title. They are only in the list if we don't know
+ * where they are.
+ */
+function makeRink(
+  { anchor, title, status }: Card,
+  newPositions: ReadonlyMap<string, Position>,
+  lang: Language
+): Rink {
+  const place = findPlace(anchor, lang);
+  const { lat, lng } = place ?? newPositions.get(anchor) ?? {};
   return {
     type: place?.type[lang] ?? title,
     iceStatus: status,
@@ -170,22 +245,18 @@ function makeRink({ anchor, title, status }: Card, lang: Language): Rink {
     address: place?.address[lang] ?? "",
     city: "Dorval",
     source: "dorval",
-    ...(place ? { pageName: place.pageName[lang], lat: place.lat, lng: place.lng } : {}),
+    pageName: place?.pageName[lang] ?? anchor,
+    ...(lat !== undefined && lng !== undefined ? { lat, lng } : {}),
   };
 }
 
 /**
- * Logs what someone has to look at: new places, statuses that we don't know, and rinks that are open in
- * one language and closed in the other.
+ * Logs the statuses that someone has to look at: those that we don't know, and rinks that are open in one
+ * language and closed in the other.
  */
-function logSurprises(pages: Readonly<Record<Language, readonly Card[]>>): void {
+function logOddStatuses(pages: Readonly<Record<Language, readonly Card[]>>): void {
   for (const lang of ["en", "fr"] as const) {
-    for (const { anchor, title, status } of pages[lang]) {
-      if (!PLACES.some((known) => known.anchor[lang] === anchor)) {
-        logToCheck(
-          `Dorval has a new place, which is not on the map: "${title}" ${DORVAL_URLS[lang]}#${anchor}`
-        );
-      }
+    for (const { status } of pages[lang]) {
       if (!isOneOf(status, OPEN) && !isOneOf(status, CLOSED)) {
         logToCheck(`Dorval has a new status, which counts as closed: "${status}"`);
       }
@@ -210,9 +281,10 @@ export async function getDorvalRinks(): Promise<RinksByLanguage> {
     parsePage(await fetchRinksPage(url));
   const [en, fr] = await Promise.all([read(DORVAL_URLS.en), read(DORVAL_URLS.fr)]);
   console.info(`[FETCH] Read ${en.length} rinks of Dorval`);
-  logSurprises({ en, fr });
+  logOddStatuses({ en, fr });
+  const newPositions = await getNewPositions({ en, fr });
   return {
-    en: en.map((card) => makeRink(card, "en")),
-    fr: fr.map((card) => makeRink(card, "fr")),
+    en: en.map((card) => makeRink(card, newPositions.en, "en")),
+    fr: fr.map((card) => makeRink(card, newPositions.fr, "fr")),
   };
 }
