@@ -112,12 +112,14 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
     park for 4 of the 10 parks. A new place whose link has no coordinates is only in the list, not on the map.
   - The logs say "[CHECK] Pointe-Claire has a new place" until it is checked, and "a new status" for words other than
     "Open" and "Closed", which count as closed.
-  - The city's page about each park says nothing about its rinks, so "City page" opens the page with the table. The end of
+  - The city's page about each park hardly says more than "Hockey, Skating", so "City page" opens the page with the table. The end of
     the park's address on our site is its `pageName` instead.
 - `src/parsers/coteSaintLucRinks.ts` reads Côte-Saint-Luc's table, which has both languages in every cell. "Good" means open,
   and also shows as the condition of the ice. It fails or logs a `[CHECK]` in the same cases as Pointe-Claire's.
   - The city's site sometimes answers with an old copy of a page: on 2026-12-29, the English one was 4 days behind the
-    French one. So it reads both, and uses the one with the latest date. "City page" can still open the old one.
+    French one. So it reads both, and uses the one with the latest date.
+  - "City page" opens the city's page about the park. Those of the 4 smaller parks describe the rink and link to the table,
+    and the Annex's has its hours. Centennial Lake has no page of its own, so it opens Trudeau Park's.
   - The table only says the day. Those updates count as from midnight, when that day starts, so that they never look more
     recent than they are, and `rinkText.ts` shows no time for midnight. The user chose this on 2026-12-29.
   - `PLACES` has the names, addresses, types and positions, written by hand and checked on 2026-12-29. The types are the

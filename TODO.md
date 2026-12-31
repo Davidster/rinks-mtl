@@ -55,10 +55,18 @@ Done: every rink has a city and a source, and each source loads by itself. An op
 without an update, and the parks' addresses have their city (see `AGENTS.md`). None of this is online yet: it stays on the
 `more-cities` branch until there is a new city or two.
 
-- [ ] **First cities, in this order: Pointe-Claire (done), Côte-Saint-Luc (done), Candiac.** They all had an open rink on
-      2026-12-28, and give every rink a status. In Côte-Saint-Luc, "Good" means open.
+- [ ] **First cities, in this order: Pointe-Claire (done), Côte-Saint-Luc (done), Dorval, Candiac.** Then this goes online.
+      The user chose this on 2026-12-30.
+  - [Dorval](https://www.ville.dorval.qc.ca/en/leisure-and-culture/sport-and-leisure-activities/winter-facilities-conditions)
+    has 6 rinks with a status, but never says when it updated them. They all have opening hours.
 - [ ] **Try some old links right after this goes online**, also on patinoiresmtl.ca, which redirect twice: no test can check
       Cloudflare's part. Then look at the visits from Google, since this comes soon after the move to patinou.ca.
+- [ ] **Apply to be one of Cloudflare's [verified bots](https://developers.cloudflare.com/bots/concepts/bot/verified-bots/)**,
+      first thing after these cities are online. Laval, Terrebonne, Longueuil, Brossard, Kirkland and Boucherville use
+      Cloudflare, which stops our server, although their `robots.txt` allows it (checked on 2026-12-30). It needs:
+  - a page on the site about our bot, with a contact address (see "Later")
+  - signed requests, and following each site's `robots.txt` in our code
+  - the user's application, from their Cloudflare account. Each city can still block us after that.
 - [ ] **Show what each city lists.** Decided on 2026-12-28: parks that it no longer lists are hidden, also in spring. If its
       page can't be read, keep the rinks that we had.
 - [ ] **Then the others, once they have an open rink.** Vaudreuil-Dorion had one, but only for its residents.
@@ -152,6 +160,9 @@ without an update, and the parks' addresses have their city (see `AGENTS.md`). N
     hide a schedule that looks wrong. It can't see everything, like new hours in a picture. For that, Claude
     could compare the pages at the start of a session, or Claude Haiku could do it every day, for
     about US$0.40 a month for 6 rinks (an estimate).
+  - **Refrigerated rinks with detailed schedules should make that obvious**, so that people know that they can't just show
+    up and play. The user said this on 2026-12-30, and wants to keep the design open until we start on schedules. Until
+    then, we only show the city's status. Other cities have such rinks too: Dorval, Côte-Saint-Luc (the Annex) and Candiac.
   - **In English**, the city's pages can be behind: that notice was only on the French one.
   - `iceConditions.ts` already reads the same pages: when a rink's date or status changes, and otherwise every hour
     for parks with an open rink, and every day for the others.

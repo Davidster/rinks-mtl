@@ -31,7 +31,10 @@ const CLOSED = ["fermé", "closed"];
 const WITH_BOARDS: Texts = { en: "Rinks with boards", fr: "Patinoires avec bandes" };
 const WITHOUT_BOARDS: Texts = { en: "Rinks without boards", fr: "Patinoires sans bandes" };
 
-/** The address of the city's page about a park */
+/** How the addresses of the city's pages about parks start */
+const PARK_PAGES: Texts = { en: `${SITE_URL}/en/place/`, fr: `${SITE_URL}/fr/lieu/` };
+
+/** The whole address of one of those pages */
 const PARK_PAGE = /^https:\/\/cotesaintluc\.org\/(en\/place|fr\/lieu)\/[\w-]+\/$/;
 
 /** Where the park is, on that page */
@@ -43,6 +46,8 @@ interface Place {
   readonly name: Texts;
   readonly address: Texts;
   readonly type: Texts;
+  /** How the address of the city's page about it ends */
+  readonly cityPageName: Texts;
   /** How its address on our site ends */
   readonly pageName: Texts;
   readonly lat: number;
@@ -60,6 +65,7 @@ const PLACES: Readonly<Record<string, Place>> = {
     name: { en: "Trudeau Park: Annex", fr: "Parc Trudeau : Annexe" },
     address: { en: "6985 Mackle Road", fr: "6985, chemin Mackle" },
     type: WITH_BOARDS,
+    cityPageName: { en: "annex", fr: "annexe" },
     pageName: { en: "trudeau-park-annex", fr: "parc-trudeau-annexe" },
     ...{ lat: 45.47372, lng: -73.67058 },
   },
@@ -67,6 +73,7 @@ const PLACES: Readonly<Record<string, Place>> = {
     name: { en: "Trudeau Park: Centennial Lake", fr: "Parc Trudeau : Lac du Centenaire" },
     address: { en: "6975 Mackle Road", fr: "6975, chemin Mackle" }, // The park's
     type: WITHOUT_BOARDS,
+    cityPageName: { en: "pierre-elliott-trudeau-park", fr: "parc-pierre-elliott-trudeau" },
     pageName: { en: "trudeau-park-centennial-lake", fr: "parc-trudeau-lac-du-centenaire" },
     ...{ lat: 45.47464, lng: -73.67168 }, // The city doesn't say where it is
   },
@@ -74,6 +81,7 @@ const PLACES: Readonly<Record<string, Place>> = {
     name: { en: "Irving Singerman Park", fr: "Parc Irving Singerman" },
     address: { en: "5564 Robinson Avenue", fr: "5564, avenue Robinson" },
     type: WITHOUT_BOARDS,
+    cityPageName: { en: "singerman-park", fr: "parc-singerman" },
     pageName: { en: "singerman-park", fr: "parc-singerman" },
     ...{ lat: 45.47229, lng: -73.65296 },
   },
@@ -84,6 +92,7 @@ const PLACES: Readonly<Record<string, Place>> = {
       fr: "Chemin de la Côte-Saint-Luc / avenue Smart",
     },
     type: WITH_BOARDS,
+    cityPageName: { en: "richard-schwartz-park", fr: "parc-richard-schwartz" },
     pageName: { en: "richard-schwartz-park", fr: "parc-richard-schwartz" },
     ...{ lat: 45.45797, lng: -73.66625 },
   },
@@ -91,6 +100,7 @@ const PLACES: Readonly<Record<string, Place>> = {
     name: { en: "Rembrandt Park", fr: "Parc Rembrandt" },
     address: { en: "Rembrandt Avenue", fr: "Avenue Rembrandt" },
     type: WITHOUT_BOARDS,
+    cityPageName: { en: "rembrandt-park", fr: "parc-rembrandt" },
     pageName: { en: "rembrandt-park", fr: "parc-rembrandt" },
     ...{ lat: 45.47665, lng: -73.65876 },
   },
@@ -98,6 +108,7 @@ const PLACES: Readonly<Record<string, Place>> = {
     name: { en: "Kirwan Park", fr: "Parc Kirwan" },
     address: { en: "5732 Wentworth Avenue", fr: "5732, avenue Wentworth" },
     type: WITHOUT_BOARDS,
+    cityPageName: { en: "kirwan-park", fr: "parc-kirwan" },
     pageName: { en: "kirwan-park", fr: "parc-kirwan" },
     ...{ lat: 45.45883, lng: -73.67644 },
   },
@@ -174,35 +185,55 @@ function isOneOf(status: string, words: readonly string[]): boolean {
   return status.split(" / ").every((part) => words.includes(part.toLowerCase()));
 }
 
-type NewPlace = Pick<Place, "pageName" | "lat" | "lng">;
+interface NewPlace extends Pick<Place, "pageName" | "lat" | "lng"> {
+  /** The city's pages about it */
+  readonly links: Texts;
+}
 
 /**
  * Finds where new places are, from the city's page about their park, if the lists under the table link to
- * it: "Kirwan Park" is in "Parc Kirwan Park". The others are left out.
+ * it: "Kirwan Park" is in "Parc Kirwan Park". The others are left out. If only one language has a link,
+ * both use it.
  */
-async function getNewPlaces(page: Page): Promise<ReadonlyMap<string, NewPlace>> {
-  const newLocations = page.rinks.map(({ location }) => location).filter((name) => !PLACES[name]);
+async function getNewPlaces(
+  rinks: readonly Row[],
+  pages: Readonly<Record<Language, Page>>
+): Promise<ReadonlyMap<string, NewPlace>> {
+  const newLocations = new Set(
+    rinks.map(({ location }) => location).filter((name) => !PLACES[name])
+  );
+  const linksByLocation = new Map<string, Texts>();
+  for (const location of newLocations) {
+    const [en, fr] = [pages.en, pages.fr].map(
+      ({ parkLinks }) => parkLinks.find(({ text }) => location.includes(text))?.url
+    );
+    const link = en ?? fr;
+    if (link !== undefined) {
+      linksByLocation.set(location, { en: link, fr: fr ?? link });
+    }
+  }
+
   const found = new Map<string, NewPlace>();
-  if (newLocations.length === 0) {
+  if (newLocations.size === 0) {
     return found;
   }
-  const getLink = (location: string): string | undefined =>
-    page.parkLinks.find(({ text }) => location.includes(text))?.url;
   const positions = await getPositions(
-    newLocations.flatMap((location) => getLink(location) ?? []),
+    [...new Set([...linksByLocation.values()].flatMap(({ en, fr }) => [en, fr]))],
     PARK_COORDINATES
   );
-  for (const location of new Set(newLocations)) {
-    const link = getLink(location);
-    const position = link === undefined ? undefined : positions[link];
+  for (const location of newLocations) {
+    const links = linksByLocation.get(location);
+    const position = links && (positions[links.en] ?? positions[links.fr]);
     if (!position?.checked) {
       const where = position ? "where the city says" : "not on the map";
-      logToCheck(`Côte-Saint-Luc has a new place, which is ${where}: "${location}" ${link ?? ""}`);
+      logToCheck(
+        `Côte-Saint-Luc has a new place, which is ${where}: "${location}" ${links?.en ?? ""}`
+      );
     }
-    if (link !== undefined && position) {
-      const name = link.split("/").at(-2) ?? "";
-      const { lat, lng } = position;
-      found.set(location, { pageName: { en: name, fr: name }, lat, lng });
+    if (links && position) {
+      const getName = (link: string): string => link.split("/").at(-2) ?? "";
+      const pageName = { en: getName(links.en), fr: getName(links.fr) };
+      found.set(location, { links, pageName, lat: position.lat, lng: position.lng });
     }
   }
   return found;
@@ -218,7 +249,9 @@ function makeRink(
   lang: Language
 ): Rink {
   const known = PLACES[location];
-  const place = known ?? newPlaces.get(location);
+  const newPlace = newPlaces.get(location);
+  const place = known ?? newPlace;
+  const link = known ? `${PARK_PAGES[lang]}${known.cityPageName[lang]}/` : newPlace?.links[lang];
   const iceStatus = getPart(status, lang);
   return {
     type: known?.type[lang] ?? getPart(facility, lang),
@@ -229,7 +262,7 @@ function makeRink(
     lastUpdated,
     isOpen: isOneOf(status, OPEN),
     name: known?.name[lang] ?? location,
-    hyperlink: COTE_SAINT_LUC_URLS[lang],
+    hyperlink: link ?? COTE_SAINT_LUC_URLS[lang],
     address: known?.address[lang] ?? "",
     city: "Côte-Saint-Luc",
     source: "cote-saint-luc",
@@ -256,7 +289,7 @@ export async function getCoteSaintLucRinks(): Promise<RinksByLanguage> {
       logToCheck(`Côte-Saint-Luc has a new status, which counts as closed: "${status}"`);
     }
   }
-  const newPlaces = await getNewPlaces(page);
+  const newPlaces = await getNewPlaces(page.rinks, { en, fr });
   const makeRinks = (lang: Language): readonly Rink[] =>
     page.rinks.map((row) => makeRink(row, page, newPlaces, lang));
   return { en: makeRinks("en"), fr: makeRinks("fr") };

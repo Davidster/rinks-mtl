@@ -78,16 +78,30 @@ test("reads all the details of a rink", async (t) => {
     ...both,
     ...{ type: "Rinks with boards", iceStatus: "Good", iceCondition: "Good" },
     ...{ name: "Trudeau Park: Annex", address: "6985 Mackle Road" },
-    ...{ hyperlink: COTE_SAINT_LUC_URLS.en, pageName: "trudeau-park-annex" },
+    hyperlink: "https://cotesaintluc.org/en/place/annex/",
+    pageName: "trudeau-park-annex",
   });
   assert.deepEqual(fr[0], {
     ...both,
     ...{ type: "Patinoires avec bandes", iceStatus: "Bon", iceCondition: "Bon" },
     ...{ name: "Parc Trudeau : Annexe", address: "6985, chemin Mackle" },
-    ...{ hyperlink: COTE_SAINT_LUC_URLS.fr, pageName: "parc-trudeau-annexe" },
+    hyperlink: "https://cotesaintluc.org/fr/lieu/annexe/",
+    pageName: "parc-trudeau-annexe",
   });
   assert.equal(en[1]?.iceStatus, "Closed");
   assert.equal(en[1].iceCondition, undefined, "Closed isn't about the ice");
+});
+
+test("links to the city's page about each park, in the right language", async (t) => {
+  usePages(t, SAVED);
+  const rinks = await getCoteSaintLucRinks();
+  for (const lang of ["en", "fr"] as const) {
+    const links = rinks[lang].map(({ hyperlink }) => hyperlink);
+    assert.equal(new Set(links).size, 6, "Every park has its own");
+    // The lists under the table link to all of them except Trudeau Park's, which has the lake
+    const listed = links.filter((link) => SAVED[lang].includes(`href="${link}"`));
+    assert.equal(listed.length, 5, links.join(", "));
+  }
 });
 
 test("uses the page with the latest date, since the site can answer with an old copy", async (t) => {
@@ -151,6 +165,7 @@ test("a new park is where the city says, until someone checks it", async (t) => 
     assert.equal(rink?.name, "Parc Toe Blake Park", "The table's words");
     assert.deepEqual([rink.lat, rink.lng, rink.pageName], [45.4556, -73.6632, "parc-toe-blake"]);
     assert.equal(rink.address, "");
+    assert.equal(rink.hyperlink, link, "Only the French page has a link so far");
   }
   assert.deepEqual([en.at(-1)?.type, fr.at(-1)?.type], ["Ice rink", "Patinoire"]);
   assert.equal(logs.length, 1);
@@ -161,11 +176,25 @@ test("a new park is where the city says, until someone checks it", async (t) => 
   await getCoteSaintLucRinks();
   assert.deepEqual(logs, []);
 
+  const enLink = "https://cotesaintluc.org/en/place/toe-blake-park/";
+  const enList = `<a href="${enLink}">Toe Blake Park</a>`;
+  usePages(t, { ...withLink, en: withLink.en + enList }, { [link]: parkPage, [enLink]: parkPage });
+  const both = await getCoteSaintLucRinks();
+  assert.deepEqual(
+    [both.en.at(-1), both.fr.at(-1)].map((rink) => [rink?.hyperlink, rink?.pageName]),
+    [
+      [enLink, "toe-blake-park"],
+      [link, "parc-toe-blake"],
+    ]
+  );
+
   // The table has no links, so the city may not say where it is
+  logs = getLogsToCheck(t);
   usePages(t, pages);
   const { en: unlinked } = await getCoteSaintLucRinks();
   assert.equal(unlinked.length, 6);
   assert.equal(unlinked.at(-1)?.lat, undefined);
+  assert.equal(unlinked.at(-1)?.hyperlink, COTE_SAINT_LUC_URLS.en, "The page about all the rinks");
   assert.match(logs[0] ?? "", /not on the map/);
 });
 
