@@ -77,6 +77,9 @@ without an update, and the parks' addresses have their city (see `AGENTS.md`). N
       is left open until we build it. OpenStreetMap's closest street isn't reliable enough by itself.
 - [ ] Later: a city's rinks could disappear for a few hours if its page is wrong or empty for a while. See if that happens
       often enough to do something about it.
+- [ ] **Maybe put labels next to the texts in a park's details**, like the rink's type and the ice's condition, so that it's
+      clear what each one is in every city. The user's idea on 2026-12-30, from Candiac's Parc Haendel, which only says
+      "Patinoire réfrigérée couverte" and "Good". Compare a few looks first.
 - [ ] Low priority: the titles of parks' pages promise "Ice Conditions", also for rinks whose status we don't know.
 
 ## 4. Parks' names on the map

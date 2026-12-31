@@ -29,7 +29,7 @@
 - The table links every park to the city's interactive map, by its number, like `carte-interactive?id=122`. The map loads
   the park from `https://candiac.ca/api/v1/location/122`, with its point.
 - On 2026-12-30, they were 50 to 82 m from the 4 rinks that OpenStreetMap has: Champlain, Deauville, Haendel and Montcalm.
-  So we use OpenStreetMap's points for those.
+  So we use OpenStreetMap's points for those. The user checked the covered rink's on satellite pictures that day.
 - The rings of ice at Parc André-J.-Côté and Parc de Cherbourg aren't on OpenStreetMap, so those are the city's points.
 
 ## "City page"
