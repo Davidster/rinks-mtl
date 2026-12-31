@@ -18,9 +18,10 @@
 
 - The city's page about each park has one, as the marker on its map. Every page also has City Hall's, written in
   another way: don't take that one.
-- They aren't reliable. On 2026-12-29, the city's was good for 5 of the 10 parks. For the others, it was outside the park, so
-  we use one of ours, inside the park on OpenStreetMap: Valois, Seigniory, Northview, Cedar Park Heights and
-  Alexandre-Bourgeau, which are 106 to 158 m from the city's.
+- They aren't reliable. On 2026-12-30, OpenStreetMap's outlines of the parks had 4 of the 10 outside: Northview (by 17 m),
+  Seigniory (23 m), Alexandre-Bourgeau (49 m) and Cedar Park Heights (64 m). There, we use a point of ours inside the park.
+- Valois Park's is inside, but over 120 m from its two rinks, which are on OpenStreetMap. Ours is on one of them.
+- For the other 5, we use the city's. Except at Valois Park, no source shows where in the park the rinks are.
 - The Village oval isn't in a park, and the table links it to Google Maps. Ours is on the municipal lot where it is, at
   20, avenue Cartier.
 

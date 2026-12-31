@@ -46,9 +46,9 @@ interface Place {
 }
 
 /**
- * Checked by hand on 2026-12-29: every park's position is inside it on OpenStreetMap. The one on the
- * city's page was outside for 5 of them (see cities/pointe-claire.md). Parks that aren't here are where
- * the city says (see getNewPlaces).
+ * Checked by hand on 2026-12-29: every park's position is inside it on OpenStreetMap. Some of
+ * the city's weren't, so they are ours (see cities/pointe-claire.md). Parks that aren't here are where the
+ * city says (see getNewPlaces).
  */
 const PLACES: readonly Place[] = [
   {
