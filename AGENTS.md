@@ -94,7 +94,7 @@ are from and how good they are, and what to do when a park is new. When you lear
 This section has what they share.
 
 - Every rink has one `city`, where it is, and one `source`, where we read about it: for now, Montreal, Pointe-Claire,
-  Côte-Saint-Luc and Dorval.
+  Côte-Saint-Luc, Dorval and Candiac.
   Several sources can be in the same city, and one source could have rinks in several cities, so never guess one from the
   other.
 - To add a source:
@@ -113,6 +113,8 @@ This section has what they share.
   except the first ones after the server starts.
 - The parsers fail if a page isn't like it was, so that we keep the old rinks rather than show wrong ones. A status that they
   don't know counts as closed, and is logged with `[CHECK]`.
+- If a city's site is only in French, our English pages only translate its simple words, like "Bonne" for the ice. Anything
+  longer, like the rinks' types, or that could be translated wrong, stays in French. The user chose this on 2026-12-30.
 - A new park is where the city says, right away, and is logged with `[CHECK]` until it is checked. The user chose this on
   2026-12-29, over leaving it off the map until then. If the city has no point for it, it is only in the list.
 - The small cities' parsers have `PLACES`, with what the city's page doesn't say about its parks, written by hand and checked.

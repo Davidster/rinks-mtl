@@ -1,5 +1,6 @@
 import { env } from "../env.js";
 import { MONTREAL_URLS } from "../parsers/montrealRinks.js";
+import { CANDIAC_URLS } from "../parsers/candiacRinks.js";
 import { COTE_SAINT_LUC_URLS } from "../parsers/coteSaintLucRinks.js";
 import { DORVAL_URLS } from "../parsers/dorvalRinks.js";
 import { POINTE_CLAIRE_URLS } from "../parsers/pointeClaireRinks.js";
@@ -34,6 +35,7 @@ const SOURCES = [
   { city: "Pointe-Claire", urls: POINTE_CLAIRE_URLS },
   { city: "Côte-Saint-Luc", urls: COTE_SAINT_LUC_URLS },
   { city: "Dorval", urls: DORVAL_URLS },
+  { city: "Candiac", urls: CANDIAC_URLS },
 ];
 
 const CHEVRON_ICON = `<svg class="chip-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>`;

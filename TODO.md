@@ -55,7 +55,7 @@ Done: every rink has a city and a source, and each source loads by itself. An op
 without an update, and the parks' addresses have their city (see `AGENTS.md`). None of this is online yet: it stays on the
 `more-cities` branch until there is a new city or two.
 
-- [ ] **First cities, in this order: Pointe-Claire (done), Côte-Saint-Luc (done), Dorval (done), Candiac.** Then this goes
+- [ ] **First cities, in this order: Pointe-Claire (done), Côte-Saint-Luc (done), Dorval (done), Candiac (done).** Then this goes
       online. The user chose this on 2026-12-30.
 - [ ] **Try some old links right after this goes online**, also on patinoiresmtl.ca, which redirect twice: no test can check
       Cloudflare's part. Then look at the visits from Google, since this comes soon after the move to patinou.ca.

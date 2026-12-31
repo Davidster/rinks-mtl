@@ -120,12 +120,18 @@ export function getDorvalPage(lang: Language): string {
   return readFileSync(new URL(`../data/dorval-${lang}.html`, import.meta.url), "utf8");
 }
 
+/** Gets the tables of rinks and toboggan hills on Candiac's page, saved on December 30, 2026 */
+export function getCandiacPage(): string {
+  return readFileSync(new URL("../data/candiac.html", import.meta.url), "utf8");
+}
+
 /** The sites that the code can use */
 const CITY_SITES = [
   "montreal.ca",
   "www.pointe-claire.ca",
   "cotesaintluc.org",
   "www.ville.dorval.qc.ca",
+  "candiac.ca",
 ];
 
 /**
@@ -158,6 +164,9 @@ export function fakeCity(
     }
     if (url.hostname === "www.ville.dorval.qc.ca") {
       return new Response(getDorvalPage(url.pathname.startsWith("/en/") ? "en" : "fr"));
+    }
+    if (url.hostname === "candiac.ca") {
+      return new Response(getCandiacPage());
     }
     if (/^\/(en\/places|lieux)\//.test(url.pathname)) {
       const page = await parkPages[input];

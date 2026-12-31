@@ -1,15 +1,13 @@
 import { parse, type HTMLElement } from "node-html-parser";
 import type { Rink } from "../types/rink.js";
 import { fetchRinksPage, logToCheck } from "./cityPage.js";
-import { fromMontrealTime, getMonth } from "./montrealTime.js";
+import { fromMontrealTimeWithoutYear, getMonth } from "./montrealTime.js";
 
 /** The city's listing in each language */
 export const MONTREAL_URLS = {
   en: "https://montreal.ca/en/outdoor-skating-rinks-conditions",
   fr: "https://montreal.ca/conditions-des-patinoires-exterieures",
 };
-
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Parses the last updated timestamp string into a Date object.
@@ -72,13 +70,7 @@ function parseLastUpdated(timestampText: string, isFrench: boolean): Date | null
   }
 
   // The page shows Montreal clock time: standard time, or daylight saving time from March
-  const buildDate = (year: number): Date => fromMontrealTime(year, monthNum, day, hour, minute);
-
-  // The page omits the year. An update can't be in the future, so if the current year gives a
-  // future date it must be from last year. The one-day margin allows for clock/timezone differences.
-  const now = new Date();
-  const date = buildDate(now.getFullYear());
-  return date.getTime() > now.getTime() + ONE_DAY_MS ? buildDate(now.getFullYear() - 1) : date;
+  return fromMontrealTimeWithoutYear(monthNum, day, hour, minute);
 }
 
 /**

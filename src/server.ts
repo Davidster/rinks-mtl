@@ -6,6 +6,7 @@ import { dirname } from "path";
 import { gzipSync } from "zlib";
 import { homePage } from "./pages/home.js";
 import { getParkPage, sitemapXml, type PageRinks } from "./pages/parkPage.js";
+import { getCandiacRinks } from "./parsers/candiacRinks.js";
 import { getCoteSaintLucRinks } from "./parsers/coteSaintLucRinks.js";
 import { getDorvalRinks } from "./parsers/dorvalRinks.js";
 import { getPointeClaireRinks } from "./parsers/pointeClaireRinks.js";
@@ -45,6 +46,7 @@ const rinkStore = combineRinkStores({ source: "montreal", name: "Montréal", sto
     store: createRinkStore(getCoteSaintLucRinks),
   },
   { source: "dorval", name: "Dorval", store: createRinkStore(getDorvalRinks) },
+  { source: "candiac", name: "Candiac", store: createRinkStore(getCandiacRinks) },
 ]);
 
 let openPageCount = 0; // Connected to /api/updates
