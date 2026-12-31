@@ -58,9 +58,10 @@ interface View {
   readonly zoom: number;
 }
 
-// Vector maps can't be styled in code. The "rinks-light" style linked to this map ID in the Google
-// Cloud console hides points of interest other than parks. The ID is public, and has to belong to
-// the same Google Cloud project as the API key.
+// Vector maps can't be styled in code. The "rinks-light-contrast" style linked to this map ID in the
+// Google Cloud console has pale colors, and hides highway signs and points of interest other than parks
+// and transit. BRANDING.md says why, and where its copy is. The ID is public, and has to belong to the
+// same Google Cloud project as the API key.
 const MAP_ID = "3556b6f13e3d1e54d86ffe4c";
 
 // When the page uses its mobile layout. The same width is in the styles in pages/home.ts.

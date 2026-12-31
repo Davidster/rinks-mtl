@@ -1,0 +1,64 @@
+{
+  "variant": "light",
+  "styles": [
+    {
+      "id": "infrastructure.roadNetwork.roadShield",
+      "label": {
+        "visible": false
+      }
+    },
+    {
+      "id": "natural.land.landCover",
+      "geometry": {
+        "fillOpacity": 1,
+        "fillColor": "#e9efe7"
+      }
+    },
+    {
+      "id": "natural.water",
+      "geometry": {
+        "fillOpacity": 1,
+        "fillColor": "#c9dbe5"
+      }
+    },
+    {
+      "id": "pointOfInterest",
+      "label": {
+        "visible": false
+      }
+    },
+    {
+      "id": "pointOfInterest.other.cemetery",
+      "geometry": {
+        "fillOpacity": 1,
+        "fillColor": "#dfe9dd"
+      }
+    },
+    {
+      "id": "pointOfInterest.recreation",
+      "geometry": {
+        "fillOpacity": 1,
+        "fillColor": "#dfe9dd"
+      }
+    },
+    {
+      "id": "pointOfInterest.recreation.park",
+      "geometry": {
+        "fillOpacity": 1,
+        "fillColor": "#dfe9dd"
+      },
+      "label": {
+        "visible": true,
+        "pinFillColor": "#a9b8a8",
+        "textFillOpacity": 1,
+        "textFillColor": "#5f7265"
+      }
+    },
+    {
+      "id": "pointOfInterest.transit",
+      "label": {
+        "visible": true
+      }
+    }
+  ]
+}

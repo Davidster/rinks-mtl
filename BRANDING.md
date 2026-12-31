@@ -24,6 +24,15 @@ is no room or other words are more useful.
 Orange is an accent: use little of it. The map, dots, buttons and list keep their own colors, since green means
 open there.
 
+## The map
+
+The map is pale and greyish on purpose, so that the green dots of open rinks are the only strong green on it. Highway signs
+are hidden, since they were almost the same green and size as the dots.
+
+Its colors are in a style in the Google Cloud console, under Map Styles, and `map-styles/rinks-light-contrast.json` is a copy
+of it. The site doesn't read that file: after changing the style, copy its JSON tab there. To restore the style, upload the
+file in the same tab.
+
 ## Font
 
 **Outfit**, from [Google Fonts](https://fonts.google.com/specimen/Outfit): Bold (700) for the logo and titles, Medium
