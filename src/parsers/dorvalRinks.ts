@@ -48,8 +48,8 @@ const COVERED_RINK: Texts = {
 };
 
 /**
- * The places, checked by hand on 2026-12-30: every position is inside the park on OpenStreetMap, except the
- * covered rink's. The city's page has no positions.
+ * The places, checked by hand on 2026-12-30: every position is inside the park on OpenStreetMap, or for the
+ * covered rink, on its roof in satellite pictures. The city's page has no positions.
  */
 const PLACES: readonly Place[] = [
   {
@@ -58,7 +58,7 @@ const PLACES: readonly Place[] = [
     address: { en: "1440 Dawson Avenue", fr: "1440, avenue Dawson" },
     type: COVERED_RINK,
     pageName: { en: "refrigerated-covered-rink", fr: "patinoire-refrigeree-couverte" },
-    ...{ lat: 45.4415, lng: -73.7575 }, // Between the arena at 1450 and the pool at 1400
+    ...{ lat: 45.44065, lng: -73.75777 }, // Its roof, south of the arena
   },
   {
     anchor: {
