@@ -6,9 +6,10 @@ import { parseIceConditions } from "../../src/parsers/montrealRinks.js";
 import { createIceConditions } from "../../src/services/iceConditions.js";
 import type { RinksByLanguage } from "../../src/services/rinkStore.js";
 import type { Rink } from "../../src/types/rink.js";
-import { hideLogs, parkPage, parkRinkHtml, useParkPositions } from "./fakeCity.js";
+import { hideLogs, ignoreRobotsTxt, parkPage, parkRinkHtml, useParkPositions } from "./fakeCity.js";
 
 hideLogs();
+ignoreRobotsTxt();
 
 const MINUTE_MS = 60 * 1000;
 const UPDATED = "5\u00a0mars à 11\u00a0h\u00a030";

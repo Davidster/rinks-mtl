@@ -2,9 +2,16 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { CityUnreachableError } from "../../src/parsers/cityPage.js";
 import { COTE_SAINT_LUC_URLS, getCoteSaintLucRinks } from "../../src/parsers/coteSaintLucRinks.js";
-import { getCoteSaintLucTable, getLogsToCheck, hideLogs, useParkPositions } from "./fakeCity.js";
+import {
+  getCoteSaintLucTable,
+  getLogsToCheck,
+  hideLogs,
+  ignoreRobotsTxt,
+  useParkPositions,
+} from "./fakeCity.js";
 
 hideLogs();
+ignoreRobotsTxt();
 useParkPositions({});
 
 const SAVED = { en: getCoteSaintLucTable("en"), fr: getCoteSaintLucTable("fr") };

@@ -99,7 +99,7 @@ This section has what they share.
   other.
 - To add a source:
   - Write its parser in `src/parsers`, and add it to `combineRinkStores` in `src/server.ts`, with the name that warnings
-    call it, and to `SOURCES` in `src/pages/home.ts`, which the information window lists.
+    call it, and to `SOURCES` in `src/pages/home.ts`, which the information window and the page about our bot list.
   - Write its file in `cities/`, with the same headings as the others. Say what surprised you and what the user decided,
     not what the code already says.
   - Look for the city's points everywhere, also in what its maps load: Dorval's were missed at first.
@@ -131,7 +131,13 @@ This section has what they share.
 - **`[CHECK]` in the logs** is what someone has to look at, like a new status. Railway shows every warning as an error, over
   600 a day, so search for the tag, not the level. Use `logToCheck` for these. At the start of every session, search
   the last day of the live site's logs for it, and tell the user what is there.
-- Every request to a city's site goes through `src/parsers/cityPage.ts`, which says that it comes from patinou.ca.
+- Every request to a city's site goes through `src/parsers/cityPage.ts`, which says that it comes from patinou.ca, and
+  follows the site's `robots.txt`. It reads that file once a day. If it can't, the refresh fails like when the site is down,
+  and is tried again later: the user chose this on 2027-01-01, over using an older copy. Pages that it forbids, and a
+  `Crawl-delay`, which we don't follow yet, are logged with `[CHECK]`.
+- The user agent links to https://patinou.ca/bot (`src/pages/botPage.ts`), which tells the cities, and Cloudflare, what the bot
+  does and how to reach the user. Keep it true when we change how we read the cities' sites. Nothing else on the site links to it,
+  and its links aren't counted, only its visits.
 - **Check new parks' positions.** At the start of every session, compare the `hyperlink`s of Montreal's rinks on
   https://patinou.ca/api/rinks with `park_positions.json`, where `checked` is the date that
   a position was checked. For the other cities, compare the rinks' `pageName`s with those in their parser's `PLACES` instead:

@@ -60,10 +60,14 @@ Côte-Saint-Luc, Dorval and Candiac, went online on 2026-12-31.
 - [ ] **Next: apply to be one of Cloudflare's [verified bots](https://developers.cloudflare.com/bots/concepts/bot/verified-bots/)**,
       with Web Bot Auth. Laval, Terrebonne, Longueuil, Brossard, Kirkland and Boucherville have about 147 rinks, but Cloudflare
       stops our server there, although their `robots.txt` files allow it (read on 2026-12-30). Don't get around it any other way.
-  - First, ask the user for a public contact address (see "Later"). They also have to send the application themselves.
+  - Done: we follow `robots.txt`, and https://patinou.ca/bot is the page about the bot, with `contact@patinou.ca`, which
+    Cloudflare forwards to the user since 2027-01-01.
+  - Left to do: signed requests. The user then sends [the application](https://dash.cloudflare.com/?to=/:account/application-security/botbase/form) themselves.
   - Individuals can't apply for a bot "for their own use", but projects as small as ours are on
-    [the list](https://github.com/microlinkhq/cloudflare-bot-directory), like Aussie Outage Tracker and Argus.
-  - Our code doesn't follow `robots.txt` yet, which they require.
+    [the list](https://github.com/microlinkhq/cloudflare-bot-directory), like Aussie Outage Tracker and Argus. The user agreed
+    to say openly that one person runs Patinou.
+  - It may not open every city: Cloudflare doesn't say that its free plan lets verified bots through, and Boucherville has a
+    second check for bots that isn't Cloudflare's. If some still stop us, ask those cities.
 - [ ] **Show what each city lists.** Decided on 2026-12-28: parks that it no longer lists are hidden, also in spring. If its
       page can't be read, keep the rinks that we had.
 - [ ] **Then the others, once they have an open rink.** Vaudreuil-Dorion had one, but only for its residents.
@@ -95,9 +99,7 @@ Côte-Saint-Luc, Dorval and Candiac, went online on 2026-12-31.
 
 ## Later
 
-- [ ] **Add a contact address** to the site, and to the user agent that the city sees (`src/parsers/cityPage.ts`), which
-      only has the site's address for now. Both are public, so choose the address first: maybe one at patinou.ca
-      that forwards, rather than a personal one.
+- [ ] **Add the contact address**, `contact@patinou.ca`, to the site itself. Only the page about the bot has it.
 - [ ] **Fix the main pages' date in the sitemap.** It is always today's. It should be the last time that
       the city updated any rink, like the parks' pages do for theirs.
 - [ ] **Test a park that only exists in one language.** The code handles it, but no test covers it.

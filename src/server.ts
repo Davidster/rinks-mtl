@@ -4,6 +4,7 @@ import { join, extname, sep } from "path";
 import { fileURLToPath } from "url";
 import { dirname } from "path";
 import { gzipSync } from "zlib";
+import { botPage } from "./pages/botPage.js";
 import { homePage } from "./pages/home.js";
 import { getParkPage, sitemapXml, type PageRinks } from "./pages/parkPage.js";
 import { getCandiacRinks } from "./parsers/candiacRinks.js";
@@ -181,6 +182,12 @@ export const server = http.createServer((req, res) => {
       res
         .writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" })
         .end(JSON.stringify({ commit: env.COMMIT }));
+      return;
+    }
+
+    // For the cities whose sites we read: our user agent links to it
+    if (pathname === "/bot") {
+      sendCompressed(req, res, botPage(), { "Content-Type": "text/html" });
       return;
     }
 

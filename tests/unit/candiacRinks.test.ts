@@ -2,9 +2,17 @@ import assert from "node:assert/strict";
 import { beforeEach, test, type TestContext } from "node:test";
 import { CANDIAC_URLS, getCandiacRinks } from "../../src/parsers/candiacRinks.js";
 import { CityUnreachableError } from "../../src/parsers/cityPage.js";
-import { getCandiacPage, getLogsToCheck, hideLogs, setNow, useParkPositions } from "./fakeCity.js";
+import {
+  getCandiacPage,
+  getLogsToCheck,
+  hideLogs,
+  ignoreRobotsTxt,
+  setNow,
+  useParkPositions,
+} from "./fakeCity.js";
 
 hideLogs();
+ignoreRobotsTxt();
 beforeEach(() => useParkPositions({}));
 
 const SAVED = getCandiacPage();

@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /administration
+Disallow: /administration/
+Disallow: /administration/backend
+Disallow: /administration/backend/

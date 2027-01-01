@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { CityUnreachableError } from "../../src/parsers/cityPage.js";
 import { DORVAL_MAP_URL, DORVAL_URLS, getDorvalRinks } from "../../src/parsers/dorvalRinks.js";
-import { getDorvalPage, getLogsToCheck, hideLogs } from "./fakeCity.js";
+import { getDorvalPage, getLogsToCheck, hideLogs, ignoreRobotsTxt } from "./fakeCity.js";
 
 hideLogs();
+ignoreRobotsTxt();
 
 const SAVED = { en: getDorvalPage("en"), fr: getDorvalPage("fr") };
 

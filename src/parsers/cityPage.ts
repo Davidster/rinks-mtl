@@ -1,9 +1,18 @@
 /** What every source needs to read its city's site. */
 
-/** Tells the cities who reads their sites, and where to find us. */
-const USER_AGENT = "Patinou (+https://patinou.ca)";
+import { parseRobotsTxt, type RobotsTxt } from "./robotsTxt.js";
+
+/** What robots.txt files can call us */
+export const BOT_NAME = "Patinou";
+
+/** Tells the cities who reads their sites. The link opens pages/botPage.ts. */
+export const USER_AGENT = `${BOT_NAME} (+https://patinou.ca/bot)`;
 
 const RINKS_TIME_LIMIT_MS = 20 * 1000;
+const ROBOTS_TIME_LIMIT_MS = 10 * 1000;
+
+// How long we use what we read in a robots.txt file, which is the most that its standard recommends
+const ROBOTS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Gets the text of a part of a page on one line.
@@ -23,11 +32,68 @@ export function logToCheck(message: string): void {
 /** The city's site didn't answer, or answered with an error */
 export class CityUnreachableError extends Error {}
 
+/** The city's robots.txt doesn't let us read a page */
+export class NotAllowedError extends Error {}
+
+/** What we read in the last day, by the site's address */
+const robotsTxts = new Map<
+  string,
+  { readonly file: Promise<RobotsTxt>; readonly readAt: number }
+>();
+
+/**
+ * Reads a site's robots.txt. Throws if that fails, since we can't know what it allows.
+ */
+async function readRobotsTxt(origin: string): Promise<RobotsTxt> {
+  const url = `${origin}/robots.txt`;
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(ROBOTS_TIME_LIMIT_MS),
+    headers: { "User-Agent": USER_AGENT },
+  });
+  if (response.status === 404 || response.status === 410) {
+    return parseRobotsTxt("", BOT_NAME); // Without the file, everything is allowed
+  }
+  if (!response.ok) {
+    throw new Error(`Could not read ${url}: ${response.status} ${response.statusText}`);
+  }
+  const text = await response.text();
+  if (text.trimStart().startsWith("<")) {
+    throw new Error(`Could not read ${url}: it is a web page`); // Like one that checks for bots
+  }
+  const robotsTxt = parseRobotsTxt(text, BOT_NAME);
+  if (robotsTxt.crawlDelay !== null) {
+    logToCheck(`${url} has a Crawl-delay, which we don't follow yet: ${robotsTxt.crawlDelay}`);
+  }
+  return robotsTxt;
+}
+
+/** In an object so that tests about something else can replace it */
+export const robots = {
+  /**
+   * Makes sure that a city's robots.txt lets us read a page. Throws a NotAllowedError if it doesn't, or
+   * another error if the file can't be read. It is then tried again the next time.
+   */
+  async check(url: string): Promise<void> {
+    const { origin } = new URL(url);
+    let known = robotsTxts.get(origin);
+    if (!known || Date.now() - known.readAt >= ROBOTS_MAX_AGE_MS) {
+      known = { file: readRobotsTxt(origin), readAt: Date.now() };
+      robotsTxts.set(origin, known);
+      known.file.catch(() => robotsTxts.delete(origin));
+    }
+    if (!(await known.file).isAllowed(url)) {
+      logToCheck(`${origin}/robots.txt doesn't let us read ${url}`);
+      throw new NotAllowedError(`${origin}/robots.txt doesn't let us read ${url}`);
+    }
+  },
+};
+
 /**
  * Fetches the HTML of a page on a city's site. Every request to them goes through here. Throws if it
- * can't be reached, or answers with an error.
+ * can't be reached, answers with an error, or doesn't let bots read the page.
  */
 export async function fetchCityPage(url: string, signal: AbortSignal): Promise<string> {
+  await robots.check(url);
   const response = await fetch(url, { signal, headers: { "User-Agent": USER_AGENT } });
   if (!response.ok) {
     throw new Error(`${response.status} ${response.statusText}`);
@@ -36,12 +102,16 @@ export async function fetchCityPage(url: string, signal: AbortSignal): Promise<s
 }
 
 /**
- * Fetches the HTML of a page that lists a city's rinks. Throws a CityUnreachableError if that fails.
+ * Fetches the HTML of a page that lists a city's rinks. Throws a CityUnreachableError if that fails, or a
+ * NotAllowedError.
  */
 export async function fetchRinksPage(url: string): Promise<string> {
   try {
     return await fetchCityPage(url, AbortSignal.timeout(RINKS_TIME_LIMIT_MS));
   } catch (error) {
+    if (error instanceof NotAllowedError) {
+      throw error; // The city's site isn't down, so visitors aren't told that it is
+    }
     const reason = error instanceof Error ? error.message : String(error);
     throw new CityUnreachableError(`Failed to fetch ${url}: ${reason}`, { cause: error });
   }

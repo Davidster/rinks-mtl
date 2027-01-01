@@ -226,6 +226,19 @@ test("the switch above the results can be seen, and stays there", async ({
   expect(await getGaps()).toEqual(gaps);
 });
 
+test("the page about the bot fits on the screen", async ({ site, isMobile }) => {
+  const { page } = site;
+  if (isMobile) {
+    await page.setViewportSize({ width: 320, height: 640 });
+  }
+  await page.goto("/bot");
+  await expect(page.locator(".logo")).toBeInViewport({ ratio: 1 });
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  );
+  expect(overflow, "can't scroll sideways").toBe(0);
+});
+
 test("everything fits on the screen and can be seen", async ({ site, page, isMobile }) => {
   await site.open("/fr", null);
   const overflow = await page.evaluate(

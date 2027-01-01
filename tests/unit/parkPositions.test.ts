@@ -8,12 +8,14 @@ import {
   fakeCity,
   getLogsToCheck,
   hideLogs,
+  ignoreRobotsTxt,
   readParkPositions,
   rinkHtml,
   useParkPositions,
 } from "./fakeCity.js";
 
 hideLogs();
+ignoreRobotsTxt();
 
 const KNOWN = { lat: 45.4, lng: -73.6 };
 const FOUND = { lat: 45.514616640037, lng: -73.662757276475 };

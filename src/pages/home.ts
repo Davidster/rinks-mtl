@@ -29,8 +29,8 @@ const GOATCOUNTER_URL = "https://patinoiresmtl.goatcounter.com/count";
 
 const SITE_NAME = "Patinou";
 
-/** Where the rinks come from, which the information window says */
-const SOURCES = [
+/** Where the rinks come from, which the information window and the page about our bot say */
+export const SOURCES = [
   { city: "Montréal", urls: MONTREAL_URLS },
   { city: "Pointe-Claire", urls: POINTE_CLAIRE_URLS },
   { city: "Côte-Saint-Luc", urls: COTE_SAINT_LUC_URLS },
@@ -174,6 +174,16 @@ function getParkDescription(
   );
 }
 
+/**
+ * Generates what loads GoatCounter's script, only on the live site. It doesn't count anything by itself
+ * (no_onload): visits.ts does, without the address's query.
+ */
+export function goatCounterScript(isLive: boolean): string {
+  return isLive
+    ? `<script async src="/count.js" fetchpriority="low" data-goatcounter="${GOATCOUNTER_URL}" data-goatcounter-settings='{"no_onload": true}'></script>`
+    : "";
+}
+
 interface PageContent {
   /** All of them, in the page's language. Null if there are none yet. */
   readonly rinks?: readonly Rink[] | null;
@@ -207,10 +217,6 @@ export function homePage(
     userLocation: null,
   });
   const errorHtml = "";
-  // Doesn't count anything by itself (no_onload): visits.ts does, without the address's query
-  const goatCounterHtml = isLive
-    ? `<script async src="/count.js" fetchpriority="low" data-goatcounter="${GOATCOUNTER_URL}" data-goatcounter-settings='{"no_onload": true}'></script>`
-    : "";
   const t = getTranslations(lang);
   const siteUrl = env.SITE_URL;
   const alternateLang: Language = lang === "fr" ? "en" : "fr";
@@ -1987,7 +1993,7 @@ export function homePage(
   </script>
   <script type="module" src="/public/home.js"></script>
   <script type="module" src="/public/map.js"></script>
-  ${goatCounterHtml}
+  ${goatCounterScript(isLive)}
 </body>
 </html>
 `;

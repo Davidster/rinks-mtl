@@ -7,6 +7,7 @@ import { after, before, test } from "node:test";
 import { getPlaces } from "../data/places.js";
 import savedRinks from "../data/rinks.json" with { type: "json" };
 import { env } from "../../src/env.js";
+import { USER_AGENT } from "../../src/parsers/cityPage.js";
 import { escapeHtml } from "../../src/public/rinkText.js";
 import { server } from "../../src/server.js";
 import {
@@ -74,6 +75,21 @@ test("serves the page in both languages", async () => {
   }
 });
 
+test("our user agent links to a page about the bot, in both languages and without a map", async () => {
+  const [, link = ""] = USER_AGENT.match(/\+(https:[^)]+)/) ?? [];
+  const { origin, pathname } = new URL(link);
+  assert.equal(origin, "https://patinou.ca");
+  const { status, headers, body } = await get(pathname);
+  assert.equal(status, 200);
+  assert.match(headers["content-type"] ?? "", /text\/html/);
+  assert.ok(body.includes('<html lang="fr">') && body.includes('<section lang="en">'));
+  const [french = "", english = ""] = body.split('<section lang="en">');
+  for (const text of [USER_AGENT, "robots.txt", "mailto:contact@patinou.ca", "Candiac"]) {
+    assert.ok(french.includes(text) && english.includes(text), text);
+  }
+  assert.doesNotMatch(body, /googleapis/, "Every map counts toward Google's limit");
+});
+
 test("compresses the page for browsers that support it", async () => {
   const plain = await get("/fr");
   assert.equal(plain.headers["content-encoding"], undefined);
@@ -122,15 +138,18 @@ test("says which commit is running", async () => {
 
 test("only counts visits on the live site, with GoatCounter's script from our own site", async () => {
   env.COMMIT = null; // While developing
-  for (const path of ["/fr", "/en"]) {
+  const paths = ["/fr", "/en", "/bot"];
+  for (const path of paths) {
     assert.doesNotMatch((await get(path)).body, /data-goatcounter|count\.js/i);
   }
   env.COMMIT = "9c98081"; // On Railway
-  const page = (await get("/fr")).body;
+  const pages = await Promise.all(paths.map(get));
   env.COMMIT = null;
-  const [tag = ""] = page.match(/<script[^>]*goatcounter[^>]*>/) ?? [];
-  assert.match(tag, /^<script async src="\/count\.js"/);
-  assert.match(tag, /"no_onload": true/);
+  for (const page of pages) {
+    const [tag = ""] = page.body.match(/<script[^>]*goatcounter[^>]*>/) ?? [];
+    assert.match(tag, /^<script async src="\/count\.js"/);
+    assert.match(tag, /"no_onload": true/);
+  }
   const { status, headers, body } = await get("/count.js");
   assert.equal(status, 200);
   assert.equal(headers["content-type"], "application/javascript");
@@ -319,14 +338,17 @@ test("lists every rink with its location, and tells pages about new ones", async
   const { version } = await updates.next();
   assert.notEqual(version, firstVersion, "Tells open pages about the conditions");
   assert.equal(getListingRequests().length, 24);
+  const isRobotsTxt = (url: string) => url.endsWith("/robots.txt");
+  assert.equal(allRequests.filter(isRobotsTxt).length, 5, "Each city's, once");
+  const pageRequests = allRequests.filter((url) => !isRobotsTxt(url));
   const isPointeClaire = (url: string) => url.startsWith("https://www.pointe-claire.ca/");
-  assert.equal(allRequests.filter(isPointeClaire).length, 4, "A page and a table per language");
+  assert.equal(pageRequests.filter(isPointeClaire).length, 4, "A page and a table per language");
   const isCoteSaintLuc = (url: string) => url.startsWith("https://cotesaintluc.org/");
-  assert.equal(allRequests.filter(isCoteSaintLuc).length, 2, "A page per language");
+  assert.equal(pageRequests.filter(isCoteSaintLuc).length, 2, "A page per language");
   const isDorval = (url: string) => url.startsWith("https://www.ville.dorval.qc.ca/");
-  assert.equal(allRequests.filter(isDorval).length, 2, "A page per language");
+  assert.equal(pageRequests.filter(isDorval).length, 2, "A page per language");
   const isCandiac = (url: string) => url.startsWith("https://candiac.ca/");
-  assert.equal(allRequests.filter(isCandiac).length, 1, "It is only in French");
+  assert.equal(pageRequests.filter(isCandiac).length, 1, "It is only in French");
   assert.equal(new Set(allRequests).size, allRequests.length, "Reads each page once");
   const requestCount = allRequests.length;
   assert.equal((await get("/health")).status, 200);

@@ -8,11 +8,13 @@ import {
   getLogsToCheck,
   getPointeClaireTable,
   hideLogs,
+  ignoreRobotsTxt,
   readParkPositions,
   useParkPositions,
 } from "./fakeCity.js";
 
 hideLogs();
+ignoreRobotsTxt();
 useParkPositions({});
 
 const SAVED = { en: getPointeClaireTable("en"), fr: getPointeClaireTable("fr") };

@@ -8,6 +8,7 @@ import {
   getLogsToCheck,
   getSavedListing,
   hideLogs,
+  ignoreRobotsTxt,
   listingPage,
   rinkHtml,
   SAVED_ON,
@@ -15,6 +16,7 @@ import {
 } from "./fakeCity.js";
 
 hideLogs();
+ignoreRobotsTxt();
 
 /** Parses one rink with this HTML from the French page, or returns undefined if it is skipped */
 async function parseFrench(t: TestContext, html: string): Promise<Rink | undefined> {

@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mock, type TestContext } from "node:test";
+import { robots } from "../../src/parsers/cityPage.js";
 
 type Language = "en" | "fr";
 
@@ -125,6 +126,11 @@ export function getCandiacPage(): string {
   return readFileSync(new URL("../data/candiac.html", import.meta.url), "utf8");
 }
 
+/** Gets a site's robots.txt, saved on January 1, 2027 */
+export function getRobotsTxt(hostname: string): string {
+  return readFileSync(new URL(`../data/robots/${hostname}.txt`, import.meta.url), "utf8");
+}
+
 /** The sites that the code can use */
 const CITY_SITES = [
   "montreal.ca",
@@ -154,6 +160,9 @@ export function fakeCity(
     }
     if (!new Headers(init?.headers).get("User-Agent")?.includes("https://patinou.ca")) {
       throw new TypeError("The city can't tell who we are");
+    }
+    if (url.pathname === "/robots.txt") {
+      return new Response(getRobotsTxt(url.hostname));
     }
     if (url.hostname === "www.pointe-claire.ca") {
       const tables = { en: getPointeClaireTable("en"), fr: getPointeClaireTable("fr") };
@@ -189,6 +198,11 @@ export function hideLogs(): void {
   for (const level of ["info", "warn", "error"] as const) {
     mock.method(console, level, () => undefined);
   }
+}
+
+/** Lets the site's code read any page without asking for robots.txt first, for a whole test file */
+export function ignoreRobotsTxt(): void {
+  mock.method(robots, "check", () => Promise.resolve());
 }
 
 /** Gets the logs that someone has to look at, until the test ends */
