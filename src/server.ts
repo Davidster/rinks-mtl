@@ -7,6 +7,7 @@ import { gzipSync } from "zlib";
 import { botPage } from "./pages/botPage.js";
 import { homePage } from "./pages/home.js";
 import { getParkPage, sitemapXml, type PageRinks } from "./pages/parkPage.js";
+import { getKeysFile, KEYS_PATH } from "./parsers/botSignature.js";
 import { getCandiacRinks } from "./parsers/candiacRinks.js";
 import { getCoteSaintLucRinks } from "./parsers/coteSaintLucRinks.js";
 import { getDorvalRinks } from "./parsers/dorvalRinks.js";
@@ -188,6 +189,17 @@ export const server = http.createServer((req, res) => {
     // For the cities whose sites we read: our user agent links to it
     if (pathname === "/bot") {
       sendCompressed(req, res, botPage(), { "Content-Type": "text/html" });
+      return;
+    }
+
+    // Our bot's public key, for Cloudflare
+    if (pathname === KEYS_PATH) {
+      const file = getKeysFile();
+      if (file) {
+        res.writeHead(200, file.headers).end(file.body);
+      } else {
+        res.writeHead(404).end("Not Found");
+      }
       return;
     }
 

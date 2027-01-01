@@ -1,12 +1,13 @@
 /** What every source needs to read its city's site. */
 
+import { BOT_SITE, getSignatureHeaders } from "./botSignature.js";
 import { parseRobotsTxt, type RobotsTxt } from "./robotsTxt.js";
 
 /** What robots.txt files can call us */
 export const BOT_NAME = "Patinou";
 
 /** Tells the cities who reads their sites. The link opens pages/botPage.ts. */
-export const USER_AGENT = `${BOT_NAME} (+https://patinou.ca/bot)`;
+export const USER_AGENT = `${BOT_NAME} (+${BOT_SITE}/bot)`;
 
 const RINKS_TIME_LIMIT_MS = 20 * 1000;
 const ROBOTS_TIME_LIMIT_MS = 10 * 1000;
@@ -42,14 +43,21 @@ const robotsTxts = new Map<
 >();
 
 /**
+ * Requests something from a city's site, and says who we are.
+ */
+function request(url: string, signal: AbortSignal): Promise<Response> {
+  return fetch(url, {
+    signal,
+    headers: { "User-Agent": USER_AGENT, ...getSignatureHeaders(url) },
+  });
+}
+
+/**
  * Reads a site's robots.txt. Throws if that fails, since we can't know what it allows.
  */
 async function readRobotsTxt(origin: string): Promise<RobotsTxt> {
   const url = `${origin}/robots.txt`;
-  const response = await fetch(url, {
-    signal: AbortSignal.timeout(ROBOTS_TIME_LIMIT_MS),
-    headers: { "User-Agent": USER_AGENT },
-  });
+  const response = await request(url, AbortSignal.timeout(ROBOTS_TIME_LIMIT_MS));
   if (response.status === 404 || response.status === 410) {
     return parseRobotsTxt("", BOT_NAME); // Without the file, everything is allowed
   }
@@ -94,7 +102,7 @@ export const robots = {
  */
 export async function fetchCityPage(url: string, signal: AbortSignal): Promise<string> {
   await robots.check(url);
-  const response = await fetch(url, { signal, headers: { "User-Agent": USER_AGENT } });
+  const response = await request(url, signal);
   if (!response.ok) {
     throw new Error(`${response.status} ${response.statusText}`);
   }

@@ -138,6 +138,14 @@ This section has what they share.
 - The user agent links to https://patinou.ca/bot (`src/pages/botPage.ts`), which tells the cities, and Cloudflare, what the bot
   does and how to reach the user. Keep it true when we change how we read the cities' sites. Nothing else on the site links to it,
   and its links aren't counted, only its visits.
+- `src/parsers/botSignature.ts` signs our requests, so that Cloudflare can tell that they come from us (Web Bot Auth), and
+  publishes the public key at `/.well-known/http-message-signatures-directory`. Two of Railway's variables control it:
+  - `BOT_PRIVATE_KEY` is a password of 64 random letters and digits, which the private key is made from. **Never read, print or ask
+    for it**: the user generates it and puts it there, sealed. Without it, there is no public key either. The user may also have it
+    in their `.env`, to read the cities that need it while developing, so don't open that file.
+  - `SIGN_REQUESTS` is `true` to sign the requests. Cloudflare says to do that only once it has approved the bot.
+  - To check signatures, Cloudflare's https://crawltest.com/cdn-cgi/web-bot-auth answers 200 if it knows our key, and 401 if only
+    their format is right.
 - **Check new parks' positions.** At the start of every session, compare the `hyperlink`s of Montreal's rinks on
   https://patinou.ca/api/rinks with `park_positions.json`, where `checked` is the date that
   a position was checked. For the other cities, compare the rinks' `pageName`s with those in their parser's `PLACES` instead:

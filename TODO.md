@@ -62,7 +62,8 @@ Côte-Saint-Luc, Dorval and Candiac, went online on 2026-12-31.
       stops our server there, although their `robots.txt` files allow it (read on 2026-12-30). Don't get around it any other way.
   - Done: we follow `robots.txt`, and https://patinou.ca/bot is the page about the bot, with `contact@patinou.ca`, which
     Cloudflare forwards to the user since 2027-01-01.
-  - Left to do: signed requests. The user then sends [the application](https://dash.cloudflare.com/?to=/:account/application-security/botbase/form) themselves.
+  - Requests can be signed (see `BOT_PRIVATE_KEY` in `AGENTS.md`). Left to do: the user puts the key in Railway, and sends [the application](https://dash.cloudflare.com/?to=/:account/application-security/botbase/form) themselves.
+  - Once Cloudflare approves it, set `SIGN_REQUESTS` to `true`, and try the six cities from Railway before writing any parser.
   - Individuals can't apply for a bot "for their own use", but projects as small as ours are on
     [the list](https://github.com/microlinkhq/cloudflare-bot-directory), like Aussie Outage Tracker and Argus. The user agreed
     to say openly that one person runs Patinou.

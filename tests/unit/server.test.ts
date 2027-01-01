@@ -90,6 +90,19 @@ test("our user agent links to a page about the bot, in both languages and withou
   assert.doesNotMatch(body, /googleapis/, "Every map counts toward Google's limit");
 });
 
+test("serves our bot's public key where Cloudflare looks for it", async () => {
+  const path = "/.well-known/http-message-signatures-directory";
+  assert.equal((await get(path)).status, 404, "There is none while developing");
+  env.BOT_PRIVATE_KEY = "a".repeat(40);
+  const { status, headers, body } = await get(path);
+  env.BOT_PRIVATE_KEY = "";
+  assert.equal(status, 200);
+  assert.equal(headers["content-type"], "application/http-message-signatures-directory+json");
+  assert.match(String(headers["signature-input"]), /^sig1=\("@authority";req\);/);
+  assert.match(String(headers.signature), /^sig1=:.+:$/);
+  assert.match(body, /^\{"keys":\[\{"crv":"Ed25519","kty":"OKP","x":"[\w-]{43}"\}\]\}$/);
+});
+
 test("compresses the page for browsers that support it", async () => {
   const plain = await get("/fr");
   assert.equal(plain.headers["content-encoding"], undefined);
