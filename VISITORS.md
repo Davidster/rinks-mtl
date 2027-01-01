@@ -2,6 +2,23 @@
 
 The newest first. Only totals: never add anything about one visitor, since this repo is public.
 
+## December 29, 2026 to January 1, 2027: a holiday week, with 7 or 8 open rinks
+
+283 visits from Canada: 48 on Tuesday, 73 on Wednesday, 75 on Thursday, and 87 on Friday by 15:45.
+
+- **About 10 to 15% of real visits are missing from GoatCounter**, like those with an ad blocker. Each page opened in the
+  `[LIVE]` logs was matched with GoatCounter's pages within 10 seconds, on the same system: 37 of 283 visits on phones had no
+  match. On computers, 93 of 162 had none, but many look like bots that call themselves a normal browser. Nobody from Canada
+  used the switch that turns the analytics off.
+- **So the logs alone count too many people:** about 90 to 120 visits a day, also without the bots that say what they are.
+- **Most visits land on a closed park or the main page:** 125 and 130, and 24 on an open park.
+- **After landing on a closed park,** 74 of 125 did nothing else that we count, 26 pressed "Open now", and 19 went on to an open
+  park. All 26 were on phones, out of 105. None of the 20 on computers did: there, the filters are hidden while a park is open.
+- **More people compare parks:** 87 visits opened more than one.
+- **The tools:** "Open now" in 51 visits, the city's page in 37, "Near me" in 17, "Recently updated" in 11, directions in 9
+  and the search in 7.
+- **Phones again:** 242 of 283 visits. Google brought 156.
+
 ## December 28, 2026: the first day at patinou.ca
 
 26 visits from Canada on Monday, after 30 on Sunday and 14 on Saturday.
