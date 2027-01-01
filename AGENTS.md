@@ -83,6 +83,14 @@ The site is at https://patinou.ca. It was at www.patinoiresmtl.ca until the end 
 - Cloudflare has both addresses' DNS, and its redirect rules send `www.patinou.ca`, `patinoiresmtl.ca` and
   `www.patinoiresmtl.ca` to the same page on patinou.ca. No test can check them, so try some old links after
   changing them. Keep the old address and its rules for as long as possible: old links and Google use them.
+- `contact@patinou.ca` has no mailbox. Cloudflare's Email Routing, set up on 2027-01-01, forwards it to a Gmail address that the
+  user made for Patinou. This repo is public, so never write that address here.
+  - It is under Email Routing for patinou.ca in Cloudflare's dashboard: one rule for `contact`, and a destination address, which
+    had to be confirmed from a link that Cloudflare emailed to it. Other addresses at patinou.ca aren't forwarded.
+  - It needs the DNS records that it added: three MX (`route1` to `route3.mx.cloudflare.net`), and the TXT ones for SPF and DKIM.
+    Don't delete them.
+  - The test email arrived, but in Gmail's spam. The user chose not to add a filter, so look there too.
+  - It only receives: an answer from that Gmail shows the Gmail address.
 - `SITE_URL`, in Railway's variables, is the address in the sitemap and in the pages' links for search engines.
 - The Google Maps key only works on the addresses in its settings in the Google Cloud console.
 - GoatCounter's own address still has the old name.
