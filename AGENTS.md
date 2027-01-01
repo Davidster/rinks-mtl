@@ -25,7 +25,8 @@ exact command prefixes, so keep every command simple:
 
 Pushing to master deploys to the live site, and nothing else runs the tests. So
 **before every push, run these, and only push if they all pass:** the type-check,
-the lint, `npm test` and `npm run test:browser`.
+the lint, `npm test` and `npm run test:browser`. The only exception is a push that only changes `.md` files, which nothing in the
+code or tests reads: it needs none of them. The user chose this on 2027-01-01.
 
 - `npm test` (7 s): `tests/unit`, and `tests/page`, which runs the real page in a
   simulated browser with a fake Google Maps. Also run it after every change.
