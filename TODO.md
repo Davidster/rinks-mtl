@@ -31,6 +31,10 @@ shared links. The sitemap was accepted on 2026-12-25, with 292 pages.
       "patinoire parc jarry". Before these pages, from January to early August 2026: 695 clicks, 38,100
       impressions, average position 11.8, and 74% of clicks from phones. 151 different searches
       contained "parc". "patinoire montreal" had 2,175 impressions, at position 9.5.
+- [ ] **Around January 16, 2027, inspect [Parc Valois](https://patinou.ca/fr/patinoires/pointe-claire/parc-valois)** in Search
+      Console. On January 2, after the fix for Google's old scripts, it was left out as a "Duplicate" of `/fr`. Google says that
+      this can last two weeks. If it still does, maybe make the park's name the page's `h1`. Also check that "Sitemaps" shows
+      about 352 pages.
 - [ ] **Check the move to patinou.ca** in Search Console, in January 2027: did Google replace the old address
       in its results, and did the clicks hold up?
 - [ ] **Links from other sites**, once visits are counted:
