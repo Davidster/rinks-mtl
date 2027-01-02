@@ -394,7 +394,7 @@ test("lists every rink with its location, and tells pages about new ones", async
   assert.ok(Array.isArray(sources));
   assert.deepEqual(
     sources.map((source) => parseObject(JSON.stringify(source)).name),
-    ["Montréal", "Pointe-Claire", "Côte-Saint-Luc", "Dorval", "Candiac"]
+    ["Montréal", "Pointe-Claire", "Côte-Saint-Luc", "Dorval", "Candiac", "Carignan"]
   );
   assert.equal((await get("/fr/patinoires/montreal/parc-jarry")).status, 200, "Already works");
   assert.equal((await get("/health")).status, 503, "Visitors stay on the old version for now");
@@ -403,7 +403,7 @@ test("lists every rink with its location, and tells pages about new ones", async
   assert.notEqual(version, firstVersion, "Tells open pages about the conditions");
   assert.equal(getListingRequests().length, 24);
   const isRobotsTxt = (url: string) => url.endsWith("/robots.txt");
-  assert.equal(allRequests.filter(isRobotsTxt).length, 5, "Each city's, once");
+  assert.equal(allRequests.filter(isRobotsTxt).length, 6, "Each city's, once");
   const pageRequests = allRequests.filter((url) => !isRobotsTxt(url));
   const isPointeClaire = (url: string) => url.startsWith("https://www.pointe-claire.ca/");
   assert.equal(pageRequests.filter(isPointeClaire).length, 4, "A page and a table per language");
@@ -413,6 +413,8 @@ test("lists every rink with its location, and tells pages about new ones", async
   assert.equal(pageRequests.filter(isDorval).length, 2, "A page per language");
   const isCandiac = (url: string) => url.startsWith("https://candiac.ca/");
   assert.equal(pageRequests.filter(isCandiac).length, 1, "It is only in French");
+  const isCarignan = (url: string) => url.startsWith("https://www.carignan.quebec/");
+  assert.equal(pageRequests.filter(isCarignan).length, 1, "It is only in French");
   assert.equal(new Set(allRequests).size, allRequests.length, "Reads each page once");
   const requestCount = allRequests.length;
   assert.equal((await get("/health")).status, 200);
@@ -430,7 +432,7 @@ test("lists every rink with its location, and tells pages about new ones", async
     const rinks = parseObject(JSON.stringify(response.rinks))[lang];
     return Array.isArray(rinks) ? rinks : [];
   };
-  assert.equal(getRinks("en").length, savedRinks.en.length + 20 + 6 + 6 + 6);
+  assert.equal(getRinks("en").length, savedRinks.en.length + 20 + 6 + 6 + 6 + 5);
   const montrealRinks = {
     en: getRinks("en").filter(isFromMontreal),
     fr: getRinks("fr").filter(isFromMontreal),
@@ -458,13 +460,14 @@ test("lists every rink with its location, and tells pages about new ones", async
   const urls = [...sitemap.matchAll(/<loc>https:\/\/example\.com(.*)<\/loc>/g)].map(
     ([, url]) => url
   );
-  const otherCitiesCount = 11 + 6 + 6 + 6; // Pointe-Claire, Côte-Saint-Luc, Dorval and Candiac
+  // Pointe-Claire, Côte-Saint-Luc, Dorval, Candiac and Carignan
+  const otherCitiesCount = 11 + 6 + 6 + 6 + 5;
   assert.equal(urls.length, 2 * (1 + getPlaces(savedRinks.fr).length + otherCitiesCount));
   assert.equal(new Set(urls).size, urls.length);
   assert.equal(
     sitemap.match(/<lastmod>\d{4}-\d\d-\d\d</g)?.length,
-    urls.length - 2 * 6,
-    "Not Dorval's"
+    urls.length - 2 * (6 + 5),
+    "Not Dorval's or Carignan's"
   );
   for (const url of urls.slice(2).filter((_, index) => index % 40 < 2)) {
     assert.equal((await get(url ?? "")).status, 200, url);
@@ -515,6 +518,15 @@ test("lists every rink with its location, and tells pages about new ones", async
     '<div>Patinoire réfrigérée couverte<div class="ice-condition">Good</div>',
   ]) {
     assert.ok(haendel.includes(text), text);
+  }
+
+  const { body: carignan } = await get("/en/rinks/carignan/parc-du-centre-multifonctionnel");
+  for (const text of [
+    "1559, rue de l&#39;École, Carignan. ",
+    "<div>Patinoire couverte et réfrigérée</div>",
+    "Status update time unknown",
+  ]) {
+    assert.ok(carignan.includes(text), text);
   }
 
   // Old addresses, without the city, and other names of a park lead to its page in one step, and

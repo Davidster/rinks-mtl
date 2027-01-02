@@ -126,7 +126,12 @@ export function getCandiacPage(): string {
   return readFileSync(new URL("../data/candiac.html", import.meta.url), "utf8");
 }
 
-/** Gets a site's robots.txt, saved on January 1, 2027 */
+/** Gets Carignan's list of rinks, saved on January 2, 2027 */
+export function getCarignanList(): string {
+  return readFileSync(new URL("../data/carignan.json", import.meta.url), "utf8");
+}
+
+/** Gets a site's robots.txt, saved on January 1 or 2, 2027 */
 export function getRobotsTxt(hostname: string): string {
   return readFileSync(new URL(`../data/robots/${hostname}.txt`, import.meta.url), "utf8");
 }
@@ -138,6 +143,7 @@ const CITY_SITES = [
   "cotesaintluc.org",
   "www.ville.dorval.qc.ca",
   "candiac.ca",
+  "www.carignan.quebec",
 ];
 
 /**
@@ -176,6 +182,9 @@ export function fakeCity(
     }
     if (url.hostname === "candiac.ca") {
       return new Response(getCandiacPage());
+    }
+    if (url.hostname === "www.carignan.quebec") {
+      return new Response(getCarignanList());
     }
     if (/^\/(en\/places|lieux)\//.test(url.pathname)) {
       const page = await parkPages[input];

@@ -35,6 +35,8 @@ test("the cities allow every kind of page that we read", () => {
     "https://www.ville.dorval.qc.ca/api/v1/pois",
     "https://candiac.ca/patinoires-et-glissades",
     "https://candiac.ca/api/v1/location/122",
+    "https://www.carignan.quebec/wp-json/wp/v2/installation?per_page=100",
+    "https://www.carignan.quebec/ma-ville/informations/carte-interactive/",
   ];
   for (const url of pages) {
     const robotsTxt = parseRobotsTxt(getRobotsTxt(new URL(url).hostname), "Patinou");

@@ -1,6 +1,6 @@
 # Patinou
 
-An interactive map of outdoor skating rinks in Montreal, Pointe-Claire, Côte-Saint-Luc, Dorval and Candiac, showing real-time status and conditions. The data is sourced from the official websites of [Montreal](https://montreal.ca/en/outdoor-skating-rinks-conditions), [Pointe-Claire](https://www.pointe-claire.ca/en/culture-sports-and-recreation/parks-and-outdoor-facilities/outdoor-rinks), [Côte-Saint-Luc](https://cotesaintluc.org/en/parks-and-facilities/winter-sites/), [Dorval](https://www.ville.dorval.qc.ca/en/leisure-and-culture/sport-and-leisure-activities/winter-facilities-conditions) and [Candiac](https://candiac.ca/patinoires-et-glissades) and updated regularly.
+An interactive map of outdoor skating rinks in Montreal, Pointe-Claire, Côte-Saint-Luc, Dorval, Candiac and Carignan, showing real-time status and conditions. The data is sourced from the official websites of [Montreal](https://montreal.ca/en/outdoor-skating-rinks-conditions), [Pointe-Claire](https://www.pointe-claire.ca/en/culture-sports-and-recreation/parks-and-outdoor-facilities/outdoor-rinks), [Côte-Saint-Luc](https://cotesaintluc.org/en/parks-and-facilities/winter-sites/), [Dorval](https://www.ville.dorval.qc.ca/en/leisure-and-culture/sport-and-leisure-activities/winter-facilities-conditions), [Candiac](https://candiac.ca/patinoires-et-glissades) and [Carignan](https://www.carignan.quebec/loisirs-et-culture/installations-recreatives/patinoires/) and updated regularly.
 
 ![Patinou: see which Montreal rinks are open](src/public/share-en.jpg)
 

@@ -103,7 +103,7 @@ are from and how good they are, and what to do when a park is new. When you lear
 This section has what they share.
 
 - Every rink has one `city`, where it is, and one `source`, where we read about it: for now, Montreal, Pointe-Claire,
-  Côte-Saint-Luc, Dorval and Candiac.
+  Côte-Saint-Luc, Dorval, Candiac and Carignan.
   Several sources can be in the same city, and one source could have rinks in several cities, so never guess one from the
   other.
 - To add a source:
@@ -170,10 +170,10 @@ This section has what they share.
   its date stands out (`getOldOpenRink` in `src/public/rinkText.ts`). The user chose the 3 days on 2026-12-28, as a
   judgment call. Closed rinks don't get this: 141 of Montreal's 222 had not been updated in over a month, which means
   nothing.
-  - Open rinks with no date, like Dorval's, don't get the warning sign either: they would have it all winter, and people
+  - Open rinks with no date, like Dorval's and Carignan's, don't get the warning sign either: they would have it all winter, and people
     would learn to ignore it. The user chose this on 2026-12-30.
 - The "Recently updated" filter counts in whole days, except "Last 4 h", since some cities only say the day of an update. The
-  user chose this on 2026-12-29. Rinks with no update time are left out: all of Dorval's, and in "Last 4 h", also those with only a
+  user chose this on 2026-12-29. Rinks with no update time are left out: all of Dorval's and Carignan's, and in "Last 4 h", also those with only a
   day that could be in those hours. While there are some that match the other filters, a switch above the results says
   "Include 6 rinks with no update time". It is off at first, and again once the filter is off. In links, `12h` and
   `24h` are old options that still have to work.
