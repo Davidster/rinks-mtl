@@ -15,6 +15,9 @@ const ROBOTS_TIME_LIMIT_MS = 10 * 1000;
 // How long we use what we read in a robots.txt file, which is the most that its standard recommends
 const ROBOTS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
+// Enough for a whole robots.txt, unless a site sends something huge instead
+const MAX_LOGGED_LENGTH = 10_000;
+
 /**
  * Gets the text of a part of a page on one line.
  */
@@ -39,8 +42,22 @@ export class NotAllowedError extends Error {}
 /** What we read in the last day, by the site's address */
 const robotsTxts = new Map<
   string,
-  { readonly file: Promise<RobotsTxt>; readonly readAt: number }
+  { readonly file: Promise<ReadRobotsTxt>; readonly readAt: number }
 >();
+
+interface ReadRobotsTxt extends RobotsTxt {
+  /** What the site answered, for the logs */
+  readonly answer: string;
+}
+
+/**
+ * Describes what a site answered on one line. Sites can answer our server differently than they answer
+ * others, so without this we couldn't know what it got.
+ */
+function describeAnswer({ url, headers }: Response, text: string): string {
+  const from = ["server", "last-modified"].map((name) => `${name}: ${headers.get(name) ?? "none"}`);
+  return `from ${url || "the same address"}, ${from.join(", ")}, ${JSON.stringify(text.slice(0, MAX_LOGGED_LENGTH))}`;
+}
 
 /**
  * Requests something from a city's site, and says who we are.
@@ -55,24 +72,25 @@ function request(url: string, signal: AbortSignal): Promise<Response> {
 /**
  * Reads a site's robots.txt. Throws if that fails, since we can't know what it allows.
  */
-async function readRobotsTxt(origin: string): Promise<RobotsTxt> {
+async function readRobotsTxt(origin: string): Promise<ReadRobotsTxt> {
   const url = `${origin}/robots.txt`;
   const response = await request(url, AbortSignal.timeout(ROBOTS_TIME_LIMIT_MS));
   if (response.status === 404 || response.status === 410) {
-    return parseRobotsTxt("", BOT_NAME); // Without the file, everything is allowed
+    return { ...parseRobotsTxt("", BOT_NAME), answer: "" }; // Without the file, everything is allowed
   }
   if (!response.ok) {
     throw new Error(`Could not read ${url}: ${response.status} ${response.statusText}`);
   }
   const text = await response.text();
+  const answer = describeAnswer(response, text);
   if (text.trimStart().startsWith("<")) {
-    throw new Error(`Could not read ${url}: it is a web page`); // Like one that checks for bots
+    throw new Error(`Could not read ${url}: it is a web page, ${answer}`); // Like one that checks for bots
   }
   const robotsTxt = parseRobotsTxt(text, BOT_NAME);
   if (robotsTxt.crawlDelay !== null) {
     logToCheck(`${url} has a Crawl-delay, which we don't follow yet: ${robotsTxt.crawlDelay}`);
   }
-  return robotsTxt;
+  return { ...robotsTxt, answer };
 }
 
 /** In an object so that tests about something else can replace it */
@@ -89,8 +107,9 @@ export const robots = {
       robotsTxts.set(origin, known);
       known.file.catch(() => robotsTxts.delete(origin));
     }
-    if (!(await known.file).isAllowed(url)) {
-      logToCheck(`${origin}/robots.txt doesn't let us read ${url}`);
+    const robotsTxt = await known.file;
+    if (!robotsTxt.isAllowed(url)) {
+      logToCheck(`${origin}/robots.txt doesn't let us read ${url}. It was ${robotsTxt.answer}`);
       throw new NotAllowedError(`${origin}/robots.txt doesn't let us read ${url}`);
     }
   },

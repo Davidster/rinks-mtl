@@ -123,12 +123,17 @@ test("reads robots.txt first, and again after a day", async (t) => {
 
 test("doesn't read a page that the city forbids, or say that its site is down", async (t) => {
   const logs = getLogsToCheck(t);
-  const { requests } = fakeSite(t, { robotsTxt: () => new Response("User-agent: *\nDisallow: /") });
+  const { requests } = fakeSite(t, {
+    robotsTxt: () =>
+      new Response("User-agent: *\nDisallow: /", { headers: { Server: "Firewall" } }),
+  });
   const url = "https://forbidden.example/rinks";
   await assert.rejects(fetchRinksPage(url), NotAllowedError);
   assert.deepEqual(requests, ["/robots.txt"]);
   assert.equal(logs.length, 1);
   assert.match(logs[0] ?? "", /forbidden\.example\/robots\.txt doesn't let us read .*\/rinks/);
+  // To find out why, since a site can answer our server differently than it answers others
+  assert.match(logs[0] ?? "", /server: Firewall, .*"User-agent: \*\\nDisallow: \/"$/);
 
   const store = createRinkStore(async () => {
     await fetchRinksPage(url);
@@ -150,7 +155,7 @@ test("doesn't read anything while it can't read robots.txt, and tries again", as
   });
   // What sites that check for bots answer
   site.robotsTxt = () => new Response("\n<!DOCTYPE html><title>One moment, please...</title>");
-  await assert.rejects(fetchCityPage(url, signal), /robots\.txt: it is a web page/);
+  await assert.rejects(fetchCityPage(url, signal), /robots\.txt: it is a web page.*One moment/);
   site.robotsTxt = () => new Response("", { status: 403 });
   await assert.rejects(fetchCityPage(url, signal), /robots\.txt: 403/);
   assert.deepEqual(new Set(requests), new Set(["/robots.txt"]));
