@@ -89,18 +89,6 @@ Côte-Saint-Luc, Dorval and Candiac, went online on 2026-12-31.
       "Patinoire réfrigérée couverte" and "Good". Compare a few looks first.
 - [ ] Low priority: the titles of parks' pages promise "Ice Conditions", also for rinks whose status we don't know.
 
-## 4. Parks' names on the map
-
-- [ ] **Write the park's name next to its dot, with "Open" or "Closed" under it**, and show these labels from further out.
-      Once the cities of part 3 are online, the user decided on 2026-12-29: they zoomed in on Pointe-Claire until 5 of its
-      parks filled the screen, and only saw gray dots, without Valois Park's name.
-  - For now, `src/public/rinkMarkers.ts` only writes "Closed" from zoom 14, and both words only where there is a lot of
-    room around them (`WORD_SPACING`). Only the open park's pin has a name.
-  - Names are much longer than those words, so fewer will fit. Open rinks have to stay the easiest to see. Compare a few
-    looks first, at a few zoom levels, in Pointe-Claire and where Montreal has the most rinks.
-  - Google writes some parks' names too: see if both show.
-  - This changes how the dots are drawn, so ask to run `npm run test:perf`.
-
 ## Later
 
 - [ ] **Add the contact address**, `contact@patinou.ca`, to the site itself. Only the page about the bot has it.

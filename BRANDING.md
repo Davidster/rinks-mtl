@@ -40,8 +40,8 @@ they change while the page is open, a new map replaces it. That counts as anothe
   dim that they are hard to see, which the user didn't like.
 - The selected park's pin is the light one inverted: blue-grey (`#37505f`) instead of white, which glared, with a bright dot and
   a dark shadow. The user chose this on 2027-01-01.
-- The selected park's name has the same color as the words "Open" (`#5bd68c`) and "Closed" (`#a3b3be`). The user didn't like a
-  paler green, nor a closed park's name being as bright as normal text.
+- Open parks' names are `#5bd68c`. Closed ones' are `#a3b3be` next to the pin, and as grey as their dots in the labels
+  (`#8a9ba8`). The user didn't like a paler green, nor a closed park's name being as bright as normal text.
 - The logo's letters are white, and its puck is lighter (`#9db2be`, with `#5f7888` on its side), since it would disappear.
 - What floats over the map, like the search bar and the sheets, has a strong dark shadow, and no light outline. The user asked
   for this on 2027-01-01, to look more like light mode.
@@ -59,6 +59,17 @@ and a glow didn't look good.
 - In light mode, the shadow is small and mostly below the dot: all around it, it looked dirty. Where two dots touch, there is a
   thin gap, or they would look like one. Google's own markers, for devices that can't show the vector map, don't have it.
 - In dark mode, the shadow goes all around, and is enough to tell apart dots that touch.
+- Up to zoom 13, the only labels are "Open", next to open rinks. Parks' names start at zoom 14, and so do closed parks' labels. The
+  user chose this on 2027-01-02, after seeing open parks' names on the whole city: they were clutter, and covered Google's
+  "Montreal". On 2027-01-01, closed parks' labels at zoom 13 were "way too noisy": on a computer, there were about 75 of them over
+  Google's own. Judge labels at that size, and with Google's.
+- From zoom 14, labels look like Google Maps' own: the park's name in bold, with "Open" or "Closed" under it as a small, light
+  subtitle. Open parks' names are green, so that they are easy to find. The user chose this on 2027-01-01, over names that all
+  have the same color, and over labels that are always under the dot.
+- In those labels, a closed park's name is as grey as "Closed" (`#59626a` in light mode). The user missed the grey on 2027-01-02,
+  when the names had the darker color that they have next to the pin.
+- Labels are only on the right or left of their dot, never centered, and need a lot of clear space. The user chose this on
+  2027-01-01: the same rules as when the map only said "Open" and "Closed", without names.
 - Hollow grey dots are for rinks whose city doesn't give a status, once there are any. Don't use them for closed ones.
 
 Its colors are in two styles in the Google Cloud console, under Map Styles, and `map-styles/` has copies of them:

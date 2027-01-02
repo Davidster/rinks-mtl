@@ -18,8 +18,6 @@ import {
 
 /** A place that can be clicked */
 export interface DotPlace extends RinkPlace {
-  /** Written next to its pin while it is selected */
-  readonly name: string;
   /** Shown when hovering the dot */
   readonly title: string;
 }
@@ -27,7 +25,7 @@ export interface DotPlace extends RinkPlace {
 export interface DotLayer<Place extends DotPlace> {
   /**
    * Replaces the places on the map.
-   * @param places - The most important ones first, since they get to place their word first
+   * @param places - The most important ones first, since they get to place their label first
    * @param selected - The place to mark with a pin, even if it isn't one of the others
    */
   show(places: readonly Place[], selected: Place | null): void;
@@ -50,9 +48,13 @@ interface DotDrawer {
   remove(): void;
 }
 
-// How far from a dot or its word a click still counts, in pixels
+// How far from a dot or its label a click still counts, in pixels
 const TOUCH_REACH = 12;
 const MOUSE_REACH = 2;
+
+// How many different icons to keep, drawn. Nearly every park has its own, with its name, so this is enough for
+// two zoom levels, without filling up phones' memory.
+const MAX_PICTURES = 400;
 
 /**
  * Adds a layer for dots to a map, without any yet.
@@ -168,7 +170,7 @@ function getDots<Place extends DotPlace>(
     getLooks: (level) => {
       let looks = looksByLevel.get(level);
       if (!looks) {
-        // The selected place also gets its usual look first, so that the words around it stay
+        // The selected place also gets its usual look first, so that the labels around it stay
         looks = getMarkerLooks(places, level, words);
         if (selected) {
           looks = getSelectedLooks(looks, places, selectedIndex, level, selected.name);
@@ -281,6 +283,14 @@ function createCanvasDrawer(map: google.maps.Map, onUnavailable: () => void): Do
         );
       return { x, y, icon: look.icon, gapRadius: isOnOthers ? look.gapRadius : 0 };
     });
+    for (const url of pictures.keys()) {
+      if (pictures.size <= MAX_PICTURES) {
+        break;
+      }
+      if (!icons.has(url)) {
+        pictures.delete(url);
+      }
+    }
     overlay.requestRedraw();
   };
 
@@ -329,7 +339,7 @@ function createCanvasDrawer(map: google.maps.Map, onUnavailable: () => void): Do
       const get = (axis: keyof ProjectedPoint): number =>
         origin[axis] + x * (right[axis] - origin[axis]) + y * (below[axis] - origin[axis]);
       const w = get("w");
-      // Whole pixels keep words sharp
+      // Whole pixels keep text sharp
       const left = Math.round((get("x") / w / 2 + 0.5) * width - icon.anchor.x * ratio);
       const top = Math.round((0.5 - get("y") / w / 2) * height - icon.anchor.y * ratio);
       const picture = pictures.get(icon.url);

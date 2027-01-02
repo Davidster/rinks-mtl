@@ -10,6 +10,9 @@ import { ALL_PLACES, CLOSED, OPEN, PLACES, RINKS, Site } from "./site.js";
 
 const OPEN_PLACES = PLACES.filter((place) => place.isOpen);
 
+/** In the closed park's label, whose name can be on several lines */
+const CLOSED_WORD = CLOSED.name.split(/[ -]/).at(-1) ?? "";
+
 /** Shows the whole city */
 const CITY: Camera = { center: { lat: 45.55, lng: -73.7 }, zoom: 9.5 };
 
@@ -68,6 +71,15 @@ test("on a dark page, the map and its dots are dark too", async (t) => {
     const shadow = `fill="${isDark ? "#060c10" : "#22303a"}"`;
     assert.equal(count(shadow), PLACES.length, "Every dot has the shadow for this map");
 
+    site.map.moveCamera({ center: CLOSED, zoom: 15 });
+    await site.settle();
+    const label = site.getCanvasDots().find(({ svg }) => svg.includes(`${CLOSED_WORD}</text>`));
+    const colors = [...(label?.svg ?? "").matchAll(/<text [^>]*fill="([^"]*)"/g)].map(([, c]) => c);
+    assert.ok(colors.length >= 2, "Its name and status");
+    assert.deepEqual([...new Set(colors)], [isDark ? "#8a9ba8" : "#59626a"], "All in grey");
+
+    site.map.moveCamera(CITY);
+    await site.settle();
     await site.pressNear(OPEN);
     await site.settle();
     const pin = site.getCanvasDots().find(({ svg }) => svg.includes("<path"))?.svg ?? "";
@@ -290,7 +302,17 @@ for (const drawing of ["canvas", "raster", "no-canvas"] as const) {
       assert.equal(site.park, CLOSED.name);
       assert.match(site.parkText, /Fermée/);
 
-      await site.pressNear(OPEN, 35); // Its word
+      // Its label, on the side that has room
+      for (const [right, below] of [
+        [35, 0],
+        [-35, 0],
+      ] as const) {
+        await site.pressKey("Escape");
+        await site.pressNear(OPEN, right, below);
+        if (site.park !== null) {
+          break;
+        }
+      }
       assert.equal(site.park, OPEN.name);
       assert.match(site.parkText, /Ouverte/);
 
@@ -358,10 +380,11 @@ for (const drawing of ["canvas", "raster", "no-canvas"] as const) {
     assert.equal(countPins(), 0);
   });
 
-  test(`${drawing}: words appear when zooming in, and go away`, async (t) => {
+  test(`${drawing}: closed parks' labels appear when zooming in, and go away`, async (t) => {
     const site = await Site.open(t, { drawing });
-    for (const [zoom, hasWords] of [
-      [11, false],
+    for (const [zoom, hasLabels] of [
+      [13, false],
+      [14, true],
       [15, true],
       [11, false],
     ] as const) {
@@ -370,11 +393,11 @@ for (const drawing of ["canvas", "raster", "no-canvas"] as const) {
       const icons = isCanvas
         ? site.getCanvasDots().map(({ svg }) => svg)
         : site.markers.map((marker) => decodeURIComponent(JSON.stringify(marker.getIcon())));
-      assert.equal(
-        icons.some((icon) => icon.includes("Fermée")),
-        hasWords,
-        `Zoom ${zoom}`
-      );
+      // The fallback's markers also draw what is out of sight, and the closed park is always in the middle
+      const label = icons.find((icon) => icon.includes("Fermée"));
+      assert.equal(label !== undefined, hasLabels, `Zoom ${zoom}`);
+      const hasName = icons.some((icon) => icon.includes("Fermée") && icon.includes(CLOSED_WORD));
+      assert.equal(hasName, hasLabels, `Its name at zoom ${zoom}`);
     }
   });
 }

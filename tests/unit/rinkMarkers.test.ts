@@ -8,7 +8,7 @@ import {
   shiftByPixels,
   toPixels,
 } from "../../src/public/mapGeometry.js";
-import { groupByLocation } from "../../src/public/rinkFilters.js";
+import { getMainRink, groupByLocation } from "../../src/public/rinkFilters.js";
 import { escapeHtml } from "../../src/public/rinkText.js";
 import {
   getDistanceToLook,
@@ -20,7 +20,7 @@ import {
   type RinkPlace,
 } from "../../src/public/rinkMarkers.js";
 
-// The parts of a browser that this code uses. Without a canvas, it estimates how wide words are.
+// The parts of a browser that this code uses. Without a canvas, it estimates how wide text is.
 class Point {
   constructor(
     readonly x: number,
@@ -48,13 +48,23 @@ const LANGUAGES = [
 ];
 const FR = { open: "Ouverte", closed: "Fermée" };
 
-const POSITIONS = [...groupByLocation(savedRinks.fr).values()].flatMap(([rink]) =>
-  rink?.lat !== undefined && rink.lng !== undefined ? [{ lat: rink.lat, lng: rink.lng }] : []
-);
+const PARKS = [...groupByLocation(savedRinks.fr).values()].flatMap((rinks) => {
+  const { name, lat, lng } = getMainRink(rinks) ?? {};
+  return name !== undefined && lat !== undefined && lng !== undefined
+    ? [{ name, position: { lat, lng } }]
+    : [];
+});
+const POSITIONS = PARKS.map(({ position }) => position);
 
 /** Gets every place in the city, with every nth one open */
 function getPlaces(openEvery: number): readonly RinkPlace[] {
-  return POSITIONS.map((position, index) => ({ position, isOpen: index % openEvery === 0 }));
+  return PARKS.map((park, index) => ({ ...park, isOpen: index % openEvery === 0 }));
+}
+
+/** Gets the text in an icon, line by line */
+function getLines(look: MarkerLook | undefined): readonly string[] {
+  const svg = decodeURIComponent(look?.icon.url.split(",").slice(1).join(",") ?? "");
+  return [...svg.matchAll(/<text[^>]*>([^<]*)</g)].map(([, line = ""]) => line);
 }
 
 interface Box {
@@ -68,18 +78,18 @@ function overlap(a: Box, b: Box): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
-/** Gets where a place's dot and word are on the whole map */
+/** Gets where a place's dot and label are on the whole map */
 function getBoxes(place: RinkPlace, look: MarkerLook | undefined, level: number) {
   assert.ok(look);
   const { x, y } = toPixels(place.position, level);
-  const { radius, wordBox: word } = look;
+  const { radius, labelBox: label } = look;
   return {
     dot: { left: x - radius, right: x + radius, top: y - radius, bottom: y + radius },
-    word: word && {
-      left: x + word.left,
-      right: x + word.right,
-      top: y + word.top,
-      bottom: y + word.bottom,
+    label: label && {
+      left: x + label.left,
+      right: x + label.right,
+      top: y + label.top,
+      bottom: y + label.bottom,
     },
   };
 }
@@ -97,7 +107,7 @@ test("every place always has a dot, bigger if it is open", () => {
   }
 });
 
-test("words never cover each other or an open rink, however many are open", () => {
+test("labels never cover each other or an open rink, however many are open", () => {
   for (const words of LANGUAGES) {
     for (const level of LEVELS) {
       for (const openEvery of [1, 2, 3, 10, 75, 1000]) {
@@ -105,18 +115,18 @@ test("words never cover each other or an open rink, however many are open", () =
         const looks = getMarkerLooks(places, level, words);
         const boxes = places.map((place, index) => getBoxes(place, looks[index], level));
         const name = `level ${level}, 1 in ${openEvery} open`;
-        for (const [index, { word }] of boxes.entries()) {
-          if (!word) {
+        for (const [index, { label }] of boxes.entries()) {
+          if (!label) {
             continue;
           }
           for (const [otherIndex, other] of boxes.entries()) {
             if (otherIndex === index) {
               continue;
             }
-            assert.ok(!other.word || !overlap(word, other.word), `${name}: two words overlap`);
-            // The words of open rinks may cover closed ones, since those matter less
+            assert.ok(!other.label || !overlap(label, other.label), `${name}: two labels overlap`);
+            // The labels of open rinks may cover closed ones, since those matter less
             if (places[otherIndex]?.isOpen || !places[index]?.isOpen) {
-              assert.ok(!overlap(word, other.dot), `${name}: a word covers a dot`);
+              assert.ok(!overlap(label, other.dot), `${name}: a label covers a dot`);
             }
           }
         }
@@ -125,77 +135,116 @@ test("words never cover each other or an open rink, however many are open", () =
   }
 });
 
-test("closed rinks only get words close up", () => {
+test("closed rinks only get labels close up", () => {
   const places = getPlaces(1000).map((place) => ({ ...place, isOpen: false }));
-  const countWords = (level: number) =>
-    getMarkerLooks(places, level, FR).filter((look) => look.wordBox).length;
-  assert.equal(countWords(13), 0);
-  assert.ok(countWords(14) > 0);
-  assert.ok(countWords(17) > countWords(14));
+  const countLabels = (level: number) =>
+    getMarkerLooks(places, level, FR).filter((look) => look.labelBox).length;
+  assert.equal(countLabels(13), 0);
+  assert.ok(countLabels(14) > 0);
+  assert.ok(countLabels(17) > countLabels(14));
 });
 
-test("open rinks get words when most of them have room, or none do", () => {
-  const countWords = (openEvery: number, level: number) => {
+test("open rinks get labels when most of them have room, or none do", () => {
+  const countLabels = (openEvery: number, level: number) => {
     const places = getPlaces(openEvery);
     const looks = getMarkerLooks(places, level, FR);
     const openLooks = looks.filter((_look, index) => places[index]?.isOpen);
-    return openLooks.filter((look) => look.wordBox).length / openLooks.length;
+    return openLooks.filter((look) => look.labelBox).length / openLooks.length;
   };
   for (const openEvery of [1, 2, 5, 30, 75]) {
     for (const level of LEVELS) {
-      const share = countWords(openEvery, level);
+      const share = countLabels(openEvery, level);
       assert.ok(share === 0 || share >= 0.75, `1 in ${openEvery}, level ${level}: ${share}`);
     }
   }
-  assert.equal(countWords(1, 10), 0, "All open, seen from far");
-  assert.equal(countWords(75, 11), 1, "Two open ones, far apart");
+  assert.equal(countLabels(1, 10), 0, "All open, seen from far");
+  assert.equal(countLabels(75, 11), 1, "Two open ones, far apart");
 });
 
-test("a word goes on the side that has room, and nowhere if neither does", () => {
+test("a label goes on the side that has room, and nowhere if neither does", () => {
   const origin = { lat: 45.5, lng: -73.6 };
   const at = (x: number, isOpen: boolean): RinkPlace => ({
     position: shiftByPixels(origin, { x, y: 0 }, 15),
     isOpen,
+    name: "Parc Jarry",
   });
-  const getWord = (places: readonly RinkPlace[]) =>
-    getMarkerLooks(places, 15, FR)[0]?.wordBox ?? null;
+  const getLabelBox = (places: readonly RinkPlace[]) =>
+    getMarkerLooks(places, 15, FR)[0]?.labelBox ?? null;
 
-  const alone = getWord([at(0, true)]);
+  const alone = getLabelBox([at(0, true)]);
   assert.ok(alone && alone.left > 0, "On the right by default");
-  const blockedRight = getWord([at(0, true), at(60, true)]);
+  const blockedRight = getLabelBox([at(0, true), at(60, true)]);
   assert.ok(blockedRight && blockedRight.right < 0, "On the left if there is a rink on the right");
-  const closedRight = getWord([at(0, true), at(40, false)]);
+  const closedRight = getLabelBox([at(0, true), at(40, false)]);
   assert.ok(closedRight && closedRight.right < 0, "Doesn't cover closed rinks if it can");
-  assert.equal(getWord([at(0, false), at(60, true), at(-60, true)]), null, "No room");
+  assert.equal(getLabelBox([at(0, false), at(60, true), at(-60, true)]), null, "No room");
+});
+
+const origin = { lat: 45.5, lng: -73.6 };
+
+/** Gets a place some pixels away from the origin at zoom 15 */
+function placeAt(x: number, y: number, isOpen: boolean, name = "Parc Jarry"): RinkPlace {
+  return { position: shiftByPixels(origin, { x, y }, 15), isOpen, name };
+}
+
+test("a label has the whole name, and the status under it", () => {
+  const names = [...new Set([...savedRinks.fr, ...savedRinks.en].map(({ name }) => name))];
+  for (const name of [...names, "Parc A & B <i>"]) {
+    for (const isOpen of [true, false]) {
+      const [look] = getMarkerLooks([placeAt(0, 0, isOpen, name)], 15, FR);
+      const lines = getLines(look);
+      assert.equal(lines.at(-1), isOpen ? "Ouverte" : "Fermée");
+      const written = lines.slice(0, -1).join("").replaceAll(" ", "");
+      assert.equal(written, escapeHtml(name).replaceAll(" ", ""));
+      assert.ok(look?.labelBox);
+      const { icon, labelBox } = look;
+      assert.ok(icon.anchor.x + labelBox.right <= icon.scaledSize.width, "Not cut off");
+      assert.ok(icon.anchor.y + labelBox.top >= 0);
+      assert.ok(icon.anchor.y + labelBox.bottom <= icon.scaledSize.height);
+    }
+  }
+});
+
+test("zoomed out, labels only have the status", () => {
+  const places = [placeAt(0, 0, true), placeAt(0, 300, false)];
+  for (const [level, open, closed] of [
+    [11, ["Ouverte"], []],
+    [13, ["Ouverte"], []],
+    [14, ["Parc Jarry", "Ouverte"], ["Parc Jarry", "Fermée"]],
+    [17, ["Parc Jarry", "Ouverte"], ["Parc Jarry", "Fermée"]],
+  ] as const) {
+    const looks = getMarkerLooks(places, level, FR);
+    assert.deepEqual(looks.map(getLines), [open, closed], `Level ${level}`);
+  }
 });
 
 test("works without any rinks", () => {
   assert.deepEqual(getMarkerLooks([], 12, FR), []);
 });
 
-test("the icon contains the right word, and points at the rink's exact spot", () => {
-  const looks = getMarkerLooks(getPlaces(75), 15, FR);
-  for (const [index, { icon, wordBox, radius }] of looks.entries()) {
+test("the icon points at the rink's exact spot, whichever side its label is on", () => {
+  const looks = getMarkerLooks(getPlaces(3), 14, FR);
+  for (const { icon, radius } of looks) {
     const svg = decodeURIComponent(icon.url.split(",").slice(1).join(","));
-    const word = index % 75 === 0 ? "Ouverte" : "Fermée";
-    assert.equal(svg.includes(`>${word}</text>`), wordBox !== null);
     assert.ok(svg.includes(`cx="${icon.anchor.x}" cy="${icon.anchor.y}"`));
+    assert.ok(Number.isInteger(icon.anchor.x) && Number.isInteger(icon.anchor.y));
     assert.ok(icon.anchor.x >= radius && icon.anchor.x <= icon.scaledSize.width - radius);
+    assert.ok(icon.anchor.y >= radius && icon.anchor.y <= icon.scaledSize.height - radius);
   }
 });
 
-test("measures how far a tap is from a dot and its word", () => {
-  const look = getMarkerLooks([{ position: { lat: 45.5, lng: -73.6 }, isOpen: true }], 15, FR)[0];
-  assert.ok(look?.wordBox);
-  const { radius, wordBox } = look;
+test("measures how far a tap is from a dot and its label", () => {
+  const look = getMarkerLooks([placeAt(0, 0, true)], 15, FR)[0];
+  assert.ok(look?.labelBox);
+  const { radius, labelBox } = look;
   assert.equal(getDistanceToLook(look, { x: 0, y: 0 }), 0);
   assert.equal(getDistanceToLook(look, { x: radius, y: 0 }), 0);
   assert.equal(getDistanceToLook(look, { x: -radius - 5, y: 0 }), 5);
   assert.equal(getDistanceToLook(look, { x: 0, y: radius + 7 }), 7);
-  assert.equal(getDistanceToLook(look, { x: wordBox.right - 1, y: 0 }), 0);
-  assert.equal(getDistanceToLook(look, { x: wordBox.right + 9, y: 0 }), 9);
-  assert.equal(getDistanceToLook(look, { x: wordBox.right + 3, y: wordBox.bottom + 4 }), 5);
-  assert.equal(getDistanceToLook({ ...look, wordBox: null }, { x: radius + 9, y: 0 }), 9);
+  assert.equal(getDistanceToLook(look, { x: labelBox.right - 1, y: 0 }), 0);
+  assert.equal(getDistanceToLook(look, { x: labelBox.right + 9, y: 0 }), 9);
+  assert.equal(getDistanceToLook(look, { x: labelBox.right + 3, y: labelBox.bottom + 4 }), 5);
+  assert.equal(getDistanceToLook({ ...look, labelBox: null }, { x: radius + 9, y: 0 }), 9);
 });
 
 test("the pin can be tapped from its tip to its top", () => {
@@ -224,39 +273,40 @@ test("the pin has the whole name next to it, and points at the exact spot", () =
       const look = getPinLook(true, name, side);
       const { lines, tip } = readPin(look);
       assert.equal(lines.join("").replaceAll(" ", ""), escapeHtml(name).replaceAll(" ", ""));
-      const { icon, wordBox } = look;
+      const { icon, labelBox } = look;
       assert.deepEqual(tip, { x: icon.anchor.x, y: icon.anchor.y });
-      assert.ok(wordBox);
-      assert.ok(wordBox.right <= 165 && wordBox.left >= -165, `Fits on a small phone: ${name}`);
-      assert.ok(icon.anchor.x + wordBox.left >= 0 && icon.anchor.y + wordBox.top >= 0);
-      assert.ok(icon.anchor.x + wordBox.right <= icon.scaledSize.width);
-      assert.ok(icon.anchor.y + wordBox.bottom <= icon.scaledSize.height);
+      assert.ok(labelBox);
+      assert.ok(labelBox.right <= 165 && labelBox.left >= -165, `Fits on a small phone: ${name}`);
+      assert.ok(icon.anchor.x + labelBox.left >= 0 && icon.anchor.y + labelBox.top >= 0);
+      assert.ok(icon.anchor.x + labelBox.right <= icon.scaledSize.width);
+      assert.ok(icon.anchor.y + labelBox.bottom <= icon.scaledSize.height);
     }
   }
 });
 
-test("the pin's name avoids other dots, and replaces the words that it covers", () => {
-  const origin = { lat: 45.5, lng: -73.6 };
-  const at = (x: number, y: number): RinkPlace => ({
-    position: shiftByPixels(origin, { x, y }, 15),
-    isOpen: true,
-  });
+test("the pin's name avoids other dots, and it replaces the labels that it covers", () => {
   const select = (...others: readonly RinkPlace[]): MarkerLook[] => {
-    const places = [at(0, 0), ...others];
+    const places = [placeAt(0, 0, true), ...others];
     const looks = getMarkerLooks(places, 15, FR);
-    assert.ok(others.length !== 1 || looks[1]?.wordBox, "Has a word at first");
+    assert.ok(others.length !== 1 || looks[1]?.labelBox, "Has a label at first");
     return getSelectedLooks(looks, places, 0, 15, "Parc Jarry");
   };
-  const isOnRight = (look: MarkerLook | undefined) => (look?.wordBox?.right ?? 0) > 20;
+  const isOnRight = (look: MarkerLook | undefined) => (look?.labelBox?.right ?? 0) > 20;
   assert.ok(isOnRight(select()[0]));
-  assert.ok(!isOnRight(select(at(60, -28))[0]));
-  assert.ok(isOnRight(select(at(60, -28), at(-60, -28))[0]), "Covers one if it has to");
+  assert.ok(!isOnRight(select(placeAt(60, -28, true))[0]));
+  const both = select(placeAt(60, -28, true), placeAt(-60, -28, true));
+  assert.ok(isOnRight(both[0]), "Covers one if it has to");
 
-  const [pin, other] = select(at(-60, -28));
+  const [pin, other] = select(placeAt(-60, -28, true));
   assert.ok(isOnRight(pin));
-  assert.ok(other?.wordBox, "Keeps a word that is out of the way");
-  const [, covered] = select(at(120, -28), at(-60, -28), at(-60, -28));
-  assert.equal(covered?.wordBox, null);
+  assert.ok(other, "The other one is still there");
+  const [, far] = select(placeAt(-150, 80, true));
+  assert.ok(far?.labelBox, "Keeps a label that is out of the way");
+  const [, underName] = select(placeAt(90, -15, false), placeAt(-60, -28, true));
+  assert.equal(underName?.labelBox, null);
+  // On the left of the pin, with its label on the pin
+  const [, underPin] = select(placeAt(-40, -10, false), placeAt(-90, -10, true));
+  assert.equal(underPin?.labelBox, null);
 });
 
 test("converts positions to pixels and back", () => {
