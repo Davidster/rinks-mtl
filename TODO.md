@@ -75,6 +75,8 @@ Côte-Saint-Luc, Dorval and Candiac, went online on 2026-12-31.
 - [ ] **Show what each city lists.** Decided on 2026-12-28: parks that it no longer lists are hidden, also in spring. If its
       page can't be read, keep the rinks that we had.
 - [ ] **Then the others, once they have an open rink.** Vaudreuil-Dorion had one, but only for its residents.
+- [ ] **Add Carignan.** Its [rinks' page](https://www.carignan.quebec/loisirs-et-culture/installations-recreatives/patinoires/)
+      shows their statuses.
 - [ ] Later, maybe: place the rinks of the few biggest parks by hand, like Parc Jarry's "Nord" and "Sud". Montreal only gives
       one position per park, so they share a dot.
 - [ ] **TOHU and Esplanade Tranquille**, with the schedules: they only say when they are open, not how the ice is.
