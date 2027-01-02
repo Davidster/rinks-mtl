@@ -1859,9 +1859,8 @@ export function homePage(
         width: max-content;
         margin: 0;
       }
-      /* The filters that are on come first, even before "Near me", or they could be out of sight and
-         forgotten. */
-      .mobile-chips .chip:not(.near-me-chip):has(.chip-input:checked),
+      /* The chips that are on come first, or they could be out of sight and forgotten. They keep their order. */
+      .mobile-chips .chip:has(.chip-input:checked),
       .mobile-chips .chip-menu.has-selection {
         order: -1;
       }

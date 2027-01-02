@@ -141,8 +141,8 @@ function initChipMenus(): void {
 }
 
 /**
- * Slides the phone's row of chips back to its start when a filter is turned on, since the CSS puts
- * the filters that are on there.
+ * Slides the phone's row of chips back to its start when one is turned on, since the CSS puts those that
+ * are on there.
  */
 function initMobileChips(): void {
   const row = document.querySelector<HTMLElement>(".mobile-chips-scroller");
@@ -153,9 +153,7 @@ function initMobileChips(): void {
     const isTurnedOn =
       target instanceof HTMLSelectElement
         ? target.value !== "all"
-        : target instanceof HTMLInputElement &&
-          target.matches(".chip:not(.near-me-chip) > .chip-input") &&
-          target.checked;
+        : target instanceof HTMLInputElement && target.matches(".chip-input") && target.checked;
     if (isTurnedOn) {
       row.scrollLeft = 0;
     }

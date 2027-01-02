@@ -149,12 +149,18 @@ test.describe("with animations", () => {
   // Other things that scroll or get the focus can stop the chips from sliding, like in Safari
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
-  test("the filters that are on are first on phones, and can be seen", async ({
+  test("the chips that are on are first on phones, in their usual order, and can be seen", async ({
     site,
     page,
     isMobile,
   }) => {
     const multiple = site.chips.locator("label").filter({ hasText: "2+ patinoires" });
+    const open = site.chips.locator("label").filter({ hasText: "Ouvertes" });
+    /** Turns "Near me" on or off without asking for a location */
+    const setNearMe = (isOn: boolean): Promise<void> =>
+      site.chips.locator(".near-me-chip input").evaluate((input: HTMLInputElement, isChecked) => {
+        input.checked = isChecked;
+      }, isOn);
     const maintenance = site.chips.locator(".maintenance-menu > .chip");
     /** Gets the chips from left to right, or from top to bottom if they are on several lines */
     const getOrder = (): Promise<readonly string[]> =>
@@ -171,6 +177,17 @@ test.describe("with animations", () => {
 
     await site.open("/fr", null);
     expect(await getOrder()).toEqual(usual);
+    await setNearMe(true);
+    await site.press(open);
+    expect(await getOrder(), "Near me and Open don't swap").toEqual(usual);
+    await site.press(open);
+    if (isMobile) {
+      await site.press(multiple);
+      expect(await getOrder()).toEqual(["Près de", "2+ patin", "Ouvertes", "Mises à"]);
+      await site.press(multiple);
+    }
+    await setNearMe(false);
+
     await site.press(multiple);
     if (!isMobile) {
       expect(await getOrder(), "nothing moves on computers").toEqual(usual);

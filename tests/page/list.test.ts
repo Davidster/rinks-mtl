@@ -23,7 +23,7 @@ test("phone: the row of chips slides back to its start when a filter is turned o
     assert.ok(await press(filter), `${filter} on`);
     assert.ok(!(await press(filter)), `${filter} off`);
   }
-  assert.ok(!(await press("#mobile-near-me")), "It isn't a filter");
+  assert.ok(await press("#mobile-near-me"), "Near me on");
 
   assert.ok(!(await press(`${maintenance} summary`)));
   assert.ok(await press(`${maintenance} input[value="yesterday"]`), "Its menu closes");
