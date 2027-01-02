@@ -321,7 +321,7 @@ test.describe("on a device in dark mode", () => {
     await expect.poll(() => getFaintTexts(page), "in the light information window").toEqual([]);
 
     // Without the site's own scripts, only the one at the top of the page can do it, before it shows
-    await page.route("**/public/*.js", (route) => route.abort());
+    await page.route(/\/public\/.*\.js$/, (route) => route.abort());
     await page.reload();
     await expect(html).not.toHaveClass(/dark/);
   });

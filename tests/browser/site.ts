@@ -137,7 +137,7 @@ export class Site {
           ? new Date(Date.parse(value) + age).toISOString()
           : value
     );
-    await this.page.route("**/api/rinks", (route) =>
+    await this.page.route(/\/api\/rinks\?v=\w+$/, (route) =>
       route.fulfill({ contentType: "application/json", body })
     );
     await this.page.route("**/api/updates*", (route) =>

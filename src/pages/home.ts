@@ -21,6 +21,7 @@ import {
   rinksListHtml,
 } from "../public/rinkText.js";
 import { getClientTranslations } from "../public/translations.js";
+import { getPublicUrl, PUBLIC_VERSION } from "../publicFiles.js";
 import { logoSvg } from "./logo.js";
 import type { ParkPage } from "./parkPage.js";
 import { getTranslations, type Language, type Translations } from "./translations.js";
@@ -2195,9 +2196,10 @@ export function homePage(
   <script type="module">
     // Pass language to client-side code
     window.__LANG__ = "${lang}";
+    window.__VERSION__ = "${PUBLIC_VERSION}";
   </script>
-  <script type="module" src="/public/home.js"></script>
-  <script type="module" src="/public/map.js"></script>
+  <script type="module" src="${getPublicUrl("home.js")}"></script>
+  <script type="module" src="${getPublicUrl("map.js")}"></script>
   ${goatCounterScript(isLive)}
 </body>
 </html>

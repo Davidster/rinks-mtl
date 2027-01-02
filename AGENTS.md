@@ -35,9 +35,9 @@ code or tests reads: it needs none of them. The user chose this on 2027-01-01.
   test needs them.
 - `npm run test:perf` (30 s): `tests/perf`, which checks on the real Google Maps
   that the dots work, that the map moves smoothly, and that the dots move with it.
-  **Ask the user before running it, and only do so after changing how the dots are
-  drawn.** Each run loads 5 maps with the site's own Google key, from the same
-  10,000 free ones per month that visitors use. Run it when the computer isn't busy.
+  Run it after changing how the dots are drawn, without asking, but not otherwise. Each run
+  loads 5 maps with the site's own Google key, from the same 10,000 free ones per month that visitors use.
+  Run it when the computer isn't busy.
 
 About them:
 
@@ -208,6 +208,11 @@ This section has what they share.
   as the page's scripts (`rinkText.ts`), which then keep them up to date.
 - A park that doesn't exist returns 404, but still shows the map. While the server has no rinks yet, it
   returns 503, so that search engines don't forget the parks.
+- **Google runs old copies of our scripts and rinks**, for up to 30 days. In January 2027, it left out Parc Valois's page,
+  because scripts from before the addresses had cities went to the list instead.
+  - So `src/publicFiles.ts` puts a version in the scripts' addresses, which changes when any script does, and
+    `/api/rinks` gets it too. Link to scripts with `getPublicUrl`, never with a fixed address.
+  - A park's page also stays open if the downloaded rinks don't have the park yet (`serverKey` in `src/public/map.ts`).
 - The back button goes from a park to the list. Going from one park to another replaces the address
   rather than add a step (`src/public/parkHistory.ts`). The filters stay as they are.
 - These pages never ask for the visitor's location, and don't move the map away from the park.
@@ -265,8 +270,8 @@ English pages.
 
 Almost nobody sees the fallback, so nobody will notice if it breaks. The tests
 check it in both of those cases (`raster` and `no-canvas`), so after changing
-`dotLayer.ts`, `rinkMarkers.ts`, or how `map.ts` handles dots and parks' details, also ask
-to run `npm run test:perf`.
+`dotLayer.ts`, `rinkMarkers.ts`, or how `map.ts` handles dots and parks' details, also run
+`npm run test:perf`.
 
 The dots drifted during fast pinches when they were placed with
 `map.getCenter()` and `map.getZoom()`, which are late while zooming. Use the

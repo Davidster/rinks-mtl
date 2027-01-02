@@ -15,6 +15,7 @@ import { getPointeClaireRinks } from "./parsers/pointeClaireRinks.js";
 import { getParkInPath } from "./public/parkLinks.js";
 import { getClientTranslations } from "./public/translations.js";
 import { env } from "./env.js";
+import { getPublicFile, PUBLIC_FOLDER } from "./publicFiles.js";
 import { combineRinkStores } from "./services/allRinks.js";
 import { createIceConditions, type IceConditions } from "./services/iceConditions.js";
 import { getRinksWithPositions } from "./services/parkPositions.js";
@@ -22,9 +23,6 @@ import { createRinkStore, type RinkStore } from "./services/rinkStore.js";
 import type { Rink } from "./types/rink.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
-
-/** The only folder whose files anyone can download */
-const PUBLIC_FOLDER = join(__dirname, "..", "dist", "public");
 
 const STATUS_REPEAT_MS = 30 * 1000;
 
@@ -267,10 +265,11 @@ Sitemap: ${env.SITE_URL}/sitemap.xml
     }
 
     // Static file serving for /public/ paths
-    if (pathname.startsWith("/public/")) {
+    const publicFile = getPublicFile(pathname);
+    if (publicFile !== null) {
       try {
         // The path can contain "..", so make sure that it doesn't lead out of the public folder
-        const filePath = join(PUBLIC_FOLDER, pathname.slice("/public/".length));
+        const filePath = join(PUBLIC_FOLDER, publicFile);
         if (
           !filePath.startsWith(PUBLIC_FOLDER + sep) ||
           !statSync(filePath, { throwIfNoEntry: false })?.isFile()

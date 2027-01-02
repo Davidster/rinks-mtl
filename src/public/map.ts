@@ -97,6 +97,9 @@ let dotLayer: DotLayer<RinkLocation> | null = null;
 let detailsPanel: DetailsPanel | null = null;
 // The location whose details are open, which has a pin on the map
 let detailsKey: string | null = null;
+// The location that the server opened, until the rinks that the page downloads have it too. They can be too
+// old for that: Google reuses its copy for weeks, and leaves out pages that go to the list.
+let serverKey: string | null = null;
 // Where a phone's list goes back to after a park that was opened from it
 let listStopBeforePark: ListStop = "closed";
 let map: google.maps.Map | null = null;
@@ -443,9 +446,19 @@ function getQuery(): string {
 }
 
 /**
+ * Whether the park whose details are open is only in the server's page, and not in the rinks yet.
+ */
+function isOnlyOnServer(): boolean {
+  return detailsKey !== null && detailsKey === serverKey;
+}
+
+/**
  * Gets the address of what is shown, without the filters: the park whose details are open, or the list.
  */
 function getPath(): string {
+  if (isOnlyOnServer()) {
+    return window.location.pathname;
+  }
   const park = detailsKey === null ? undefined : allLocations.get(detailsKey);
   return park ? getParkPath(park.rinks, getT()) : getT().homePath;
 }
@@ -480,6 +493,9 @@ function followAddress(): void {
   }
   const address = getParkInPath(window.location.pathname, getT());
   const park = address && findPark(rinks, address);
+  if (address && !park && isOnlyOnServer()) {
+    return;
+  }
   if (!park) {
     const wasOpen = detailsKey !== null;
     closeDetails({ isNavigation: false });
@@ -533,7 +549,7 @@ function updateDetails(): void {
   if (location) {
     detailsPanel?.update(getDetailsHtml(location));
     updateTitle();
-  } else {
+  } else if (!isOnlyOnServer()) {
     closeDetails();
   }
 }
@@ -1130,6 +1146,9 @@ function setRinks(newRinks: RinksByLanguage): void {
   hasRinks = true;
   allLocations = new Map(toLocations(rinks).map((location) => [location.key, location]));
   searchIndex = createSearchIndex(rinks);
+  if (serverKey !== null && allLocations.has(serverKey)) {
+    serverKey = null;
+  }
 
   const openCount = document.getElementById("mobile-open-count");
   if (openCount) {
@@ -1317,6 +1336,7 @@ function setUpList(): void {
   // On a park's page, the server already opened its details
   detailsKey =
     document.querySelector<HTMLElement>(".details-open .park")?.dataset.locationKey ?? null;
+  serverKey = detailsKey;
   isMapInUse = detailsKey !== null;
 
   // Set up the mobile list sheet
@@ -1392,8 +1412,7 @@ function init(): void {
 
   setUpFilters();
   setUpList();
-  // The rinks haven't loaded, so getPath doesn't know the park that the server opened
-  countPage(detailsKey === null ? getT().homePath : window.location.pathname);
+  countPage(getPath());
   const firstRinks = new Promise<void>((resolve) => {
     followRinks({
       onRinks: (newRinks) => {

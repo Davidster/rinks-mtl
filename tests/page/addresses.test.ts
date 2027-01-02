@@ -9,7 +9,7 @@ import { getParkPath } from "../../src/public/parkLinks.js";
 import { groupByLocation } from "../../src/public/rinkFilters.js";
 import { getClientTranslations, type Language } from "../../src/public/translations.js";
 import type { Place } from "../data/places.js";
-import { CLOSED, OPEN, PLACES, RINKS, Site, type SiteOptions } from "./site.js";
+import { CLOSED, OPEN, PLACES, RINKS, Site, type FakeServer, type SiteOptions } from "./site.js";
 
 function getPath({ lat, lng }: Place, lang: Language = "fr"): string {
   const key = `${lat.toFixed(6)},${lng.toFixed(6)}`;
@@ -163,6 +163,38 @@ test("the address changes if the city removes the park", async (t) => {
   const rinks = RINKS.filter((rink) => rink.name !== CLOSED.name);
   await site.updateServer({ rinks: { en: rinks, fr: rinks } });
   expectPark(site, null);
+});
+
+test("a park's page stays there while the rinks that it downloads are too old to have the park", async (t) => {
+  // Google reuses its copy of them for weeks, and left out pages that went to the list
+  const without = (...names: readonly string[]): FakeServer["rinks"] => {
+    const rinks = RINKS.filter(({ name }) => !names.includes(name));
+    return { en: rinks, fr: rinks };
+  };
+  const site = await Site.open(t, {
+    path: getPath(CLOSED),
+    server: { rinks: without(CLOSED.name) },
+  });
+  expectPark(site, CLOSED);
+  await site.updateServer({ rinks: without(CLOSED.name, OPEN.name) });
+  expectPark(site, CLOSED);
+  await site.press("#show-open-only");
+  expectPark(site, CLOSED);
+  assert.equal(site.query, "?open=true");
+
+  // Once they have it, it is like any other park
+  await site.updateServer({ rinks: { en: savedRinks.en, fr: savedRinks.fr } });
+  expectPark(site, CLOSED);
+  await site.updateServer({ rinks: without(CLOSED.name) });
+  expectPark(site, null);
+
+  // Closing it goes to the list
+  const closed = await Site.open(t, {
+    path: getPath(CLOSED),
+    server: { rinks: without(CLOSED.name) },
+  });
+  await closed.press(".all-rinks");
+  expectPark(closed, null);
 });
 
 test("a park's page works without Google Maps", async (t) => {

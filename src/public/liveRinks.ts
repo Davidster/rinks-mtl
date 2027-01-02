@@ -131,7 +131,10 @@ export function followRinks({ onRinks, onFreshness }: LiveRinksListener): void {
     isLoading = true;
     missedVersion = null;
     try {
-      const response = await fetch("/api/rinks", {
+      // @ts-expect-error - window.__VERSION__ is set by server
+      const scriptsVersion = String(window.__VERSION__);
+      // Without it, Google would give new scripts its old copy of the rinks (see publicFiles.ts)
+      const response = await fetch(`/api/rinks?v=${scriptsVersion}`, {
         signal: AbortSignal.timeout(LOAD_TIME_LIMIT_MS),
       });
       if (!response.ok) {

@@ -137,6 +137,9 @@ const CHIPS_BOTTOM = 110;
 
 const LIVE_ORIGIN = "https://patinou.ca";
 
+/** What the server says that the scripts' version is */
+const VERSION = "0123abcd";
+
 /** GoatCounter's real script */
 const countScript = new Script(
   readFileSync(new URL("../../src/public/count.js", import.meta.url), "utf8")
@@ -305,6 +308,7 @@ export class Site {
     let time = 0;
     define(window, {
       __LANG__: lang,
+      __VERSION__: VERSION,
       devicePixelRatio: PIXEL_RATIO,
       innerWidth: isMobile ? 390 : 1280,
       isSecureContext: isSecure,
@@ -401,7 +405,7 @@ export class Site {
       ...{ AbortController, document, Element, Event, HTMLElement, navigator, Node, window },
       ...{ HTMLInputElement, HTMLSelectElement },
       fetch: (url: string) => {
-        assert.equal(url, "/api/rinks");
+        assert.equal(url, `/api/rinks?v=${VERSION}`);
         this.downloadCount++;
         const response = Response.json({ rinks: this.server.rinks, ...this.status });
         const download = (): Promise<Response> =>

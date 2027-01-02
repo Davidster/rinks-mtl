@@ -9,6 +9,7 @@ import savedRinks from "../data/rinks.json" with { type: "json" };
 import { env } from "../../src/env.js";
 import { USER_AGENT } from "../../src/parsers/cityPage.js";
 import { escapeHtml } from "../../src/public/rinkText.js";
+import { getVersion } from "../../src/publicFiles.js";
 import { server } from "../../src/server.js";
 import {
   fakeCity,
@@ -204,9 +205,59 @@ test(
   }
 );
 
+test(
+  "the scripts' addresses have their version, so that Google doesn't mix old ones with new pages",
+  { skip: !existsSync(new URL("dist/public/map.js", ROOT)) && "Not built yet" },
+  async () => {
+    const versions = new Set<string>();
+    for (const [page, names] of [
+      ["/fr", ["home.js", "map.js"]],
+      ["/bot", ["botPage.js"]],
+    ] as const) {
+      const { body: html } = await get(page);
+      const scripts = [...html.matchAll(/ src="\/public\/([^"]*)"/g)].map(([, path]) => path ?? "");
+      assert.deepEqual(
+        scripts.map((path) => path.split("/").at(-1)),
+        names
+      );
+      for (const path of scripts) {
+        const [version = "", name = ""] = path.split("/");
+        versions.add(version);
+        const script = readFileSync(new URL(`dist/public/${name}`, ROOT), "utf8");
+        assert.equal((await get(`/public/${path}`)).body, script);
+        // Pages that were opened just before an update ask for the old version
+        assert.equal((await get(`/public/0123abcd/${name}`)).body, script);
+      }
+    }
+    assert.equal(versions.size, 1);
+    const [version = ""] = versions;
+    assert.match(version, /^[0-9a-f]{8}$/);
+    // The rinks too, since Google also keeps those
+    assert.ok((await get("/fr")).body.includes(`window.__VERSION__ = "${version}";`));
+  }
+);
+
+test("the version changes with any of the files, and only then", () => {
+  const files = { "map.js": "1", "home.js": "2" };
+  const version = getVersion(files);
+  assert.equal(getVersion({ "home.js": "2", "map.js": "1" }), version);
+  for (const changed of [
+    { ...files, "map.js": "3" },
+    { ...files, "new.js": "" },
+    { "map.js": "1" },
+    { "map.js": "2", "home.js": "1" },
+  ]) {
+    assert.notEqual(getVersion(changed), version, JSON.stringify(changed));
+  }
+});
+
 test("never serves files from outside the public folder", async () => {
   // These all lead to files that exist
   const paths = [
+    "/public/0123abcd/../../package.json",
+    "/public/0123abcd/../../../package.json",
+    "/public/0123abcd/0123abcd/../../../package.json",
+    "/public/0123abcd//../../package.json",
     "/public/../../package.json",
     "/public/../index.js",
     "/public/../public/../../package.json",

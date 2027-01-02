@@ -5,6 +5,7 @@
 
 import { env } from "../env.js";
 import { BOT_NAME, USER_AGENT } from "../parsers/cityPage.js";
+import { getPublicUrl } from "../publicFiles.js";
 import { goatCounterScript, SOURCES } from "./home.js";
 import { logoSvg } from "./logo.js";
 
@@ -96,7 +97,7 @@ export function botPage(isLive = env.COMMIT !== null): string {
     </ul>
     <p>Questions, or want us to stop reading your site? Write to ${CONTACT_LINK}.</p>
   </section>
-  <script type="module" src="/public/botPage.js"></script>
+  <script type="module" src="${getPublicUrl("botPage.js")}"></script>
   ${goatCounterScript(isLive)}
 </body>
 </html>
