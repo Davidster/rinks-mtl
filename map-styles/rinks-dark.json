@@ -1,0 +1,113 @@
+{
+  "variant": "dark",
+  "styles": [
+    {
+      "id": "infrastructure.building",
+      "geometry": {
+        "fillColor": "#202d37",
+        "strokeColor": "#263540"
+      }
+    },
+    {
+      "id": "infrastructure.roadNetwork",
+      "geometry": {
+        "fillColor": "#2c3c47",
+        "strokeColor": "#1b272f"
+      },
+      "label": {
+        "textFillColor": "#8fa1ad",
+        "textStrokeColor": "#1b272f"
+      }
+    },
+    {
+      "id": "infrastructure.roadNetwork.road.highway",
+      "geometry": {
+        "fillColor": "#3a4d5a",
+        "strokeColor": "#1b272f"
+      }
+    },
+    {
+      "id": "infrastructure.roadNetwork.roadShield",
+      "label": {
+        "visible": false
+      }
+    },
+    {
+      "id": "infrastructure.urbanArea",
+      "geometry": {
+        "fillColor": "#1b272f"
+      }
+    },
+    {
+      "id": "natural.base",
+      "geometry": {
+        "fillColor": "#1b272f"
+      }
+    },
+    {
+      "id": "natural.land",
+      "geometry": {
+        "fillColor": "#1b272f"
+      }
+    },
+    {
+      "id": "natural.land.landCover",
+      "geometry": {
+        "fillColor": "#1d2b30"
+      }
+    },
+    {
+      "id": "natural.water",
+      "geometry": {
+        "fillColor": "#0d1b27"
+      },
+      "label": {
+        "textFillColor": "#6f8ba0",
+        "textStrokeColor": "#0d1b27"
+      }
+    },
+    {
+      "id": "pointOfInterest",
+      "label": {
+        "visible": false
+      }
+    },
+    {
+      "id": "pointOfInterest.other.cemetery",
+      "geometry": {
+        "fillColor": "#20312f"
+      }
+    },
+    {
+      "id": "pointOfInterest.recreation",
+      "geometry": {
+        "fillColor": "#20312f"
+      }
+    },
+    {
+      "id": "pointOfInterest.recreation.park",
+      "geometry": {
+        "fillColor": "#20312f"
+      },
+      "label": {
+        "visible": true,
+        "pinFillColor": "#4a5f5a",
+        "textFillColor": "#8fa79f",
+        "textStrokeColor": "#1b272f"
+      }
+    },
+    {
+      "id": "pointOfInterest.transit",
+      "label": {
+        "visible": true
+      }
+    },
+    {
+      "id": "political",
+      "label": {
+        "textFillColor": "#9fb0bb",
+        "textStrokeColor": "#1b272f"
+      }
+    }
+  ]
+}

@@ -3,12 +3,40 @@
  * next to it like the map's own labels. The dots always show; words only do where there is room.
  */
 
+import { isDarkPage } from "./colorScheme.js";
 import { toPixels } from "./mapGeometry.js";
 import { escapeHtml } from "./rinkText.js";
 
-// The page's styles have the same dot colors (see .status-dot in pages/home.ts)
-const OPEN_COLORS = { dot: "#12813c", word: "#0f6a31", name: "#0b5226" };
-const CLOSED_COLORS = { dot: "#747c84", word: "#59626a", name: "#2c3e50" };
+// The page's styles have the same dot colors (see --open-dot in pages/home.ts)
+const LIGHT_COLORS = {
+  open: { dot: "#12813c", word: "#0f6a31", name: "#0b5226" },
+  closed: { dot: "#747c84", word: "#59626a", name: "#2c3e50" },
+  pin: "#fff",
+  pinShadow: "#141e28",
+  pinShadowOpacity: 0.1, // Of each of its layers
+  // Mostly below the dots, since a shadow all around them looked dirty on the light map
+  dotShadow: { color: "#22303a", opacity: 0.05, layers: 8, from: -1.5, to: 1.6, down: 1.6 },
+  hasGaps: true,
+  halo: "#fff",
+  haloOpacity: 0.65, // Lets the map show through a bit
+};
+// Open rinks are the brightest on the dark map. Closed ones are less so, but still easy to see. The halo around words has the
+// color of the map's land.
+const DARK_COLORS: typeof LIGHT_COLORS = {
+  open: { dot: "#35cc74", word: "#5bd68c", name: "#5bd68c" },
+  closed: { dot: "#8a9ba8", word: "#a3b3be", name: "#a3b3be" },
+  pin: "#37505f",
+  pinShadow: "#0b1318",
+  pinShadowOpacity: 0.2,
+  dotShadow: { color: "#060c10", opacity: 0.22, layers: 3, from: 0.75, to: 2.75, down: 1 },
+  hasGaps: false, // The shadow is enough to tell apart dots that touch
+  halo: "#1b272f",
+  haloOpacity: 0.85,
+};
+
+function getColors(): typeof LIGHT_COLORS {
+  return isDarkPage() ? DARK_COLORS : LIGHT_COLORS;
+}
 
 const FONT_SIZE = 12;
 const FONT_WEIGHT = 500;
@@ -17,8 +45,7 @@ const WORD_HEIGHT = 16;
 // Clear space that a word needs around it, since the same word all over the map is just noise
 const WORD_SPACING = 32;
 const WORD_GAP = 3; // Between a dot and its word
-const HALO_WIDTH = 2; // White outline around the letters
-const HALO_OPACITY = 0.65; // Lets the map show through a bit
+const HALO_WIDTH = 2; // Outline around the letters, in the map's color
 
 // Further out, words on the many closed rinks would drown out the open ones
 const MIN_CLOSED_WORDS_ZOOM = 14;
@@ -26,9 +53,11 @@ const MIN_CLOSED_WORDS_ZOOM = 14;
 // ones that do would look special, when they only have fewer neighbors.
 const MIN_SHARE_WITH_WORDS = 0.75;
 
-const MIN_ICON_SIZE = 24; // Leaves space around small dots to tap
+const DOT_MARGIN = 1; // Clear space around a dot, which counts as a part of it
+const SHADOW_SPACE = 3; // How far a dot's shadow can go past that
+const GAP_WIDTH = 1.8; // Between two dots that touch, where there are gaps
 
-// The selected place's pin: its dot's white outline, grown into a drop with its tip on the exact spot
+// The selected place's pin: a drop around its dot, with its tip on the exact spot
 const PIN = { radius: 17, dotRadius: 11.5, centerHeight: 28, margin: 6 };
 // The name next to the pin, which wraps so that it fits next to a pin in the middle of a small phone
 const NAME = {
@@ -70,8 +99,10 @@ export interface MarkerIcon extends google.maps.Icon {
 /** How a place is drawn, which depends on the zoom level and on the other places */
 export interface MarkerLook {
   readonly icon: MarkerIcon;
-  /** Radius of the dot, with its white outline */
+  /** Radius of the dot, with the clear space around it */
   readonly radius: number;
+  /** How far from its middle the dots under it are cut off, so that they don't look like one. 0 if they aren't. */
+  readonly gapRadius: number;
   /** How far the middle of the dot is above the place itself: 0, except in a pin */
   readonly height: number;
   /** Where the word is from the place itself, if it has one */
@@ -119,7 +150,7 @@ export function getDistanceToLook(
 }
 
 /**
- * Gets the radius of a place's dot, with its white outline. Dots are smaller when zoomed out, so
+ * Gets the radius of a place's dot, with the clear space around it. Dots are smaller when zoomed out, so
  * that crowded areas stay readable, and closed ones are always smaller than open ones.
  */
 export function getDotRadius(level: number, isOpen: boolean): number {
@@ -231,11 +262,13 @@ const lookCache = new Map<string, MarkerLook>();
  */
 function getMarkerLook(level: number, isOpen: boolean, word: string, side: WordSide): MarkerLook {
   const radius = getDotRadius(level, isOpen);
-  const key = `${radius}|${word}|${side}`;
+  const key = `${radius}|${word}|${side}|${isDarkPage()}`;
   let look = lookCache.get(key);
   if (!look) {
-    const colors = isOpen ? OPEN_COLORS : CLOSED_COLORS;
-    const dotSpace = Math.max(radius, MIN_ICON_SIZE / 2);
+    const { dotShadow, hasGaps, halo, haloOpacity, ...statusColors } = getColors();
+    const colors = isOpen ? statusColors.open : statusColors.closed;
+    const dotRadius = radius - DOT_MARGIN;
+    const dotSpace = radius + SHADOW_SPACE;
     const wordSpace = radius + WORD_GAP + measureWord(word);
     const x = side === "left" ? wordSpace : dotSpace;
     const y = dotSpace;
@@ -244,10 +277,16 @@ function getMarkerLook(level: number, isOpen: boolean, word: string, side: WordS
 
     const wordX = side === "left" ? x - radius - WORD_GAP : x + radius + WORD_GAP;
     const wordSvg = side
-      ? `<text x="${wordX}" y="${y + FONT_SIZE * 0.35}" text-anchor="${side === "left" ? "end" : "start"}" font-family="${FONT_FAMILY}" font-size="${FONT_SIZE}" font-weight="${FONT_WEIGHT}" fill="${colors.word}" stroke="#fff" stroke-opacity="${HALO_OPACITY}" stroke-width="${2 * HALO_WIDTH}" stroke-linejoin="round" paint-order="stroke">${word}</text>`
+      ? `<text x="${wordX}" y="${y + FONT_SIZE * 0.35}" text-anchor="${side === "left" ? "end" : "start"}" font-family="${FONT_FAMILY}" font-size="${FONT_SIZE}" font-weight="${FONT_WEIGHT}" fill="${colors.word}" stroke="${halo}" stroke-opacity="${haloOpacity}" stroke-width="${2 * HALO_WIDTH}" stroke-linejoin="round" paint-order="stroke">${word}</text>`
       : "";
+    // A shadow made of faint circles, since not every browser blurs the pictures that it draws
+    const { color, opacity, layers, from, to, down } = dotShadow;
+    const shadow = Array.from({ length: layers }, (_, layer) => {
+      const layerRadius = dotRadius + from + ((to - from) * layer) / (layers - 1);
+      return `<circle cx="${x}" cy="${y + down}" r="${layerRadius.toFixed(2)}" fill="${color}" fill-opacity="${opacity}"/>`;
+    }).join("");
     // Drawn at three times its size, so that it stays sharp on phones
-    const svg = `<svg width="${3 * width}" height="${3 * height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg"><circle cx="${x}" cy="${y}" r="${radius - 1}" fill="${colors.dot}" stroke="#fff" stroke-width="2"/>${wordSvg}</svg>`;
+    const svg = `<svg width="${3 * width}" height="${3 * height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">${shadow}<circle cx="${x}" cy="${y}" r="${dotRadius}" fill="${colors.dot}"/>${wordSvg}</svg>`;
 
     look = {
       icon: {
@@ -256,6 +295,7 @@ function getMarkerLook(level: number, isOpen: boolean, word: string, side: WordS
         anchor: new google.maps.Point(x, y),
       },
       radius,
+      gapRadius: hasGaps ? dotRadius + GAP_WIDTH : 0,
       height: 0,
       wordBox: side && {
         left: side === "left" ? -wordSpace : radius,
@@ -342,7 +382,7 @@ function measureName(text: string): number {
 }
 
 /**
- * Gets how the selected place looks, at any zoom level: a white pin with its dot in it, and its name.
+ * Gets how the selected place looks, at any zoom level: a pin with its dot in it, and its name.
  * @param side - Which side of the pin the name is on
  */
 export function getPinLook(isOpen: boolean, name: string, side: "left" | "right"): MarkerLook {
@@ -365,14 +405,15 @@ export function getPinLook(isOpen: boolean, name: string, side: "left" | "right"
   const sideX = radius * Math.sqrt(1 - sin * sin);
   const sideY = y - centerHeight + radius * sin;
   const drop = `M${x} ${y}L${x - sideX} ${sideY}A${radius} ${radius} 0 1 1 ${x + sideX} ${sideY}Z`;
+  const { pin, pinShadow, pinShadowOpacity, halo, haloOpacity, ...statusColors } = getColors();
+  const colors = isOpen ? statusColors.open : statusColors.closed;
   // A shadow made of wide outlines, since not every browser blurs the pictures that it draws
   const shadow = [7, 5, 3]
     .map(
       (strokeWidth) =>
-        `<path d="${drop}" transform="translate(0 1.5)" fill="none" stroke="#141e28" stroke-opacity="0.1" stroke-width="${strokeWidth}" stroke-linejoin="round"/>`
+        `<path d="${drop}" transform="translate(0 1.5)" fill="none" stroke="${pinShadow}" stroke-opacity="${pinShadowOpacity}" stroke-width="${strokeWidth}" stroke-linejoin="round"/>`
     )
     .join("");
-  const colors = isOpen ? OPEN_COLORS : CLOSED_COLORS;
   const toName = side === "right" ? radius + NAME.gap : -radius - NAME.gap;
   const firstLineY = y - centerHeight - ((lines.length - 1) * NAME.lineHeight) / 2;
   const nameSvg = lines
@@ -381,7 +422,7 @@ export function getPinLook(isOpen: boolean, name: string, side: "left" | "right"
         `<tspan x="${x + toName}" y="${firstLineY + index * NAME.lineHeight + NAME.fontSize * 0.35}">${escapeHtml(line)}</tspan>`
     )
     .join("");
-  const svg = `<svg width="${3 * width}" height="${3 * height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">${shadow}<path d="${drop}" fill="#fff"/><circle cx="${x}" cy="${y - centerHeight}" r="${dotRadius}" fill="${colors.dot}"/><text text-anchor="${side === "right" ? "start" : "end"}" font-family="${FONT_FAMILY}" font-size="${NAME.fontSize}" font-weight="${NAME.fontWeight}" fill="${colors.name}" stroke="#fff" stroke-opacity="${HALO_OPACITY}" stroke-width="${2 * NAME.haloWidth}" stroke-linejoin="round" paint-order="stroke">${nameSvg}</text></svg>`;
+  const svg = `<svg width="${3 * width}" height="${3 * height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">${shadow}<path d="${drop}" fill="${pin}"/><circle cx="${x}" cy="${y - centerHeight}" r="${dotRadius}" fill="${colors.dot}"/><text text-anchor="${side === "right" ? "start" : "end"}" font-family="${FONT_FAMILY}" font-size="${NAME.fontSize}" font-weight="${NAME.fontWeight}" fill="${colors.name}" stroke="${halo}" stroke-opacity="${haloOpacity}" stroke-width="${2 * NAME.haloWidth}" stroke-linejoin="round" paint-order="stroke">${nameSvg}</text></svg>`;
   return {
     icon: {
       url: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg),
@@ -389,6 +430,7 @@ export function getPinLook(isOpen: boolean, name: string, side: "left" | "right"
       anchor: new google.maps.Point(x, y),
     },
     radius,
+    gapRadius: 0,
     height: centerHeight,
     wordBox: {
       left: side === "right" ? radius : -radius - NAME.gap - nameWidth,

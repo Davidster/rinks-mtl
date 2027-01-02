@@ -31,6 +31,8 @@ export interface DotLayer<Place extends DotPlace> {
    * @param selected - The place to mark with a pin, even if it isn't one of the others
    */
   show(places: readonly Place[], selected: Place | null): void;
+  /** Takes the dots off the map, before another map replaces it */
+  remove(): void;
 }
 
 /** What to draw */
@@ -138,6 +140,10 @@ export function createDotLayer<Place extends DotPlace>(
       setHoveredPlace(null);
       drawer?.show(dots);
     },
+    remove: () => {
+      drawer?.remove();
+      drawer = null;
+    },
   };
 }
 
@@ -172,6 +178,16 @@ function getDots<Place extends DotPlace>(
       return looks;
     },
   };
+}
+
+/** A dot on the canvas */
+interface DrawnDot {
+  /** Where it is from the origin, in hundreds of pixels */
+  readonly x: number;
+  readonly y: number;
+  readonly icon: MarkerIcon;
+  /** How far from its middle to cut off the dots under it, or 0 if it isn't on top of any */
+  readonly gapRadius: number;
 }
 
 /** Where the map draws a place: x and y go from -w to w across the screen */
@@ -224,9 +240,7 @@ function createCanvasDrawer(map: google.maps.Map, onUnavailable: () => void): Do
   const pictures = new Map<string, HTMLCanvasElement>();
   let dots: Dots | null = null;
   let level: number | null = null;
-  // Positions are relative to the origin, in hundreds of pixels
-  let drawing: readonly { readonly x: number; readonly y: number; readonly icon: MarkerIcon }[] =
-    [];
+  let drawing: readonly DrawnDot[] = [];
 
   const updateDrawing = async (): Promise<void> => {
     if (!dots || level === null) {
@@ -247,16 +261,26 @@ function createCanvasDrawer(map: google.maps.Map, onUnavailable: () => void): Do
     if (dots !== newDots || level !== newLevel) {
       return;
     }
-    drawing = newDots.places
+    const sorted = newDots.places
       .flatMap((place, index) => {
         const { x, y } = toPixels(place.position, UNIT_ZOOM);
-        const icon = looks[index]?.icon;
+        const look = looks[index];
         const rank = newDots.getRank(place);
-        return icon
-          ? [{ x: (x - ORIGIN_PIXELS.x) / 100, y: (y - ORIGIN_PIXELS.y) / 100, icon, rank }]
+        return look
+          ? [{ x: (x - ORIGIN_PIXELS.x) / 100, y: (y - ORIGIN_PIXELS.y) / 100, look, rank }]
           : [];
       })
       .sort((a, b) => a.rank - b.rank);
+    // Cutting takes time on every frame, so only the dots that are on top of others do it
+    const scale = 100 * 2 ** (newLevel - UNIT_ZOOM);
+    drawing = sorted.map(({ x, y, look }, index) => {
+      const isOnOthers = sorted
+        .slice(0, index)
+        .some(
+          (other) => Math.hypot(other.x - x, other.y - y) * scale < other.look.radius + look.radius
+        );
+      return { x, y, icon: look.icon, gapRadius: isOnOthers ? look.gapRadius : 0 };
+    });
     overlay.requestRedraw();
   };
 
@@ -301,12 +325,13 @@ function createCanvasDrawer(map: google.maps.Map, onUnavailable: () => void): Do
     const origin = project(REFERENCES.origin);
     const right = project(REFERENCES.right);
     const below = project(REFERENCES.below);
-    for (const { x, y, icon } of drawing) {
+    for (const { x, y, icon, gapRadius } of drawing) {
       const get = (axis: keyof ProjectedPoint): number =>
         origin[axis] + x * (right[axis] - origin[axis]) + y * (below[axis] - origin[axis]);
       const w = get("w");
-      const left = (get("x") / w / 2 + 0.5) * width - icon.anchor.x * ratio;
-      const top = (0.5 - get("y") / w / 2) * height - icon.anchor.y * ratio;
+      // Whole pixels keep words sharp
+      const left = Math.round((get("x") / w / 2 + 0.5) * width - icon.anchor.x * ratio);
+      const top = Math.round((0.5 - get("y") / w / 2) * height - icon.anchor.y * ratio);
       const picture = pictures.get(icon.url);
       if (
         picture &&
@@ -316,7 +341,16 @@ function createCanvasDrawer(map: google.maps.Map, onUnavailable: () => void): Do
         left > -picture.width &&
         top > -picture.height
       ) {
-        context.drawImage(picture, Math.round(left), Math.round(top)); // Keeps words sharp
+        if (gapRadius > 0) {
+          // Erases what is there, so that the map shows in the gap
+          context.globalCompositeOperation = "destination-out";
+          context.beginPath();
+          const [middleX, middleY] = [left + icon.anchor.x * ratio, top + icon.anchor.y * ratio];
+          context.arc(middleX, middleY, gapRadius * ratio, 0, 2 * Math.PI);
+          context.fill();
+          context.globalCompositeOperation = "source-over";
+        }
+        context.drawImage(picture, left, top);
       }
     }
   };

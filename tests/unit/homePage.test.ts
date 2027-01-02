@@ -27,6 +27,34 @@ test("the text doesn't change once Google Maps adds its own fonts", () => {
   }
 });
 
+test("every color has a name, and a dark version", () => {
+  const css = homePage("fr").match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "";
+  const getColors = (selector: string): ReadonlyMap<string, string> => {
+    const [, block = ""] = css.split(`\n    ${selector} {\n`);
+    const declarations = block.slice(0, block.indexOf("\n    }")).matchAll(/--([\w-]+): ([^;]+);/g);
+    return new Map([...declarations].map(([, name = "", color = ""]) => [name, color]));
+  };
+  const light = getColors(":root");
+  const dark = getColors(".dark");
+  assert.ok(light.size > 30);
+  for (const name of light.keys()) {
+    assert.ok(dark.has(name), `--${name} has a dark version`);
+  }
+  for (const [, name = ""] of css.matchAll(/var\(--([\w-]+)\)/g)) {
+    assert.ok(
+      light.has(name) || css.includes(`  --${name}: `) || name === "details-low-height",
+      `--${name} exists`
+    );
+  }
+  // Colors written directly would be the same in dark mode, where they may be unreadable
+  const rules = css.slice(css.indexOf(".no-location"));
+  assert.deepEqual(rules.match(/[\w-]+: [^;{}]*(?:#[0-9a-f]{3,6}\b|\bwhite\b)[^;{}]*;/g), [
+    ...["background-color: #e74c3c;", "color: white;"], // Errors
+    ...["color: #4285f4;", "color: #b9d1fb;"], // While locating the visitor
+    "color: white;", // The message over the map
+  ]);
+});
+
 for (const lang of LANGUAGES) {
   test(`the ${lang} page is complete`, () => {
     const html = homePage(lang);

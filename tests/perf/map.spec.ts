@@ -58,6 +58,9 @@ test("the map moves smoothly on a slow phone", async ({ site, page }) => {
 });
 
 test("the dots stay on their spots during fast pinches", async ({ site, page }) => {
+  // In light mode, the squares also show in the gaps between dots that touch. Dark mode has no gaps, and
+  // places the dots in the same way.
+  await page.emulateMedia({ colorScheme: "dark" });
   await site.open("/fr", "canvas");
   await showSquaresUnderDots(page, PLACES);
   for (const slowdown of [1, 4]) {

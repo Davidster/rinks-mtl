@@ -3,7 +3,7 @@
  * page does is tested in tests/page, which is much faster.
  */
 
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test, type Site } from "./site.js";
 
 /** Checks that a menu is really visible: on the screen, with nothing covering or clipping it */
@@ -224,6 +224,107 @@ test("the switch above the results can be seen, and stays there", async ({
   await expect(label.locator("input")).toBeChecked();
   await expect(page).toHaveURL(/updated=7d&undated=true$/);
   expect(await getGaps()).toEqual(gaps);
+});
+
+/**
+ * Gets the texts that are hard to read against what is behind them, and how much they contrast with it.
+ * It should be at least 4.5 (https://www.w3.org/TR/WCAG21/#contrast-minimum).
+ */
+function getFaintTexts(page: Page): Promise<readonly string[]> {
+  return page.evaluate(() => {
+    const parse = (color: string): readonly number[] => color.match(/[\d.]+/g)?.map(Number) ?? [];
+    const getLuminance = (color: string): number => {
+      const [red = 0, green = 0, blue = 0] = parse(color).map((value) => {
+        const share = value / 255;
+        return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    };
+    const getBackground = (element: Element | null): string => {
+      if (!element) {
+        return "rgb(255, 255, 255)";
+      }
+      const color = getComputedStyle(element).backgroundColor;
+      return (parse(color)[3] ?? 1) === 1 ? color : getBackground(element.parentElement);
+    };
+    return [...document.body.querySelectorAll("*")].flatMap((element) => {
+      const text = [...element.childNodes]
+        .filter(({ nodeType }) => nodeType === Node.TEXT_NODE)
+        .map(({ textContent }) => textContent?.trim())
+        .join("");
+      if (!text || !element.checkVisibility({ visibilityProperty: true })) {
+        return [];
+      }
+      const [dark = 0, light = 0] = [getComputedStyle(element).color, getBackground(element)]
+        .map(getLuminance)
+        .sort((a, b) => a - b);
+      const contrast = (light + 0.05) / (dark + 0.05);
+      return contrast < 4.5 ? [`${contrast.toFixed(1)}: ${text}`] : [];
+    });
+  });
+}
+
+test.describe("on a device in dark mode", () => {
+  test.use({ colorScheme: "dark" });
+
+  test("everything is dark and can be read", async ({ site, page, isMobile }) => {
+    await site.open("/fr", null);
+    const background = await page
+      .locator(".app-header")
+      .evaluate((element) => getComputedStyle(element).backgroundColor);
+    expect(background).toBe("rgb(26, 38, 47)");
+    if (isMobile) {
+      await site.press(page.locator("#mobile-list-header"));
+      await expect(site.rinks.first()).toBeInViewport();
+    }
+    expect(await getFaintTexts(page), "in the list").toEqual([]);
+
+    await site.press(site.chips.locator("label").filter({ hasText: "2+ patinoires" }));
+    await site.press(site.chips.locator(".maintenance-menu summary"));
+    expect(await getFaintTexts(page), "in the filters").toEqual([]);
+    await page.keyboard.press("Escape");
+
+    await site.press(site.rinks.first());
+    await expect(page.locator(".park-picture")).toBeVisible();
+    expect(await getFaintTexts(page), "in a park's details").toEqual([]);
+
+    await site.press(page.locator("#info-button"));
+    await site.press(page.locator("#counting summary"));
+    expect(await getFaintTexts(page), "in the information window").toEqual([]);
+
+    await site.open("/fr", null, { ageMs: 3 * 60 * 60 * 1000, isCityDown: true });
+    await expect(site.warning).toBeVisible();
+    expect(await getFaintTexts(page), "in the warnings").toEqual([]);
+  });
+
+  test("visitors can choose light, also for the next time", async ({ site, page, isMobile }) => {
+    await site.open("/fr", null);
+    if (isMobile) {
+      await page.setViewportSize({ width: 320, height: 640 });
+    }
+    await site.press(page.locator("#info-button"));
+    const options = page.locator(".colors-options label");
+    const tops = new Set<number | undefined>();
+    for (const option of await options.all()) {
+      await expect(option).toBeInViewport({ ratio: 1 });
+      tops.add((await option.boundingBox())?.y);
+    }
+    expect(tops.size, "all in one row").toBe(1);
+    const sheet = page.locator("#about-sheet");
+    const overflow = await sheet.evaluate((element) => element.scrollWidth - element.clientWidth);
+    expect(overflow, "can't scroll sideways").toBe(0);
+
+    await site.press(options.filter({ hasText: "Clair" }));
+    const html = page.locator("html");
+    await expect(html).not.toHaveClass(/dark/);
+    // The chips fade to their new colors
+    await expect.poll(() => getFaintTexts(page), "in the light information window").toEqual([]);
+
+    // Without the site's own scripts, only the one at the top of the page can do it, before it shows
+    await page.route("**/public/*.js", (route) => route.abort());
+    await page.reload();
+    await expect(html).not.toHaveClass(/dark/);
+  });
 });
 
 test("the page about the bot fits on the screen", async ({ site, isMobile }) => {

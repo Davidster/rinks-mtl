@@ -28,6 +28,11 @@ export interface Translations {
   readonly language: string;
   readonly aboutThisMap: string;
   readonly close: string;
+  /** Title of the choice between light and dark mode, and its options */
+  readonly colors: string;
+  readonly automaticColors: string;
+  readonly lightColors: string;
+  readonly darkColors: string;
   /** What visits.ts counts, and what GoatCounter records. These have to stay true. */
   readonly countingTitle: string;
   readonly countingWhy: string;
@@ -74,6 +79,10 @@ const translations: Record<Language, Translations> = {
     language: "Langue",
     aboutThisMap: "À propos de Patinou",
     close: "Fermer",
+    colors: "Apparence",
+    automaticColors: "Automatique",
+    lightColors: "Clair",
+    darkColors: "Sombre",
     countingTitle: "Vie privée",
     countingWhy:
       "Je compte les visites et les fonctions utilisées, pour savoir quoi améliorer. Ce que vous tapez dans la recherche et votre géolocalisation ne sont jamais enregistrés.",
@@ -115,6 +124,10 @@ const translations: Record<Language, Translations> = {
     language: "Language",
     aboutThisMap: "About Patinou",
     close: "Close",
+    colors: "Appearance",
+    automaticColors: "Automatic",
+    lightColors: "Light",
+    darkColors: "Dark",
     countingTitle: "Privacy",
     countingWhy:
       "I count visits and which features get used, so I know what to improve. What you type in the search box and your geolocation are never recorded.",

@@ -19,6 +19,7 @@ const NOT_COUNTED = [
   ".chip-clear",
   ".chip-menu > summary",
   '.maintenance-menu input[value="all"]',
+  'input[name="colors"][value="auto"]',
   ".show-hidden-rinks",
   "#about-close",
   "#list-toggle",
@@ -114,8 +115,11 @@ for (const isMobile of [false, true]) {
     assert.deepEqual(takeNames(site), []);
     await site.press("#locate-button");
     await site.press("#info-button");
+    for (const colors of ["dark", "light", "auto"]) {
+      await site.press(`input[name="colors"][value="${colors}"]`);
+    }
     await site.press("#about-close");
-    assert.deepEqual(takeNames(site), ["locate", "about"]);
+    assert.deepEqual(takeNames(site), ["locate", "about", "colors-dark", "colors-light"]);
 
     await site.pressNear(OPEN);
     takeNames(site);

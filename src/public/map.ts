@@ -1,6 +1,7 @@
 import { getClientTranslations, getCurrentLanguage } from "./translations.js";
 import { flyTo } from "./flyTo.js";
 import { distanceKm, isInView, shiftByPixels } from "./mapGeometry.js";
+import { followColorScheme, isDarkPage } from "./colorScheme.js";
 import { createDetailsPanel, type DetailsPanel } from "./detailsPanel.js";
 import { createDotLayer, type DotLayer, type DotPlace } from "./dotLayer.js";
 import {
@@ -58,11 +59,13 @@ interface View {
   readonly zoom: number;
 }
 
-// Vector maps can't be styled in code. The "rinks-light-contrast" style linked to this map ID in the
-// Google Cloud console has pale colors, and hides highway signs and points of interest other than parks
-// and transit. BRANDING.md says why, and where its copy is. The ID is public, and has to belong to the
-// same Google Cloud project as the API key.
+// Vector maps can't be styled in code. This map ID has two styles linked to it in the Google Cloud console:
+// "rinks-light-contrast" has pale colors, and "rinks-dark" is for dark mode. Both hide highway signs and
+// points of interest other than parks and transit. BRANDING.md says why, and where their copies are. The ID
+// is public, and has to belong to the same Google Cloud project as the API key.
 const MAP_ID = "3556b6f13e3d1e54d86ffe4c";
+// What shows before the dark map has loaded, instead of Google's light gray: the same color as its land
+const DARK_MAP_BACKGROUND = "#1b272f";
 
 // When the page uses its mobile layout. The same width is in the styles in pages/home.ts.
 const MOBILE_QUERY = window.matchMedia("(max-width: 768px)");
@@ -143,53 +146,87 @@ function getTopInset(): number {
 }
 
 /**
- * Initializes the Google Map.
+ * Creates the Google Map, with the page's colors and without any dots yet. Each one counts towards what
+ * Google lets us load for free every month.
+ */
+function createMap(view: View): void {
+  map = new google.maps.Map(document.getElementById("map") as HTMLElement, {
+    ...view,
+    mapTypeControl: false,
+    streetViewControl: false,
+    ...getMapControls(),
+    // Vector maps load while the zoom is changing, which the "fly to" animation relies on.
+    // Google falls back to a raster map on devices that don't support them.
+    renderingType: "VECTOR",
+    mapId: MAP_ID,
+    ...(isDarkPage() ? { colorScheme: "DARK", backgroundColor: DARK_MAP_BACKGROUND } : {}),
+  });
+  const t = getT();
+  const words = { open: t.statusOpen, closed: t.statusClosed };
+  // Pressing the map also closes a filter's menu (see home.ts), and then it should only do that
+  let isClosingMenu = false;
+  map
+    .getDiv()
+    .addEventListener(
+      "pointerdown",
+      () => (isClosingMenu = document.querySelector(".chip-menu[open]") !== null),
+      { capture: true, passive: true }
+    );
+  dotLayer = createDotLayer(map, words, (location) => {
+    if (location) {
+      focusLocation(location.key, { shouldFocus: false });
+    } else if (!isClosingMenu) {
+      closeDetails();
+      setListStop("closed");
+    }
+  });
+  map.addListener("idle", updateFreshness); // Once it stops moving
+  for (const eventName of ["pointerdown", "wheel", "keydown"]) {
+    map.getDiv().addEventListener(eventName, () => (isMapInUse = true), {
+      capture: true,
+      passive: true,
+    });
+  }
+}
+
+/**
+ * Replaces the map with one in the page's new colors, since Google can't change those of a map that
+ * exists. The new one shows the same place. The rest of the page stays as it is.
+ */
+function replaceMap(): void {
+  const element = document.getElementById("map");
+  if (!map || !element) {
+    return;
+  }
+  cancelFlight?.();
+  cancelFlight = null;
+  const center = map.getCenter()?.toJSON();
+  const zoom = map.getZoom();
+  dotLayer?.remove();
+  // A new element, so that nothing of the old map stays in it
+  const newElement = document.createElement("div");
+  newElement.id = element.id;
+  element.replaceWith(newElement);
+  createMap(center && zoom !== undefined ? { center, zoom } : getFirstView());
+  showDots();
+  if (userLocation) {
+    showUserLocation(map, userLocation);
+  }
+}
+
+/**
+ * Shows the map for the first time, with what the page already knows.
  */
 function initMap(): void {
   if (!map) {
-    map = new google.maps.Map(document.getElementById("map") as HTMLElement, {
-      ...getFirstView(),
-      mapTypeControl: false,
-      streetViewControl: false,
-      ...getMapControls(),
-      // Vector maps load while the zoom is changing, which the "fly to" animation relies on.
-      // Google falls back to a raster map on devices that don't support them.
-      renderingType: "VECTOR",
-      mapId: MAP_ID,
-    });
-    const t = getT();
-    const words = { open: t.statusOpen, closed: t.statusClosed };
-    // Pressing the map also closes a filter's menu (see home.ts), and then it should only do that
-    let isClosingMenu = false;
-    map
-      .getDiv()
-      .addEventListener(
-        "pointerdown",
-        () => (isClosingMenu = document.querySelector(".chip-menu[open]") !== null),
-        { capture: true, passive: true }
-      );
-    dotLayer = createDotLayer(map, words, (location) => {
-      if (location) {
-        focusLocation(location.key, { shouldFocus: false });
-      } else if (!isClosingMenu) {
-        closeDetails();
-        setListStop("closed");
-      }
-    });
-    map.addListener("idle", updateFreshness); // Once it stops moving
-    for (const eventName of ["pointerdown", "wheel", "keydown"]) {
-      map.getDiv().addEventListener(eventName, () => (isMapInUse = true), {
-        capture: true,
-        passive: true,
-      });
-    }
+    createMap(getFirstView());
   }
 
   // Render everything (filters rinks and shows their dots). A park may already be open.
   render();
 
   // The visitor may have been located before Google Maps loaded
-  if (userLocation) {
+  if (map && userLocation) {
     showUserLocation(map, userLocation);
     if (detailsKey === null) {
       flyToNeighborhood(userLocation);
@@ -1371,6 +1408,8 @@ function init(): void {
   });
 
   void Promise.all([initialLocation, firstRinks]).then(([location]) => showNeighborhood(location));
+
+  followColorScheme(replaceMap);
 
   // Initialize map when Google Maps is ready
   const startMap = (): void => {

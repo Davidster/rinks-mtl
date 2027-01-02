@@ -14,24 +14,59 @@ is no room or other words are more useful.
 
 | Color        | Code      | Where                                                             |
 | ------------ | --------- | ----------------------------------------------------------------- |
-| Dark         | `#22303a` | The logo's letters, the puck's side                               |
+| Dark         | `#22303a` | The logo's letters, the puck's side. Not in dark mode, see below  |
 | Puck's top   | `#4f6571` | The puck, everywhere                                              |
-| Orange       | `#f2672a` | The logo's accent, the skaters' tuques                            |
+| Orange       | `#f2672a` | The logo's accent, the skaters' tuques, switches that are on      |
 | Dark orange  | `#c4582a` | The outline in the tab's icon, where the orange was too bright    |
 | Soft orange  | `#e58a5f` | Behind the puck in the icon for home screens                      |
 | Sky blue     | `#4f9fd6` | The sky in the pictures for shared links and in the parks' picture |
+| Blue         | `#2477b3` | Links, and chips that are selected. `#7cc0ee` and `#5aa9dc` in dark mode |
 
 Orange is an accent: use little of it. The map, dots, buttons and list keep their own colors, since green means
-open there.
+open there. Links and selected chips stay blue: in orange, they looked like the amber warnings, and the logo's orange is too
+light for small text. Only the switches are orange, with a thin track and a bigger knob. The user chose this on 2027-01-01.
+
+## Dark mode
+
+The page is dark while the device is in dark mode, unless the visitor chose "Light" or "Dark" in the information window, which
+their browser remembers. It never looks at the time or the sunset. Google can't change the colors of a map that exists, so if
+they change while the page is open, a new map replaces it. That counts as another one of the free ones per month, so
+`src/public/colorScheme.ts` waits until someone sees the page.
+
+- The colors are blue-grey, like the logo's dark color. The user chose this on 2027-01-01 over neutral greys and black.
+- Every color on the page has a name at the top of the styles in `src/pages/home.ts`, with its light and dark versions. The
+  dots' colors are also in `src/public/rinkMarkers.ts`.
+- Open rinks' dots are the brightest green on the page (`#35cc74`). Closed ones are grey (`#8a9ba8`): less bright, but not so
+  dim that they are hard to see, which the user didn't like.
+- The selected park's pin is the light one inverted: blue-grey (`#37505f`) instead of white, which glared, with a bright dot and
+  a dark shadow. The user chose this on 2027-01-01.
+- The selected park's name has the same color as the words "Open" (`#5bd68c`) and "Closed" (`#a3b3be`). The user didn't like a
+  paler green, nor a closed park's name being as bright as normal text.
+- The logo's letters are white, and its puck is lighter (`#9db2be`, with `#5f7888` on its side), since it would disappear.
+- What floats over the map, like the search bar and the sheets, has a strong dark shadow, and no light outline. The user asked
+  for this on 2027-01-01, to look more like light mode.
+- The picture of an open rink stays in daylight, a bit darker, because the evening one means closed.
+- The page about our bot is always light.
 
 ## The map
 
 The map is pale and greyish on purpose, so that the green dots of open rinks are the only strong green on it. Highway signs
 are hidden, since they were almost the same green and size as the dots.
 
-Its colors are in a style in the Google Cloud console, under Map Styles, and `map-styles/rinks-light-contrast.json` is a copy
-of it. The site doesn't read that file: after changing the style, copy its JSON tab there. To restore the style, upload the
-file in the same tab.
+The dots have no outline, only a soft shadow. The user chose this on 2027-01-01, after seeing many others: outlines of any color
+and a glow didn't look good.
+
+- In light mode, the shadow is small and mostly below the dot: all around it, it looked dirty. Where two dots touch, there is a
+  thin gap, or they would look like one. Google's own markers, for devices that can't show the vector map, don't have it.
+- In dark mode, the shadow goes all around, and is enough to tell apart dots that touch.
+- Hollow grey dots are for rinks whose city doesn't give a status, once there are any. Don't use them for closed ones.
+
+Its colors are in two styles in the Google Cloud console, under Map Styles, and `map-styles/` has copies of them:
+`rinks-light-contrast.json`, and `rinks-dark.json` for dark mode. The same map ID has both. The site doesn't read those
+files: after changing a style, copy its JSON tab there. To restore one, upload its file in the same tab.
+
+In dark mode, the map's land (`#1b272f`) is also in `src/public/map.ts`, for before the map has loaded, and around the words in
+`src/public/rinkMarkers.ts`.
 
 ## Font
 
@@ -51,7 +86,8 @@ device's own font.
 
 ## Rules
 
-- The puck is the same everywhere, and always dark: a white one looks like a jar.
-- On a dark or colored background, the logo's letters are white, and its puck and accent keep their colors.
+- The puck is the same everywhere, and never white, which looks like a jar. Only dark mode has a lighter one.
+- On a dark or colored background, the logo's letters are white, and its accent keeps its color. So does its puck, except in
+  dark mode.
 - Look at the tab's icon at its real size, 16 pixels.
 - The sign on closed rinks doesn't get a tuque or other jokes.

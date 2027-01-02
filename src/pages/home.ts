@@ -4,6 +4,7 @@ import { CANDIAC_URLS } from "../parsers/candiacRinks.js";
 import { COTE_SAINT_LUC_URLS } from "../parsers/coteSaintLucRinks.js";
 import { DORVAL_URLS } from "../parsers/dorvalRinks.js";
 import { POINTE_CLAIRE_URLS } from "../parsers/pointeClaireRinks.js";
+import { COLORS_KEY } from "../public/colorScheme.js";
 import {
   filterRinks,
   filtersFromQuery,
@@ -39,6 +40,11 @@ export const SOURCES = [
 ];
 
 const CHEVRON_ICON = `<svg class="chip-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>`;
+
+// For the page's colors: like the device, light or dark
+const HALF_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" /></svg>`;
+const SUN_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></svg>`;
+const MOON_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" /></svg>`;
 
 /**
  * Generates the button that replaces a chip menu's chevron while it has a selection, and clears it.
@@ -340,8 +346,129 @@ export function homePage(
     // Hides "Near me" before it shows, where map.ts would remove it. That is only without HTTPS, like
     // while testing on a phone.
     document.documentElement.classList.toggle("no-location", !window.isSecureContext);
+    // Makes the page dark before it shows, if the visitor chose that, or if the device is and they didn't
+    // choose. public/colorScheme.ts follows both afterwards.
+    let colors = null;
+    try {
+      colors = window.localStorage.getItem("${COLORS_KEY}");
+    } catch {
+      // The browser blocks storage
+    }
+    document.documentElement.classList.toggle(
+      "dark",
+      colors === "dark" ||
+        (colors !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches)
+    );
   </script>
   <style>
+    /* Every color has a name here, with its dark version below. BRANDING.md says why they look like this. */
+    :root {
+      /* Surfaces */
+      --page: #f5f5f5;
+      --surface: white;
+      --card: white;
+      --list-background: #eef1f4;
+      --field: #f1f3f5;
+      --hover: #f1f3f5;
+      --close-hover: #f0f2f4;
+      --clear-hover: #e3e7ea;
+      --toast: #2c3e50;
+      /* Lines */
+      --line: #e3e7ea;
+      --faint-line: #eceff1;
+      --card-line: #dbe1e6;
+      --card-line-hover: #b9c3cb;
+      --chip-line: #d5dade;
+      --chip-line-hover: #a9b3bb;
+      --separator: #cfd5da;
+      --handle: #d5d9dd;
+      /* Texts */
+      --text: #2c3e50;
+      --intro-text: #3d4a56;
+      --chip-text: #3d4852;
+      --muted-text: #5a6570;
+      --faint-text: #5f6b76;
+      --placeholder: #6b7680;
+      --map-icon: #666;
+      --map-icon-hover: #333;
+      --time-underline: #b4bcc4;
+      /* Links, and what is selected */
+      --accent: #2477b3;
+      --selected-line: #2477b3;
+      --button-text: #1d5f8f;
+      --selected-text: #1d5f8f;
+      --selected: #eaf3fa;
+      --selected-hover: rgba(36, 119, 179, 0.15);
+      /* Switches, which are orange like the logo's accent */
+      --switch-on: #f2672a;
+      --switch-on-track: #f9c4ab;
+      --switch-off: #747c84;
+      --switch-off-track: #cfd5da;
+      /* Statuses. The dots' colors are also in public/rinkMarkers.ts. */
+      --open-dot: #12813c;
+      --open-text: #0f6a31;
+      --closed-dot: #747c84;
+      --closed-text: #59626a;
+      /* Warnings */
+      --banner: #ffdf8c;
+      --banner-text: #4d3600;
+      --old-text: #8a5200;
+      --old-underline: #c9a063;
+      --highlight: #fff3cd;
+    }
+    /* The page has this class while it is dark (see the script above) */
+    .dark {
+      color-scheme: dark;
+      --page: #111a21;
+      --surface: #1a262f;
+      --card: #22313c;
+      --list-background: #16212a;
+      --field: #22313c;
+      --hover: #2a3b47;
+      --close-hover: #2a3b47;
+      --clear-hover: #334552;
+      --toast: #37505f;
+      --line: #334552;
+      --faint-line: #2a3a46;
+      --card-line: #334552;
+      --card-line-hover: #51677a;
+      --chip-line: #2f404c;
+      --chip-line-hover: #4b5f6d;
+      --separator: #4b5f6d;
+      --handle: #4b5f6d;
+      --text: #eaf1f5;
+      --intro-text: #d3dde4;
+      --chip-text: #eaf1f5;
+      --muted-text: #a3b3be;
+      --faint-text: #a3b3be;
+      --placeholder: #9fb0bb;
+      --map-icon: #d3dde4;
+      --map-icon-hover: #ffffff;
+      --time-underline: #637887;
+      --accent: #7cc0ee;
+      --selected-line: #5aa9dc;
+      --button-text: #7cc0ee;
+      --selected-text: #bfe2f8;
+      --selected: #1d4059;
+      --selected-hover: rgba(124, 192, 238, 0.2);
+      --switch-on: #f2672a;
+      --switch-on-track: #6b3520;
+      --switch-off: #8a9ba8;
+      --switch-off-track: #3d505d;
+      --open-dot: #35cc74;
+      --open-text: #5bd68c;
+      --closed-dot: #8a9ba8;
+      --closed-text: #a3b3be;
+      --banner: #4a3a12;
+      --banner-text: #ffe3a0;
+      --old-text: #f2bd62;
+      --old-underline: #94773f;
+      --highlight: #5e4b16;
+      /* The logo's letters, and its puck, which is lighter than usual or it would disappear (see logo.ts) */
+      --logo-letters: #ffffff;
+      --puck-side: #5f7888;
+      --puck-top: #9db2be;
+    }
     .no-location .near-me-chip {
       display: none;
     }
@@ -357,7 +484,7 @@ export function homePage(
       /* Without naming Android's font, which sans-serif already is: Google Maps adds its own version of
          it, with other weights, so the titles would get bolder once the map loads */
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Oxygen, Ubuntu, Cantarell, sans-serif;
-      background-color: #f5f5f5;
+      background-color: var(--page);
     }
     /* Desktop: the header and the rinks pane on the left, the map filling the right */
     .main-container {
@@ -375,8 +502,8 @@ export function homePage(
       justify-content: space-between;
       gap: 12px;
       padding: 8px 20px 6px; /* The logo's letters are as far from the top as from the side */
-      background: white;
-      border-right: 1px solid #e3e7ea;
+      background: var(--surface);
+      border-right: 1px solid var(--line);
     }
     .app-header h1 {
       margin: 0;
@@ -401,15 +528,15 @@ export function homePage(
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      background: white;
-      border-right: 1px solid #e3e7ea;
+      background: var(--surface);
+      border-right: 1px solid var(--line);
     }
     .sidebar-header {
       position: relative;
       z-index: 10; /* Keeps the rink type menu above the list */
       flex-shrink: 0;
       padding: 8px 20px 14px;
-      background: white;
+      background: var(--surface);
     }
     .visually-hidden {
       position: absolute;
@@ -461,10 +588,10 @@ export function homePage(
       overflow-y: auto;
       box-sizing: border-box;
       padding: 12px 24px 24px; /* The logo's letters are as far from the top as from the side */
-      background: white;
+      background: var(--surface);
       border-radius: 16px;
       box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
-      color: #2c3e50;
+      color: var(--text);
       transition: opacity 0.2s ease-out, transform 0.2s ease-out;
     }
     .sheet-handle {
@@ -474,7 +601,7 @@ export function homePage(
       height: 4px;
       flex-shrink: 0;
       border-radius: 2px;
-      background: #d5d9dd;
+      background: var(--handle);
     }
     .sheet-header {
       display: flex;
@@ -496,17 +623,17 @@ export function homePage(
       margin: 0;
       font-size: 16px;
       line-height: 1;
-      color: #5a6570;
+      color: var(--muted-text);
       white-space: nowrap;
     }
     .sheet-subtitle {
       margin: 0;
       font-size: 14px;
       line-height: 1.5;
-      color: #5a6570;
+      color: var(--muted-text);
     }
     .sheet-subtitle a {
-      color: #2477b3;
+      color: var(--accent);
       text-decoration: none;
       white-space: nowrap;
     }
@@ -529,11 +656,11 @@ export function homePage(
       border: none;
       border-radius: 50%;
       background: none;
-      color: #5a6570;
+      color: var(--muted-text);
       cursor: pointer;
     }
     .sheet-close:hover {
-      background-color: #f0f2f4;
+      background-color: var(--close-hover);
     }
     .about-text {
       display: flex;
@@ -544,7 +671,7 @@ export function homePage(
       margin: 0;
       font-size: 15px;
       line-height: 1.55;
-      color: #3d4a56;
+      color: var(--intro-text);
     }
     .sheet-freshness {
       display: flex;
@@ -552,8 +679,8 @@ export function homePage(
       gap: 7px;
       margin-top: 6px;
       padding-top: 14px;
-      border-top: 1px solid #e3e7ea;
-      color: #5a6570;
+      border-top: 1px solid var(--line);
+      color: var(--muted-text);
       font-size: 13px;
     }
     .sheet-freshness:has(p:empty) {
@@ -567,10 +694,41 @@ export function homePage(
       line-height: 1.2;
       text-box: trim-both cap alphabetic; /* Centers the capitals themselves on the icon */
     }
+    .colors {
+      display: flex;
+      flex-wrap: wrap; /* The choices go below their title on narrow phones */
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+    }
+    .colors h3 {
+      margin: 0;
+      font-size: 14px;
+    }
+    .colors-options {
+      display: flex;
+      gap: 6px;
+    }
+    .colors-options .chip::after {
+      content: ""; /* Makes them 44px tall to tap */
+      position: absolute;
+      inset: -6px 0;
+    }
+    .colors-options svg {
+      flex-shrink: 0;
+    }
+    /* The smallest phones only have room for the words */
+    @media (max-width: 350px) {
+      .colors-options svg {
+        display: none;
+      }
+    }
     .counting {
       margin-bottom: -8px;
-      border-top: 1px solid #e3e7ea;
-      color: #5a6570;
+      border-top: 1px solid var(--line);
+      color: var(--muted-text);
       font-size: 13px;
       line-height: 1.5;
     }
@@ -587,7 +745,7 @@ export function homePage(
       display: none;
     }
     .counting summary:focus-visible {
-      outline: 2px solid #2477b3;
+      outline: 2px solid var(--accent);
       outline-offset: -2px;
     }
     .counting[open] .chip-chevron {
@@ -595,21 +753,21 @@ export function homePage(
     }
     .counting h3 {
       margin: 0;
-      color: #2c3e50;
+      color: var(--text);
       font-size: 14px;
     }
     .counting p {
       margin: 0 0 8px;
     }
     .counting a {
-      color: #2477b3;
+      color: var(--accent);
     }
     .switch {
       display: flex;
       align-items: center;
       gap: 10px;
       min-height: 44px;
-      color: #2c3e50;
+      color: var(--text);
       font-size: 14px;
       cursor: pointer;
     }
@@ -624,33 +782,44 @@ export function homePage(
       appearance: none;
       position: relative;
       flex-shrink: 0;
-      width: 40px;
+      width: 36px;
       height: 24px;
       margin: 0;
       border-radius: 12px;
-      background: #747c84;
+      background: none;
       cursor: pointer;
-      transition: background-color 0.15s;
     }
+    /* The track, which is thinner than the knob */
     .switch input::before {
       content: "";
       position: absolute;
-      top: 3px;
-      left: 3px;
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      background: white;
-      transition: transform 0.15s;
+      inset: 5px 1px;
+      border-radius: 7px;
+      background: var(--switch-off-track);
+      transition: background-color 0.15s;
     }
-    .switch input:checked {
-      background: #2477b3;
+    /* The knob */
+    .switch input::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 0;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--switch-off);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+      transition: transform 0.15s, background-color 0.15s;
     }
     .switch input:checked::before {
+      background: var(--switch-on-track);
+    }
+    .switch input:checked::after {
+      background: var(--switch-on);
       transform: translateX(16px);
     }
     .switch input:focus-visible {
-      outline: 2px solid #2477b3;
+      outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
     .switch:has(input:disabled) {
@@ -667,12 +836,12 @@ export function homePage(
       padding: 0;
       border: none;
       background: none;
-      color: #5f6b76;
+      color: var(--faint-text);
       cursor: pointer;
       transition: color 0.2s;
     }
     .info-button:hover {
-      color: #2c3e50;
+      color: var(--text);
     }
     .info-button svg {
       width: 17px;
@@ -683,11 +852,11 @@ export function homePage(
       align-items: center;
       flex-shrink: 0;
       font-size: 13px;
-      color: #5f6b76;
+      color: var(--faint-text);
     }
     .language-picker a {
       padding: 8px 4px;
-      color: #5f6b76;
+      color: var(--faint-text);
       text-decoration: none;
       transition: color 0.2s;
     }
@@ -697,20 +866,20 @@ export function homePage(
       text-box: trim-both cap alphabetic; /* Centers the capitals themselves on the icon */
     }
     .language-picker a:hover {
-      color: #2c3e50;
+      color: var(--text);
     }
     .language-picker a.active {
-      color: #2477b3;
+      color: var(--accent);
       font-weight: 600;
     }
     .language-picker .separator {
       width: 1px;
       height: 13px;
       margin: 0 1px;
-      background: #cfd5da;
+      background: var(--separator);
     }
     .stats {
-      background: white;
+      background: var(--surface);
       padding: 15px;
       border-radius: 8px;
       margin-bottom: 20px;
@@ -740,19 +909,19 @@ export function homePage(
       padding: 0;
       border: none;
       border-radius: 50%;
-      background: white;
+      background: var(--surface);
       box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
-      color: #666;
+      color: var(--map-icon);
       cursor: pointer;
     }
     .locate-button[hidden] {
       display: none;
     }
     .locate-button:hover {
-      color: #333;
+      color: var(--map-icon-hover);
     }
     .locate-button:focus-visible {
-      outline: 2px solid #2477b3;
+      outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
     .locating .locate-button,
@@ -778,7 +947,7 @@ export function homePage(
       padding: 10px 16px;
       box-sizing: border-box;
       border-radius: 8px;
-      background: #2c3e50;
+      background: var(--toast);
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
       color: white;
       font-size: 14px;
@@ -796,7 +965,7 @@ export function homePage(
     .search-icon {
       position: absolute;
       left: 12px;
-      color: #5a6570;
+      color: var(--muted-text);
       pointer-events: none;
     }
     .search-box input {
@@ -805,18 +974,18 @@ export function homePage(
       padding: 0 38px 0 36px;
       border: 1px solid transparent;
       border-radius: 10px;
-      background: #f1f3f5;
-      color: #2c3e50;
+      background: var(--field);
+      color: var(--text);
       font: inherit;
       font-size: 14px;
     }
     .search-box input::placeholder {
-      color: #6b7680;
+      color: var(--placeholder);
     }
     .search-box input:focus {
       outline: none;
-      border-color: #2477b3;
-      background: white;
+      border-color: var(--accent);
+      background: var(--surface);
     }
     .search-box-clear {
       position: absolute;
@@ -830,12 +999,12 @@ export function homePage(
       border: none;
       border-radius: 50%;
       background: none;
-      color: #5a6570;
+      color: var(--muted-text);
       cursor: pointer;
     }
     .search-box-clear:hover {
-      background: #e3e7ea;
-      color: #2c3e50;
+      background: var(--clear-hover);
+      color: var(--text);
     }
     .search-box-clear.hidden {
       display: none;
@@ -855,10 +1024,10 @@ export function homePage(
       gap: 6px;
       height: 34px;
       padding: 0 12px;
-      border: 1px solid #d5dade;
+      border: 1px solid var(--chip-line);
       border-radius: 17px;
-      background: white;
-      color: #3d4852;
+      background: var(--surface);
+      color: var(--chip-text);
       font-size: 13px;
       line-height: 1; /* Centers the text; the inherited line height sits it low */
       white-space: nowrap;
@@ -867,7 +1036,7 @@ export function homePage(
       transition: border-color 0.15s, background-color 0.15s;
     }
     .chip:hover {
-      border-color: #a9b3bb;
+      border-color: var(--chip-line-hover);
     }
     .chip[hidden] {
       display: none;
@@ -881,14 +1050,14 @@ export function homePage(
     }
     .chip:has(.chip-input:focus-visible),
     summary.chip:focus-visible {
-      outline: 2px solid #2477b3;
+      outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
     .chip:has(.chip-input:checked),
     .chip-menu.has-selection > .chip {
-      border-color: #2477b3;
-      background: #eaf3fa;
-      color: #1d5f8f;
+      border-color: var(--selected-line);
+      background: var(--selected);
+      color: var(--selected-text);
       font-weight: 600;
     }
     .chip-chevron {
@@ -913,7 +1082,7 @@ export function homePage(
       cursor: pointer;
     }
     .chip-clear:hover {
-      background: rgba(36, 119, 179, 0.15);
+      background: var(--selected-hover);
     }
     .chip-menu.has-selection .chip-clear {
       display: flex;
@@ -941,9 +1110,9 @@ export function homePage(
       max-height: 320px;
       overflow-y: auto;
       padding: 6px;
-      border: 1px solid #e3e7ea;
+      border: 1px solid var(--line);
       border-radius: 10px;
-      background: white;
+      background: var(--surface);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
     }
     .chip-menu-panel label {
@@ -953,16 +1122,16 @@ export function homePage(
       min-height: 34px;
       padding: 4px 8px;
       border-radius: 6px;
-      color: #2c3e50;
+      color: var(--text);
       font-size: 13px;
       cursor: pointer;
     }
     .chip-menu-panel label:hover {
-      background: #f1f3f5;
+      background: var(--hover);
     }
     .chip-menu-panel label:has(input[type="radio"]:checked) {
-      background: #eaf3fa;
-      color: #1d5f8f;
+      background: var(--selected);
+      color: var(--selected-text);
       font-weight: 600;
     }
     .chip-menu-panel input {
@@ -970,7 +1139,7 @@ export function homePage(
       width: 16px;
       height: 16px;
       margin: 0;
-      accent-color: #2477b3;
+      accent-color: var(--accent);
       cursor: pointer;
     }
     /* Results line and list */
@@ -978,9 +1147,9 @@ export function homePage(
       flex-shrink: 0;
       margin: 0;
       padding: 10px 20px;
-      border-top: 1px solid #eceff1;
-      border-bottom: 1px solid #eceff1;
-      color: #5a6570;
+      border-top: 1px solid var(--faint-line);
+      border-bottom: 1px solid var(--faint-line);
+      color: var(--muted-text);
       font-size: 13px;
       line-height: 1.5; /* Like .rink-status, so that its height never changes */
     }
@@ -992,8 +1161,8 @@ export function homePage(
       display: flex;
       gap: 10px;
       padding: 12px 20px;
-      background: #ffdf8c;
-      color: #4d3600;
+      background: var(--banner);
+      color: var(--banner-text);
       font-size: 14px;
       line-height: 1.4;
     }
@@ -1010,7 +1179,7 @@ export function homePage(
       display: none;
     }
     .results-summary strong {
-      color: #2c3e50;
+      color: var(--text);
     }
     .status-counts {
       display: flex;
@@ -1024,15 +1193,15 @@ export function homePage(
       min-height: 0;
       overflow-y: auto;
       padding: 14px 16px;
-      background: #eef1f4;
+      background: var(--list-background);
     }
     /* A row above the cards, from side to side: this undoes the padding around them */
     .undated-switch {
       justify-content: space-between;
       margin: -14px -16px 14px;
       padding: 4px 20px;
-      border-bottom: 1px solid #eceff1;
-      background: white;
+      border-bottom: 1px solid var(--faint-line);
+      background: var(--surface);
       line-height: 1.35;
     }
     .rinks-list {
@@ -1044,7 +1213,7 @@ export function homePage(
        nearby rinks, when the filters hide closer ones. */
     .no-matches {
       padding: 28px 16px;
-      color: #5a6570;
+      color: var(--muted-text);
       font-size: 14px;
       text-align: center;
     }
@@ -1054,19 +1223,19 @@ export function homePage(
     .show-hidden-rinks {
       min-height: 40px;
       padding: 0 18px;
-      border: 1px solid #2477b3;
+      border: 1px solid var(--accent);
       border-radius: 20px;
-      background: white;
-      color: #1d5f8f;
+      background: var(--card);
+      color: var(--button-text);
       font: inherit;
       font-weight: 600;
       cursor: pointer;
     }
     .show-hidden-rinks:hover {
-      background: #eaf3fa;
+      background: var(--selected);
     }
     .show-hidden-rinks:focus-visible {
-      outline: 2px solid #2477b3;
+      outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
     .rink {
@@ -1075,14 +1244,14 @@ export function homePage(
       flex-direction: column;
       gap: 6px;
       padding: 14px 16px;
-      border: 1px solid #dbe1e6;
+      border: 1px solid var(--card-line);
       border-radius: 12px;
-      background: white;
-      color: #2c3e50;
+      background: var(--card);
+      color: var(--text);
       transition: border-color 0.15s, box-shadow 0.15s;
     }
     .rink.locatable:hover {
-      border-color: #b9c3cb;
+      border-color: var(--card-line-hover);
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
     }
     .rink.hidden {
@@ -1115,7 +1284,7 @@ export function homePage(
       outline: none;
     }
     .rink-name a:focus-visible::after {
-      outline: 2px solid #2477b3;
+      outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
     .rink-meta {
@@ -1124,7 +1293,7 @@ export function homePage(
       justify-content: space-between;
       gap: 10px;
       margin: 0;
-      color: #5f6b76;
+      color: var(--faint-text);
       font-size: 12px;
     }
     .rink-meta .updated-time {
@@ -1149,7 +1318,7 @@ export function homePage(
     }
     .rink-distance {
       flex-shrink: 0;
-      color: #3d4852;
+      color: var(--chip-text);
       font-size: 13px;
       font-weight: 600;
     }
@@ -1158,14 +1327,14 @@ export function homePage(
     .updated-time {
       position: relative;
       z-index: 1;
-      text-decoration: underline dotted #b4bcc4;
+      text-decoration: underline dotted var(--time-underline);
       text-underline-offset: 2px;
       cursor: help;
     }
     /* An open rink's date, with a warning sign, when it is old (see public/rinkText.ts) */
     .old-update,
     .park-updated.old {
-      color: #8a5200;
+      color: var(--old-text);
       font-weight: 600;
     }
     .old-update {
@@ -1177,10 +1346,10 @@ export function homePage(
     }
     .old-update .updated-time,
     .old .updated-time {
-      text-decoration-color: #c9a063;
+      text-decoration-color: var(--old-underline);
     }
     .rink .highlight {
-      background-color: #fff3cd;
+      background-color: var(--highlight);
       border-radius: 2px;
     }
     /* The map's dots and words, which this explains (see public/rinkMarkers.ts) */
@@ -1189,25 +1358,25 @@ export function homePage(
       align-items: center;
       flex-shrink: 0;
       gap: 6px;
-      color: #59626a;
+      color: var(--closed-text);
       font-size: 13px;
       font-weight: 600;
       line-height: 1.5;
     }
     .rink-status.open {
-      color: #0f6a31;
+      color: var(--open-text);
     }
     .status-dot {
       flex-shrink: 0;
       width: 12px;
       height: 12px;
       border-radius: 50%;
-      background: #12813c;
+      background: var(--open-dot);
     }
     .status-dot.closed {
       width: 9px;
       height: 9px;
-      background: #747c84;
+      background: var(--closed-dot);
     }
     /* How far a phone's details are from halfway (0) to pulled down (1), which folds the picture away.
        Registered so that it can be animated. Older browsers switch at once instead. */
@@ -1239,15 +1408,15 @@ export function homePage(
       flex-direction: column;
       min-height: 0;
       overflow-y: auto;
-      background: #eef1f4;
-      color: #2c3e50;
+      background: var(--list-background);
+      color: var(--text);
     }
     .park {
       position: relative;
       flex-shrink: 0;
       padding: 0 20px 15px;
-      border-bottom: 1px solid #dbe1e6;
-      background: white;
+      border-bottom: 1px solid var(--card-line);
+      background: var(--surface);
       font-size: 14px;
     }
     .park-picture {
@@ -1277,28 +1446,28 @@ export function homePage(
       height: 34px;
       padding: 0 14px 0 8px;
       border-radius: 17px;
-      background: white;
+      background: var(--surface);
       box-shadow: 0 1px 4px rgba(20, 30, 40, 0.35);
-      color: #1d5f8f;
+      color: var(--button-text);
       font-weight: 600;
       text-decoration: none;
       white-space: nowrap;
     }
     .all-rinks:hover {
-      color: #2477b3;
+      color: var(--accent);
     }
     .all-rinks:focus-visible,
     .park-links .chip:focus-visible {
-      outline: 2px solid #2477b3;
+      outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
     .park-address {
       margin: 2px 0 0;
-      color: #5f6b76;
+      color: var(--faint-text);
       line-height: 1.4;
     }
     .park-address strong {
-      color: #2c3e50;
+      color: var(--text);
       font-weight: 600;
     }
     .park-links {
@@ -1332,13 +1501,13 @@ export function homePage(
       gap: 10px;
     }
     .ice-condition {
-      color: #5f6b76;
+      color: var(--faint-text);
       font-size: 13px;
       line-height: 1.4;
     }
     .park-updated {
       margin: 11px 0 0;
-      color: #5f6b76;
+      color: var(--faint-text);
       font-size: 13px;
       line-height: 1.4;
     }
@@ -1430,7 +1599,7 @@ export function homePage(
         flex-direction: column;
         overflow: hidden;
         border-radius: 18px 18px 0 0;
-        background: white;
+        background: var(--surface);
         box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.2);
         transform: translateY(100%);
         visibility: hidden;
@@ -1465,7 +1634,7 @@ export function homePage(
         --gray: 1;
       }
       .details-grip.past-picture {
-        background: white;
+        background: var(--surface);
       }
       .details-grip .sheet-handle {
         background: rgb(calc(255 - 42 * var(--gray)) calc(255 - 38 * var(--gray)) calc(255 - 34 * var(--gray)) / calc(0.8 + 0.2 * var(--gray)));
@@ -1544,7 +1713,7 @@ export function homePage(
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
       }
       .app-header:has(.search-box input:focus-visible) {
-        box-shadow: 0 0 0 2px #2477b3;
+        box-shadow: 0 0 0 2px var(--accent);
       }
       /* The logo is in the middle of the bar, with as much space above the accent as below the
          letter p. The search takes its place while the bar has the class searching (see map.ts). */
@@ -1579,7 +1748,7 @@ export function homePage(
         cursor: pointer;
       }
       .search-open:focus-visible {
-        outline: 2px solid #2477b3;
+        outline: 2px solid var(--accent);
         outline-offset: -2px;
       }
       .header-search .search-box {
@@ -1613,7 +1782,7 @@ export function homePage(
         top: 50%;
         left: 43px;
         transform: translateY(-50%);
-        color: #5f6b76;
+        color: var(--faint-text);
         font-size: 14px;
         line-height: 1;
         text-box: trim-both cap alphabetic;
@@ -1634,7 +1803,7 @@ export function homePage(
         border-left: 1px solid transparent;
       }
       .searching .language-picker {
-        border-color: #e3e7ea;
+        border-color: var(--line);
       }
       .language-picker .active,
       .language-picker .separator {
@@ -1653,7 +1822,7 @@ export function homePage(
       /* The paddings leave the same space before, between and after the two */
       .language-picker a {
         padding-left: 7px;
-        color: #2477b3;
+        color: var(--accent);
         font-weight: 600;
       }
       .language-picker .info-button {
@@ -1740,7 +1909,7 @@ export function homePage(
         overflow: hidden;
         padding-top: 8px;
         border-radius: 18px 18px 0 0;
-        background: white;
+        background: var(--surface);
         box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.2);
         pointer-events: auto;
         transform: translateY(calc(100% - var(--peek-height)));
@@ -1770,7 +1939,7 @@ export function homePage(
         display: none;
       }
       .no-rinks .mobile-list-sheet {
-        background: #ffdf8c;
+        background: var(--banner);
       }
       .no-rinks .mobile-list .data-warning {
         margin-top: 0;
@@ -1782,7 +1951,7 @@ export function homePage(
         flex-shrink: 0;
         height: 52px; /* With the handle above it, as tall as --peek-height */
         padding: 0 16px 4px;
-        border-bottom: 1px solid #eceff1;
+        border-bottom: 1px solid var(--faint-line);
       }
       .mobile-list-header .results-summary {
         flex: 1;
@@ -1852,6 +2021,33 @@ export function homePage(
       }
       .error {
         flex-shrink: 0;
+      }
+    }
+    /* What floats over the map is almost the same color as its land, so its shadows are much stronger than
+       the light ones: they are all that shows where it ends */
+    .dark .about-sheet {
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.5), 0 2px 18px rgba(0, 0, 0, 0.6);
+    }
+    .dark .locate-button,
+    .dark .map-message {
+      box-shadow: 0 1px 7px rgba(0, 0, 0, 0.5);
+    }
+    /* So bright at night that it would be all that one sees. The one for closed rinks is darker already. */
+    .dark .park-picture:not(:has(.closed-sign)) {
+      filter: brightness(0.82);
+    }
+    @media (max-width: 768px) {
+      .dark .app-header,
+      .dark .mobile-list-sheet,
+      .dark .details {
+        box-shadow: 0 0 4px rgba(0, 0, 0, 0.5), 0 2px 18px rgba(0, 0, 0, 0.6);
+      }
+      .dark .mobile-chips .chip {
+        box-shadow: 0 1px 7px rgba(0, 0, 0, 0.5);
+      }
+      /* From white over the picture to --handle, like the light one above */
+      .dark .details-grip .sheet-handle {
+        background: rgb(calc(255 - 180 * var(--gray)) calc(255 - 160 * var(--gray)) calc(255 - 146 * var(--gray)) / calc(0.8 + 0.2 * var(--gray)));
       }
     }
     @media (prefers-reduced-motion: reduce) {
@@ -1924,6 +2120,15 @@ export function homePage(
             <svg width="15" height="15" viewBox="1.5 1.5 21 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 6.5V12l3.5 2" /></svg>
             <!-- Filled by freshness.ts -->
             <p id="data-freshness"></p>
+          </div>
+          <!-- See public/colorScheme.ts -->
+          <div class="colors" role="radiogroup" aria-labelledby="colors-title">
+            <h3 id="colors-title">${t.colors}</h3>
+            <div class="colors-options">
+              <label class="chip"><input type="radio" class="chip-input" name="colors" value="auto" checked />${HALF_ICON}${t.automaticColors}</label>
+              <label class="chip"><input type="radio" class="chip-input" name="colors" value="light" data-count="colors-light" />${SUN_ICON}${t.lightColors}</label>
+              <label class="chip"><input type="radio" class="chip-input" name="colors" value="dark" data-count="colors-dark" />${MOON_ICON}${t.darkColors}</label>
+            </div>
           </div>
           <details class="counting" id="counting">
             <summary><h3>${t.countingTitle}</h3>${CHEVRON_ICON}</summary>

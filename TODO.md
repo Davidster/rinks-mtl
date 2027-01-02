@@ -124,12 +124,6 @@ Côte-Saint-Luc, Dorval and Candiac, went online on 2026-12-31.
       really changed.
 - [ ] **ETags**, so that browsers don't download the page, scripts and rinks again when they haven't
       changed.
-- [ ] **Dark mode**, which follows the device's setting. Compare a few looks in a canvas before building it.
-  - The map is most of the screen, so it has to be dark too. Check how to do that with our map ID in
-    Google's documentation first.
-  - The dots, and green for open, have to stay as easy to see on a dark map.
-  - The logo's letters become white, but its dark puck could disappear on a dark background.
-  - The colors are written all over `src/pages/home.ts`, on about 100 lines. Give them names first.
 - [ ] **Reload the page by itself while developing.** The dev server already recompiles and restarts on
       save, but the page has to be reloaded by hand. A small script that only the dev server adds would be
       enough, without Vite or another package: reload once the server is back.

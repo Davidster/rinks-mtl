@@ -81,6 +81,8 @@ export type Visitor =
 export interface SiteOptions {
   readonly path?: string;
   readonly isMobile?: boolean;
+  /** Whether the device is in dark mode. The page's script for when it opens only runs in tests/browser. */
+  readonly isDark?: boolean;
   /** Google Maps is blocked if this is null */
   readonly drawing?: Drawing | null;
   readonly visitor?: Visitor;
@@ -127,6 +129,9 @@ class FakeEventSource {
   close = () => (this.readyState = FakeEventSource.CLOSED);
 }
 
+const MOBILE_LAYOUT = "(max-width: 768px)";
+const DARK_MODE = "(prefers-color-scheme: dark)";
+
 const PIXEL_RATIO = 2;
 const CHIPS_BOTTOM = 110;
 
@@ -163,8 +168,23 @@ class FakeContext {
     fontBoundingBoxDescent: 200,
     actualBoundingBoxAscent: 700,
   });
-  clearRect = () => (this.pictures = []);
-  drawImage = (source: object, x: number, y: number) => this.pictures.push({ source, x, y });
+  clearRect = () => {
+    this.pictures = [];
+    this.cutCount = 0;
+  };
+  drawImage = (source: object, x: number, y: number) => {
+    assert.equal(this.globalCompositeOperation, "source-over", "Or it would erase");
+    this.pictures.push({ source, x, y });
+  };
+  /** How many dots cut off a bit of those under them */
+  cutCount = 0;
+  globalCompositeOperation = "source-over";
+  beginPath = () => undefined;
+  arc = () => undefined;
+  fill = () => {
+    assert.equal(this.globalCompositeOperation, "destination-out");
+    this.cutCount++;
+  };
 }
 
 /** A dot's picture, and where the dot is in it */
@@ -178,7 +198,9 @@ export class Site {
   readonly document: Document;
   private readonly contexts = new Map<object, FakeContext>();
   private readonly pictures = new Map<object, Picture>();
-  private readonly layoutListeners: (() => void)[] = [];
+  /** What the page knows about the screen and device, and what it does when that changes */
+  private readonly media: Record<string, boolean> = {};
+  private readonly mediaListeners: { readonly query: string; readonly listener: () => void }[] = [];
   private connections: FakeEventSource[] = [];
   /** The addresses that the page sent visits to */
   readonly beacons: string[] = [];
@@ -205,6 +227,7 @@ export class Site {
     {
       path = "/fr",
       isMobile = false,
+      isDark = false,
       drawing = "canvas",
       visitor = "unavailable",
       preciseVisitor,
@@ -236,6 +259,7 @@ export class Site {
       ...(referrer === undefined ? {} : { referrer }),
       ...(isLive ? { runScripts: "outside-only" } : {}), // For loadGoatCounter
     });
+    dom.window.document.documentElement.classList.toggle("dark", isDark);
     const site = new Site(t, dom, dom.window, isMobile, drawing ? createFakeMaps(drawing) : null, {
       rinks: hasAllRinks ? savedRinks : pickedRinks,
       ageMs: 0,
@@ -245,6 +269,7 @@ export class Site {
       downloadMs: 0,
       ...server,
     });
+    site.media[DARK_MODE] = isDark;
     site.fakeBrowser({ lang, visitor, preciseVisitor, isLocationAllowed, isSecure, isAnimated });
 
     siteScripts.runInThisContext();
@@ -264,19 +289,19 @@ export class Site {
     readonly lang: string;
     readonly preciseVisitor: Visitor | undefined;
   }): void {
-    const { window, isMobile, contexts, connectionUrls } = this;
+    const { window, isMobile, contexts, connectionUrls, media } = this;
     const define = (target: object, values: object): void => {
       for (const [name, value] of Object.entries(values)) {
         Object.defineProperty(target, name, { value, configurable: true, writable: true });
       }
     };
 
-    const media: Record<string, boolean> = {
-      "(max-width: 768px)": isMobile,
+    Object.assign(media, {
+      [MOBILE_LAYOUT]: isMobile,
       "(pointer: coarse)": isMobile,
       "(hover: hover)": !isMobile,
       "(prefers-reduced-motion: reduce)": !isAnimated,
-    };
+    });
     let time = 0;
     define(window, {
       __LANG__: lang,
@@ -292,10 +317,7 @@ export class Site {
             return media[query];
           },
           addEventListener: (_type: string, listener: () => void) =>
-            this.layoutListeners.push(() => {
-              media[query] = !media[query];
-              listener();
-            }),
+            this.mediaListeners.push({ query, listener }),
         };
       },
       // Frames come right after each other, but think that 50 ms passed
@@ -343,10 +365,22 @@ export class Site {
 
     // The sizes that the scripts ask for
     const width = isMobile ? 390 : 900;
-    const map = this.get("#map");
-    define(map, { clientWidth: width, clientHeight: 700 });
-    define(map, {
-      getBoundingClientRect: () => ({ left: isMobile ? 0 : 380, top: 0, width, height: 700 }),
+    const mapSize = { left: isMobile ? 0 : 380, top: 0, width, height: 700 };
+    const sizeMap = (map: Element): void =>
+      define(map, {
+        clientWidth: width,
+        clientHeight: mapSize.height,
+        getBoundingClientRect: () => mapSize,
+      });
+    const firstMap = this.get("#map");
+    sizeMap(firstMap);
+    // The page replaces the map's element when its colors change
+    define(window.Element.prototype, {
+      replaceWith(this: Element, newMap: Element) {
+        assert.equal(newMap.id, "map");
+        sizeMap(newMap);
+        this.parentNode?.replaceChild(newMap, this);
+      },
     });
     define(this.get("#mobile-chips"), {
       getBoundingClientRect: () => ({ bottom: isMobile ? CHIPS_BOTTOM : 0 }),
@@ -478,8 +512,18 @@ export class Site {
   /** Changes between the layouts for phones and computers, like turning a tablet does */
   async changeLayout(): Promise<void> {
     this.isMobile = !this.isMobile;
-    this.layoutListeners.forEach((change) => change());
+    this.changeMedia(MOBILE_LAYOUT);
     await this.settle();
+  }
+
+  /** Switches the device between light and dark mode. The page waits half a second to follow it. */
+  changeColorScheme(): void {
+    this.changeMedia(DARK_MODE);
+  }
+
+  private changeMedia(changed: string): void {
+    this.media[changed] = !this.media[changed];
+    this.mediaListeners.forEach(({ query, listener }) => query === changed && listener());
   }
 
   /** Adds the prefix that the mobile version of an element has in its id */
@@ -594,9 +638,14 @@ export class Site {
   }
 
   get map(): FakeMap {
-    const map = this.fakeMaps?.maps[0];
+    const map = this.fakeMaps?.maps.at(-1);
     assert.ok(map, "The site created its map");
     return map;
+  }
+
+  /** How many maps the page has loaded. Google charges for each one after the free ones. */
+  get mapCount(): number {
+    return this.fakeMaps?.maps.length ?? 0;
   }
 
   /** The markers on the map */
@@ -657,6 +706,12 @@ export class Site {
     });
   }
 
+  /** How many of the canvas's dots cut off a bit of those under them */
+  get cutCount(): number {
+    const canvas = this.document.querySelector("#map .dot-canvas");
+    return (canvas && this.contexts.get(canvas)?.cutCount) ?? 0;
+  }
+
   /** Makes every canvas blank, like when a phone that needs memory restarts its graphics */
   async loseCanvases(): Promise<void> {
     this.pictures.clear();
@@ -678,9 +733,11 @@ export class Site {
     const image = this.contexts.get(source)?.pictures[0]?.source;
     assert.ok(image && "src" in image);
     const svg = decodeURIComponent(String(image.src));
-    // The tip of a pin, or the middle of a dot
+    // The tip of a pin, or the middle of a dot. The circles of its shadow are see-through.
     const [, dotX, dotY] =
-      svg.match(/ d="M([\d.]+) ([\d.]+)L/) ?? svg.match(/cx="([\d.]+)" cy="([\d.]+)"/) ?? [];
+      svg.match(/ d="M([\d.]+) ([\d.]+)L/) ??
+      svg.match(/cx="([\d.]+)" cy="([\d.]+)" r="[\d.]+" fill="#\w+"\/>/) ??
+      [];
     const picture = { svg, dotX: Number(dotX), dotY: Number(dotY) };
     this.pictures.set(source, picture);
     return picture;
